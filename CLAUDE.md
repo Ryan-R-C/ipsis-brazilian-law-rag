@@ -1,0 +1,129 @@
+# CLAUDE.md — Ipsis
+
+## O projeto
+
+**Ipsis**: *toda citação, ipsis litteris.* Repositório `ipsis-brazilian-law-rag`; pacote Python `ipsis`.
+
+Projeto de portfólio, sem usuários reais. Um assistente responde perguntas sobre 10 diplomas federais (CF, CC, CPC, CP, CPP, CLT, CDC, CTN, ECA e LGPD). Antes de mostrar a resposta, ele extrai cada citação de lei, confere na base oficial e marca a citação como **Conferida**, **Corrigida**, **Divergente** ou **Fora da base**. O mesmo validador também confere textos colados de qualquer LLM.
+
+A manchete do portfólio é um número: quantas citações erradas o validador detecta e corrige **sem introduzir nenhum erro novo**.
+
+- **Especificação:** `docs/regras-de-negocio.md`. As regras têm IDs `RN-xxx`; implemente exatamente o que está lá.
+- **Decisões de produto:** `docs/questoes-de-produto.md` (contexto e motivos; se divergir das RN, valem as RN).
+
+## Regras de ouro
+
+1. **Nunca escreva texto de lei de memória.** Isso vale para código, testes, fixtures, prompts, comentários e docs. Todo texto legal vem da base (`dados/base/`), e as fixtures são geradas por script a partir dela (RN-806). Confira na base até os números de artigo usados em exemplos. O projeto existe porque LLMs inventam citações, e você também pode inventar.
+2. **O validador é determinístico.** Nenhuma chamada a LLM decide o estado de uma citação (RN-401). O LLM só entra na geração da resposta (RAG), na extração do que as regras não reconheceram (RN-201) e no juiz T8 experimental (RN-408).
+3. **Correção indevida é o pior bug.** Na dúvida, DIVERGENTE (RN-503). Só os passos da RN-402 podem produzir CORRIGIDA.
+4. **FORA_DA_BASE não é erro** (RN-407).
+5. **Texto de usuário não vai para disco nem para log** (RN-701).
+6. **Regra muda primeiro no documento, depois no código.** Se uma RN estiver ambígua, incompleta ou em conflito com o código, pare e pergunte. Não invente regra e não edite `docs/regras-de-negocio.md` sem pedido.
+
+## Stack (confirmada em 30/11/2026)
+
+| Parte | Escolha |
+| --- | --- |
+| Linguagem | Python 3.12 |
+| Pacotes e ambiente | uv |
+| API | FastAPI |
+| Base de dispositivos | SQLite, com busca exata por ID canônico (RN-303) |
+| Busca do RAG | busca lexical (BM25) + índice vetorial local sobre os artigos (ex.: sqlite-vec ou Chroma) |
+| LLM | provedor via API, acessado só por `llm/`; provedor e modelo definidos em variáveis de ambiente |
+| Parsing das fontes | lxml / BeautifulSoup |
+| Testes e qualidade | pytest, ruff (lint + format), mypy |
+| Frontend | React + Vite + TypeScript, página única com as abas Perguntar e Verificar texto |
+
+## Estrutura
+
+```text
+ipsis-brazilian-law-rag/
+├── CLAUDE.md
+├── .claude/                    # configuração do Claude Code (ver seção abaixo)
+├── docs/
+│   ├── regras-de-negocio.md    # especificação (RN-xxx)
+│   └── questoes-de-produto.md  # decisões de produto e motivos
+├── dados/base/                 # snapshot gerado pela ingestão; versionado; não editar à mão
+├── backend/
+│   ├── pyproject.toml
+│   ├── src/ipsis/
+│   │   ├── dominio/            # Diploma, Dispositivo, Citacao, ResultadoValidacao, enums (RN seção 4)
+│   │   ├── ingestao/           # coleta e parsing das fontes oficiais (RN-1xx)
+│   │   ├── base/               # repositório SQLite, dicionário de apelidos (RN-110)
+│   │   ├── citacoes/           # extração (RN-2xx) e normalização (RN-3xx)
+│   │   ├── validador/          # validação (RN-4xx) e correção (RN-5xx), sem I/O direto
+│   │   ├── rag/                # recuperação, geração e regeneração (RN-504)
+│   │   ├── llm/                # único ponto de acesso a LLM
+│   │   ├── api/                # FastAPI e limites de uso (RN-704)
+│   │   └── config.py           # parâmetros da RN seção 12
+│   ├── avaliacao/
+│   │   ├── dados/              # conjunto de teste com rótulo-ouro (RN-801)
+│   │   ├── gerador/            # erros injetados (RN-803)
+│   │   ├── rodar.py            # métricas (RN-804) e linhas de base (RN-807)
+│   │   └── relatorios/
+│   └── tests/
+└── frontend/
+```
+
+## Comandos
+
+São os comandos previstos; ajuste esta seção quando eles existirem.
+
+```bash
+cd backend
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format --check . && uv run mypy src
+uv run python -m ipsis.ingestao --diploma CC    # reconstrói um diploma
+uv run python -m ipsis.ingestao --todos         # reconstrói a base inteira
+uv run python -m avaliacao.rodar                # grava avaliacao/relatorios/<data>.md
+uv run fastapi dev src/ipsis/api/main.py
+
+cd ../frontend && npm install && npm run dev
+```
+
+## Convenções
+
+- **Domínio em português**, com identificadores sem acento: `Dispositivo`, `EstadoCitacao.CONFERIDA`, `validar_citacao()`. Infraestrutura genérica pode ficar em inglês.
+- **Nomes iguais aos das RN.** Os enums de estado (`CONFERIDA`, `CORRIGIDA`, `DIVERGENTE`, `FORA_DA_BASE`, `REFERENCIA_GENERICA`) e os tipos de erro (`T1` a `T9`) usam exatamente os nomes da especificação.
+- **Validador sem I/O direto.** Ele recebe a citação e interfaces injetadas: `RepositorioBase` e `ConsultaNormas`, que consulta os metadados do LexML para T1. Nos testes, essas interfaces são substituídas por versões falsas.
+- **Rastreabilidade.** A função que implementa uma regra cita o ID na docstring (`"""RN-402, passo 3b."""`), e o teste também, no nome: `test_rn402_3b_texto_citado_em_outro_artigo_corrige`.
+- **Parâmetros** (RN seção 12) vêm de `config.py` e de variáveis de ambiente, nunca fixos no código.
+- **Explicações ao usuário** vêm de templates, não de LLM (RN-608).
+- **Segredos** ficam só em `.env`, fora do git.
+
+## Ordem de implementação
+
+1. Domínio e ingestão de um diploma (CC), com status de cada dispositivo (RN-101 a RN-110), e testes que comparam a estrutura com a fonte.
+2. Ingestão dos outros diplomas e dos dois de diagnóstico (RN-102).
+3. Gerador de erros injetados e primeiro conjunto de teste (RN-801 a RN-803). Isso vem **antes** do validador.
+4. Extração e normalização (RN-2xx, RN-3xx).
+5. Validador e correção (RN-4xx, RN-5xx), script de avaliação (RN-804) e CI (RN-808).
+6. API e aba Verificar texto.
+7. RAG, aba Perguntar e regeneração (RN-504).
+8. Linhas de base (RN-807) e experimento T8 (RN-408).
+9. README de portfólio com os números da avaliação.
+
+## Como trabalhar aqui
+
+- Antes de mexer em `citacoes/` ou `validador/`, leia a seção correspondente das RN.
+- Escreva o teste primeiro, citando a RN.
+- Antes de dar uma tarefa por concluída, rode `pytest` e o lint. Se mexeu em `base/`, `citacoes/` ou `validador/`, rode também `avaliacao.rodar`: a contagem de correções indevidas não pode subir.
+- Se precisar de um exemplo de texto legal, consulte a base ou rode a ingestão. Não digite.
+- Ao concluir uma etapa da ordem acima, atualize "Estado atual".
+
+## Claude Code neste repositório
+
+- **`/proxima-etapa`** retoma a próxima etapa da "Ordem de implementação" a partir do "Estado atual".
+- **`/implementar-rn RN-xxx`** implementa uma regra com teste primeiro.
+- **Subagente `revisor-rn`**: use-o antes de dar por concluída qualquer mudança em `base/`, `citacoes/` ou `validador/`. Ele revisa o diff contra as RN sem ter escrito o código.
+- **Permissões** (`.claude/settings.json`): editar `docs/regras-de-negocio.md`, `dados/base/` ou `backend/avaliacao/dados/` sempre pede confirmação, porque a especificação muda só por decisão de produto, a base só pela ingestão e os rótulos-ouro só pela mão de uma pessoa. Ler `.env` é bloqueado.
+- **Hook de formatação**: depois de cada edição em `.py` dentro de `backend/`, roda `ruff format` e `ruff check --fix` no arquivo e devolve os erros que sobrarem. Não faz nada enquanto `backend/pyproject.toml` não existir.
+
+## Estado atual
+
+- 30/11/2026: decisões de produto e regras de negócio (v1.0) fechadas; stack confirmada; repositório criado com a documentação e a configuração do Claude Code. Ainda não há código. Próximo passo: etapa 1.
+
+## Fora de escopo agora
+
+Jurisprudência e súmulas, legislação estadual e municipal, texto na data dos fatos, login, relatório exportável e T8 visível ao usuário.
