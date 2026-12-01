@@ -1,6 +1,6 @@
 # Memória — Etapa 2a: CPC, CF e LGPD
 
-Data: 01/12/2026. RN vigentes ao fim: v1.3. A etapa 2 foi dividida: a **2a** (os três diplomas com árvore no normas.leg.br) está pronta; a **2b** (os oito sem árvore: CP, CPP, CLT, CDC, CTN, ECA, CPC/1973 e CC/1916) foi **adiada** por decisão do usuário, até haver fonte confiável.
+Data: 01/12/2026. RN vigentes ao fim: v1.4. A etapa 2 foi dividida: a **2a** (os três diplomas com árvore no normas.leg.br) está pronta; a **2b** (os oito sem árvore: CP, CPP, CLT, CDC, CTN, ECA, CPC/1973 e CC/1916) foi **adiada** por decisão do usuário, até haver fonte confiável.
 
 ## Resultado
 
@@ -32,7 +32,12 @@ Data: 01/12/2026. RN vigentes ao fim: v1.3. A etapa 2 foi dividida: a **2a** (os
 - **Tipo de versão desconhecido é recusado.** Na etapa 1, era pulado em silêncio, apesar do que dizia a docstring. A lista está em `TIPOS_CONHECIDOS`.
 - No histórico, só são puladas as versões de `SEM_REDACAO` (renumeração, veto de alteração, supressão de aplicabilidade e inclusão por deslocamento). Qualquer outra versão encontrada antes da redação vira erro.
 - A RN-107 só é calculada para dispositivo vigente (`_alteracao` devolve vazio para os demais).
-- **`bloco.de.alteracao`** (o texto de outra lei que o artigo altera, "passa a vigorar com…"): o conteúdo fica fora da base e é contado em `em_blocos_de_alteracao` (36 no CPC, 4 na LGPD). O artigo que altera fica, com o próprio texto. Isso foi decidido na implementação; ver a pendência abaixo.
+- **`bloco.de.alteracao`** (o texto de outra lei que o artigo altera, "passa a vigorar com…"): RN-105 v1.4, opção C escolhida pelo usuário.
+  - O conteúdo fica fora da base de dispositivos e é contado em `em_blocos_de_alteracao` (36 no CPC, 4 na LGPD).
+  - O texto vai para `dados/base/<ID>.blocos.jsonl` (`BlocoAlteracao`, ligado ao dispositivo que o contém). O repositório o expõe por `blocos_alteracao()`.
+  - Na etapa 5, o validador usa esses blocos para bloquear as correções dos passos 3b e 5b da RN-402 (resultado DIVERGENTE).
+  - Exemplo real, fixado em teste: o bloco do `CPC:art1068` reproduz `CC:art274` e `CC:art2027`.
+  - Opções descartadas: (A) só excluir, o que permitiria corrigir para o CC uma citação certa do art. 1.068 do CPC; (B) pôr o bloco no texto do artigo, o que duplicaria texto entre diplomas.
 
 ## Ajustes da revisão (`revisor-rn`)
 
@@ -50,6 +55,5 @@ Data: 01/12/2026. RN vigentes ao fim: v1.3. A etapa 2 foi dividida: a **2a** (os
 ## Pendências
 
 - **2b, os oito diplomas sem árvore:** adiada. Os caminhos possíveis são o Planalto coletado no computador do usuário (Remote Control) ou a compilação da Câmara aceitando o atraso. O usuário decide quando retomar.
-- Confirmar com o usuário a regra do `bloco.de.alteracao`.
 - `alterado_por` continua em dois formatos (com nome ou só com URN); o template da RN-608 precisa tratar os dois.
 - A RN-102 (CPC/1973 e CC/1916) depende da 2b. Até lá, T4 e T6 com diploma revogado não têm base para diagnóstico.

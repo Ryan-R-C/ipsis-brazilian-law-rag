@@ -14,12 +14,13 @@ from typing import Any, Protocol
 from ipsis.base.arquivos import (
     diploma_de_dict,
     dispositivo_de_dict,
+    ler_blocos,
     ler_diplomas,
     ler_dispositivos,
     para_json,
 )
 from ipsis.base.ids import canonizar_id
-from ipsis.dominio import Diploma, Dispositivo
+from ipsis.dominio import BlocoAlteracao, Diploma, Dispositivo
 
 
 def data_da_base(diplomas: Iterable[Diploma]) -> date | None:
@@ -40,6 +41,8 @@ class RepositorioBase(Protocol):
 
     def data_base(self) -> date | None: ...
 
+    def blocos_alteracao(self) -> list[BlocoAlteracao]: ...
+
 
 _ESQUEMA = """
 CREATE TABLE IF NOT EXISTS diploma (id TEXT PRIMARY KEY, dados TEXT NOT NULL);
@@ -52,6 +55,12 @@ CREATE TABLE IF NOT EXISTS dispositivo (
 );
 CREATE INDEX IF NOT EXISTS ix_dispositivo_pai ON dispositivo (pai_id, ordem);
 CREATE INDEX IF NOT EXISTS ix_dispositivo_diploma ON dispositivo (diploma_id, ordem);
+CREATE TABLE IF NOT EXISTS bloco_alteracao (
+    diploma_id TEXT NOT NULL,
+    ordem INTEGER NOT NULL,
+    dados TEXT NOT NULL,
+    PRIMARY KEY (diploma_id, ordem)
+);
 """
 
 
@@ -80,6 +89,13 @@ class SqliteRepositorio:
                     (
                         (d.id, d.diploma_id, d.pai_id, d.ordem, _json(d))
                         for d in ler_dispositivos(dir_base, diploma.id)
+                    ),
+                )
+                con.executemany(
+                    "INSERT INTO bloco_alteracao VALUES (?, ?, ?)",
+                    (
+                        (diploma.id, i, _json(b))
+                        for i, b in enumerate(ler_blocos(dir_base, diploma.id))
                     ),
                 )
         return cls(con)
@@ -120,3 +136,8 @@ class SqliteRepositorio:
         """RN-109."""
         linhas = self._con.execute("SELECT dados FROM diploma")
         return data_da_base(diploma_de_dict(json.loads(dados)) for (dados,) in linhas)
+
+    def blocos_alteracao(self) -> list[BlocoAlteracao]:
+        """RN-105 v1.4: textos de outras normas reproduzidos em dispositivos da base."""
+        linhas = self._con.execute("SELECT dados FROM bloco_alteracao ORDER BY diploma_id, ordem")
+        return [BlocoAlteracao(**json.loads(dados)) for (dados,) in linhas]

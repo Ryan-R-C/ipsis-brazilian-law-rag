@@ -76,6 +76,10 @@ def ingerir(
         hash_fonte=coleta.hash_sha256,
     )
     escrever_diploma(
-        dir_base, diploma, resultado.dispositivos, _relatorio(resultado.relatorio, coleta)
+        dir_base,
+        diploma,
+        resultado.dispositivos,
+        _relatorio(resultado.relatorio, coleta),
+        resultado.blocos,
     )
     return resultado.relatorio

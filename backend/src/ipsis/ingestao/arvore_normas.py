@@ -20,8 +20,9 @@ Decisões da etapa 2 (01/12/2026, RN v1.3):
 - Nó de MP ainda vigente repetido, com o mesmo texto, por nó da lei de conversão: fica o da lei,
   e o caso é contado; com texto diferente, erro.
 - Veto rejeitado vale como redação dada pela lei vetada; retificação, pela norma retificada.
-- Bloco de alteração (texto de outra norma que o dispositivo altera) fica fora da base e é
-  contado; o dispositivo que faz a alteração fica, com o próprio texto.
+- Bloco de alteração (texto de outra norma que o dispositivo altera) fica fora da base, é
+  contado e guardado à parte (RN-105 v1.4); o dispositivo que faz a alteração fica, com o
+  próprio texto.
 
 Princípio (RN-503 aplicada à ingestão): o adaptador não resolve sozinho o que as RN não definem.
 Esses casos viram erro no relatório, e o pipeline não grava a base enquanto houver erro.
@@ -35,7 +36,13 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from ipsis.dominio import Dispositivo, NivelDispositivo, StatusDispositivo, TipoDiploma
+from ipsis.dominio import (
+    BlocoAlteracao,
+    Dispositivo,
+    NivelDispositivo,
+    StatusDispositivo,
+    TipoDiploma,
+)
 from ipsis.ingestao.catalogo import EntradaCatalogo
 
 Json = Mapping[str, Any]
@@ -167,6 +174,7 @@ class ResultadoConversao:
     metadados: MetadadosFonte
     dispositivos: list[Dispositivo]
     relatorio: RelatorioIngestao
+    blocos: list[BlocoAlteracao] = field(default_factory=list)
 
 
 # --- Metadados (RN-103) ---------------------------------------------------------------------
@@ -554,6 +562,7 @@ class _Conversor:
         self.data_diploma = entrada.data
         self.relatorio = RelatorioIngestao(diploma_id=diploma_id)
         self.dispositivos: list[Dispositivo] = []
+        self.blocos: list[BlocoAlteracao] = []
         self._ids: set[str] = set()
         self._por_chave: dict[str, list[Json]] = {}
         for no in _descendentes(raiz):
@@ -635,10 +644,10 @@ class _Conversor:
     def percorrer(self, no: Json, pai_id: str | None) -> None:
         tipo = _tipo_no(no)
         if tipo == BLOCO_DE_ALTERACAO:
-            # RN-105: o conteúdo é dispositivo de outra norma, não deste diploma.
-            self.relatorio.em_blocos_de_alteracao.extend(
-                _id_fonte(d) for d in _descendentes(no) if _tipo_no(d) in NIVEIS
-            )
+            try:
+                self._guardar_bloco(no, pai_id)
+            except _Recusa as e:
+                self.relatorio.erros.append(f"{e.id_fonte or _id_fonte(no)}: {e.motivo}")
             return
         if tipo in NIVEIS:
             try:
@@ -648,6 +657,25 @@ class _Conversor:
             return
         for filho in _filhos(no):
             self.percorrer(filho, pai_id)
+
+    def _guardar_bloco(self, no: Json, pai_id: str | None) -> None:
+        """RN-105 v1.4: o conteúdo é de outra norma; fica fora da base, guardado à parte."""
+        if pai_id is None:
+            raise _Recusa("bloco de alteração fora de dispositivo")
+        textos = []
+        for d in _descendentes(no):
+            if _tipo_no(d) not in NIVEIS and _tipo_no(d) != CAPUT:
+                continue
+            try:
+                texto = _texto(_versoes(d).efetiva)
+            except _Recusa as e:
+                raise _Recusa(e.motivo, _id_fonte(d)) from e
+            if texto:
+                textos.append(texto)
+        self.relatorio.em_blocos_de_alteracao.extend(
+            _id_fonte(d) for d in _descendentes(no) if _tipo_no(d) in NIVEIS
+        )
+        self.blocos.append(BlocoAlteracao(self.diploma_id, pai_id, _id_fonte(no), " ".join(textos)))
 
     def _contar_judiciais(self, no: Json) -> None:
         self.relatorio.versoes_judiciais_ignoradas += sum(
@@ -762,4 +790,6 @@ def converter_arvore(bruto: Json, entrada: EntradaCatalogo) -> ResultadoConversa
         )
     for no in _filhos(bruto):
         conversor.percorrer(no, None)
-    return ResultadoConversao(extrair_metadados(bruto), conversor.dispositivos, conversor.fechar())
+    return ResultadoConversao(
+        extrair_metadados(bruto), conversor.dispositivos, conversor.fechar(), conversor.blocos
+    )

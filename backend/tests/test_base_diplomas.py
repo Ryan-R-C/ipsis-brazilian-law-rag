@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from ipsis.base.arquivos import ler_diplomas, ler_dispositivos
+from ipsis.base.arquivos import ler_blocos, ler_diplomas, ler_dispositivos
 from ipsis.dominio import Dispositivo, NivelDispositivo, StatusDispositivo
 from ipsis.ingestao.arvore_normas import NIVEIS, converter_arvore, limpar_texto
 from ipsis.ingestao.catalogo import CATALOGO
@@ -187,3 +187,26 @@ def test_rn106_deslocado_e_mp_repetida_tem_equivalente_vigente_na_base(
             (vigente,) = [v for v in versoes(no) if v.get("legislationLegalForce") != "NotInForce"]
             texto = limpar_texto(str(vigente.get("text") or ""))
             assert por_chave[_chave(id_fonte(no))].texto == texto
+
+
+def test_rn105_blocos_de_alteracao_ligados_a_dispositivo_da_base(
+    diploma_id: str, base: list[Dispositivo], relatorio: dict[str, Any]
+) -> None:
+    ids = {d.id for d in base}
+    blocos = ler_blocos(DIR_BASE, diploma_id)
+    for b in blocos:
+        assert b.diploma_id == diploma_id
+        assert b.dispositivo_id in ids, b.id_fonte
+        assert b.texto, b.id_fonte
+    # Há bloco exatamente quando o relatório conta dispositivos em blocos.
+    assert bool(blocos) == bool(relatorio["em_blocos_de_alteracao"])
+
+
+def test_rn105_bloco_do_cpc_reproduz_texto_vigente_do_cc() -> None:
+    """Caso que motivou o bloqueio da RN-402 (v1.4): o art. 1.068 do CPC reproduz a nova redação
+    de artigos do CC. Os textos vêm da base, não são digitados."""
+    cc = {d.id: d for d in ler_dispositivos(DIR_BASE, "CC")}
+    (bloco,) = [b for b in ler_blocos(DIR_BASE, "CPC") if b.dispositivo_id == "CPC:art1068"]
+    for id_cc in ("CC:art274", "CC:art2027"):
+        assert cc[id_cc].texto in bloco.texto
+        assert cc[id_cc].status is StatusDispositivo.VIGENTE

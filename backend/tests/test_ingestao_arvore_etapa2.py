@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from ipsis.dominio import Dispositivo, StatusDispositivo
+from ipsis.dominio import BlocoAlteracao, Dispositivo, StatusDispositivo
 from ipsis.ingestao.arvore_normas import (
     ResultadoConversao,
     conferir_metadados,
@@ -366,10 +366,15 @@ def test_rn107_retificacao_sem_norma_identificavel_vira_erro() -> None:
     assert r.dispositivos == [] and _erros_de(r, "art1_cpt")
 
 
-# --- Texto de outra norma em bloco de alteração (decisão pendente com o usuário) -----------
+# --- RN-105 v1.4: texto de outra norma em bloco de alteração ---------------------------------
 
 
-def test_bloco_de_alteracao_de_outra_norma_fica_fora_e_e_contado() -> None:
+def _bloco_sintetico(versoes_inc: list[dict[str, Any]]) -> dict[str, Any]:
+    inciso = {
+        "legislationIdentifier": "x!art2_cpt_alt1_art7_cpt_inc1",
+        "legislationType": _tipo("inciso"),
+        "workExample": versoes_inc,
+    }
     bloco = {
         "legislationIdentifier": "x!art2_cpt_alt1",
         "legislationType": _tipo("bloco.de.alteracao"),
@@ -378,7 +383,9 @@ def test_bloco_de_alteracao_de_outra_norma_fica_fora_e_e_contado() -> None:
                 "art2_cpt_alt1_art7",
                 [
                     _caput(
-                        "art2_cpt_alt1_art7_cpt", [_versao("Original_Version", "texto sintético")]
+                        "art2_cpt_alt1_art7_cpt",
+                        [_versao("Original_Version", "texto sintético do caput")],
+                        filhos=[inciso],
                     )
                 ],
                 nome="Art. 7º",
@@ -386,10 +393,39 @@ def test_bloco_de_alteracao_de_outra_norma_fica_fora_e_e_contado() -> None:
         ],
     }
     caput = _caput("art2_cpt", [_versao("Original_Version", "texto sintético")], filhos=[bloco])
-    r = converter_arvore(_arvore_sintetica(_artigo("art2", [caput], nome="Art. 2º")), CC)
+    return _arvore_sintetica(_artigo("art2", [caput], nome="Art. 2º"))
+
+
+def test_rn105_bloco_de_alteracao_fica_fora_e_guardado_a_parte() -> None:
+    r = converter_arvore(
+        _bloco_sintetico([_versao("Original_Version", "texto sintético do inciso", nome="I –")]),
+        CC,
+    )
     assert [d.id for d in r.dispositivos] == ["CC:art2"]
-    assert r.relatorio.em_blocos_de_alteracao == ["art2_cpt_alt1_art7"]
+    assert r.dispositivos[0].texto == "texto sintético"
+    assert r.relatorio.em_blocos_de_alteracao == [
+        "art2_cpt_alt1_art7",
+        "art2_cpt_alt1_art7_cpt_inc1",
+    ]
     assert r.relatorio.erros == []
+    assert r.blocos == [
+        BlocoAlteracao(
+            diploma_id="CC",
+            dispositivo_id="CC:art2",
+            id_fonte="art2_cpt_alt1",
+            texto="texto sintético do caput texto sintético do inciso",
+        )
+    ]
+
+
+def test_rn105_bloco_de_alteracao_com_versao_indefinida_vira_erro() -> None:
+    duas_vigentes = [
+        _versao("Original_Version", "texto sintético", nome="I –"),
+        _versao("Text_Change_Version", "outro texto sintético", nome="I –"),
+    ]
+    r = converter_arvore(_bloco_sintetico(duas_vigentes), CC)
+    assert _erros_de(r, "art2_cpt_alt1_art7_cpt_inc1")
+    assert r.blocos == []
 
 
 # --- Ajustes da revisão (01/12/2026) ----------------------------------------------------------

@@ -10,10 +10,18 @@ from ipsis.dominio.enums import (
     TipoDiploma,
     TipoErro,
 )
-from ipsis.dominio.modelos import Citacao, Correcao, Diploma, Dispositivo, ResultadoValidacao
+from ipsis.dominio.modelos import (
+    BlocoAlteracao,
+    Citacao,
+    Correcao,
+    Diploma,
+    Dispositivo,
+    ResultadoValidacao,
+)
 
 __all__ = [
     "Aviso",
+    "BlocoAlteracao",
     "Citacao",
     "Correcao",
     "Diploma",
