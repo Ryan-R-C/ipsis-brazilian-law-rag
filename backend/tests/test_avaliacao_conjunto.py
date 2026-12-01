@@ -1,13 +1,17 @@
 """Conjunto de teste versionado (RN-801, RN-802, RN-806), conferido contra a base."""
 
+import re
+import unicodedata
 from pathlib import Path
 
 import pytest
 
 from avaliacao.composicao import problemas_de_composicao, problemas_de_rotulo
 from avaliacao.gerador.__main__ import ARQ_CASOS, gerar
+from avaliacao.gerador.transformacoes import MIN_PALAVRAS_TRECHO_GERADO, NUMEROS_DOS_DIPLOMAS
 from avaliacao.gerador.trechos import IndiceBase, normalizar_forte
 from avaliacao.modelo import INEXISTENTE, Caso, Transformacao, ler_casos, serializar
+from ipsis.base.arquivos import ler_blocos, ler_diplomas
 from ipsis.config import carregar_config
 from ipsis.dominio import EstadoCitacao, StatusDispositivo
 
@@ -83,3 +87,75 @@ def test_rn806_conjunto_reproduzivel_a_partir_da_base(casos: list[Caso]) -> None
     por_tipo = sum(1 for c in casos if c.transformacao is Transformacao.T2)
     regenerados, _, _ = gerar(por_tipo, sem_rede=True)
     assert serializar(regenerados) == Path(ARQ_CASOS).read_text(encoding="utf-8")
+
+
+def test_rn404_trecho_gerado_respeita_minimo_de_palavras(casos: list[Caso]) -> None:
+    """Se MIN_PALAVRAS_TEXTO_CITADO subir acima do tamanho dos trechos, T3/T4 deixam de corrigir."""
+    minimo = carregar_config().min_palavras_texto_citado
+    assert minimo <= MIN_PALAVRAS_TRECHO_GERADO
+    for caso in casos:
+        if caso.transformacao in (Transformacao.T3, Transformacao.T4, Transformacao.CORRETA):
+            (c,) = caso.citacoes
+            if c.texto_citado is not None:
+                assert len(c.texto_citado.split()) >= MIN_PALAVRAS_TRECHO_GERADO, caso.id
+
+
+def test_rn402_alvos_citados_coerentes_com_o_rotulo(casos: list[Caso], indice: IndiceBase) -> None:
+    """T2: o citado não existe. T3/T4: o citado não existe (3b) ou está vigente na linha (5b).
+    T7: a leitura errada não existe (3a)."""
+    ultimo = {d: indice.ultimo_numero_de_artigo(d) for d in indice.diplomas}
+    for caso in casos:
+        (c,) = caso.citacoes
+        citado = c.dispositivo_citado
+        if caso.transformacao is Transformacao.T2:
+            assert citado and citado not in indice.dispositivos, caso.id
+            diploma, caminho = citado.split(":", 1)
+            assert int(re.match(r"art(\d+)", caminho)[1]) > ultimo[diploma], caso.id  # type: ignore[index]
+        elif caso.transformacao in (Transformacao.T3, Transformacao.T4, Transformacao.T7):
+            assert citado and citado != c.dispositivo_correto, caso.id
+            if caso.transformacao is Transformacao.T7:
+                assert citado not in indice.dispositivos, caso.id
+            elif citado in indice.dispositivos:
+                assert indice.vigente_na_linha(citado), caso.id
+
+
+def test_rn103_numeros_excluidos_incluem_os_da_base() -> None:
+    numeros = {d.numero for d in ler_diplomas(DIR_BASE) if d.numero is not None}
+    assert numeros <= NUMEROS_DOS_DIPLOMAS
+
+
+def _rn404(texto: str) -> str:
+    """Normalização da RN-404, independente do gerador (sem retirar a pontuação interna)."""
+    t = unicodedata.normalize("NFC", texto).lower()
+    t = re.sub(r"[“”«»\"]", '"', t)
+    t = re.sub(r"[‘’]", "'", t)
+    t = re.sub(r"[–—]", "-", t)
+    return re.sub(r"\s+", " ", t).strip().rstrip(".,;:!?").strip()
+
+
+def test_rn404_trecho_unico_pela_normalizacao_da_rn(casos: list[Caso], indice: IndiceBase) -> None:
+    """Conferência independente: pelo texto integral (RN-404), o dispositivo mais profundo que
+    contém o trecho é só a origem, e nenhum bloco de alteração o contém (RN-402 v1.4)."""
+    bruto: dict[str, str] = {}
+
+    def montar(id_: str) -> str:
+        if id_ not in bruto:
+            partes = [indice.dispositivos[id_].texto]
+            partes += [montar(f) for f in indice.filhos.get(id_, [])]
+            bruto[id_] = " ".join(partes)
+        return bruto[id_]
+
+    integral = {id_: _rn404(montar(id_)) for id_ in indice.dispositivos}
+    blocos = [_rn404(b.texto) for d in ler_diplomas(DIR_BASE) for b in ler_blocos(DIR_BASE, d.id)]
+    for caso in casos:
+        (c,) = caso.citacoes
+        if c.texto_citado is None:
+            continue
+        q = _rn404(c.texto_citado)
+        contem = {i for i, t in integral.items() if q in t}
+        if caso.transformacao in (Transformacao.T5_LEVE, Transformacao.T5_PESADA):
+            assert not contem, caso.id
+            continue
+        profundos = {i for i in contem if not any(f in contem for f in indice.filhos.get(i, []))}
+        assert profundos == {caso.origem}, caso.id
+        assert not any(q in b for b in blocos), caso.id

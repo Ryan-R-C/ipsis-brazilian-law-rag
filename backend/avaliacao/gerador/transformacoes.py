@@ -37,6 +37,9 @@ MAX_PALAVRAS_TRECHO_GERADO = 20
 TENTATIVAS_POR_CASO = 400
 
 # RN-101 e RN-102: leis da própria lista de diplomas não servem para FORA_DA_BASE nem para T1.
+# Os números dos diplomas da base são conferidos contra `diplomas.json` por teste; os demais
+# (CP, CPP, CLT, CDC, CTN, ECA, CPC/1973 e CC/1916) vêm da tabela das RN e só serão
+# confirmados pela ingestão da etapa 2b (RN-103). Aqui só servem para excluir.
 NUMEROS_DOS_DIPLOMAS = {10406, 13105, 8078, 5172, 8069, 13709, 5869, 3071, 2848, 3689, 5452}
 _LEI = re.compile(r"^Lei nº ([\d.]+),? de \d{2}/\d{2}/(\d{4})$")
 
@@ -162,6 +165,7 @@ class Gerador:
         erros: tuple[TipoErro, ...] = (),
         origem: str | None = None,
         evidencia: dict[str, object] | None = None,
+        dispositivo_citado: str | None = None,
     ) -> Caso:
         texto, inicio = montar_paragrafo(rng, cit, genero, texto_citado)
         ouro = CitacaoOuro(
@@ -172,6 +176,7 @@ class Gerador:
             dispositivo_correto=dispositivo_correto,
             estado=estado,
             erros=erros,
+            dispositivo_citado=dispositivo_citado,
         )
         return Caso(
             id="",
@@ -215,13 +220,14 @@ class Gerador:
             genero,
             texto_citado=trecho,
             dispositivo_correto=citado,
+            dispositivo_citado=citado,
             estado=EstadoCitacao.CONFERIDA,
             origem=id_,
         )
 
     def _escrever_lei(self, rng: random.Random, numero: int, ano: int) -> str:
         milhar = f"{numero:,}".replace(",", ".")
-        artigo = numero_legal(rng.randint(1, 5))
+        artigo = numero_legal(1)  # o número do artigo não é conferido; só o art. 1º é seguro
         ano_escrito = str(ano) if rng.random() < 0.7 else f"{ano % 100:02d}"
         lei = rng.choice(("Lei", "Lei nº"))
         return f"art. {artigo} da {lei} {milhar}/{ano_escrito}"
@@ -289,6 +295,7 @@ class Gerador:
             genero,
             texto_citado=None,
             dispositivo_correto=INEXISTENTE,
+            dispositivo_citado=falso,
             estado=EstadoCitacao.DIVERGENTE,
             erros=(TipoErro.T2,),
             origem=id_,
@@ -328,6 +335,7 @@ class Gerador:
             genero,
             texto_citado=trecho,
             dispositivo_correto=id_,
+            dispositivo_citado=alvo,
             estado=EstadoCitacao.CORRIGIDA,
             erros=(erro,),
             origem=id_,
@@ -368,6 +376,7 @@ class Gerador:
             genero,
             texto_citado=alterado,
             dispositivo_correto=id_,
+            dispositivo_citado=id_,
             estado=estado,
             erros=erros,
             origem=id_,
@@ -408,6 +417,7 @@ class Gerador:
             genero,
             texto_citado=None,
             dispositivo_correto=id_,
+            dispositivo_citado=id_,
             estado=EstadoCitacao.DIVERGENTE,
             erros=(TipoErro.T6,),
             origem=id_,
@@ -430,6 +440,8 @@ class Gerador:
             return None
         if errado in self.indice.dispositivos:
             return None
+        if filho["inc"] == "1" and f"{artigo}.parunico" in self.indice.dispositivos:
+            return None  # "§ I" pode querer dizer o parágrafo único (RN-503: na dúvida, fora)
         cit = escrever_t7(id_, self._apelido(rng, id_.split(":")[0]))
         return self._caso(
             rng,
@@ -438,6 +450,7 @@ class Gerador:
             "m",
             texto_citado=None,
             dispositivo_correto=id_,
+            dispositivo_citado=errado,
             estado=EstadoCitacao.CORRIGIDA,
             erros=(TipoErro.T7,),
             origem=id_,
@@ -454,6 +467,7 @@ class Gerador:
             genero,
             texto_citado=None,
             dispositivo_correto=id_,
+            dispositivo_citado=id_,
             estado=EstadoCitacao.DIVERGENTE,
             erros=(TipoErro.T9,),
             origem=id_,

@@ -49,15 +49,18 @@ def urn_lei(numero: int, ano: int) -> str:
     return f"urn:lex:br:federal:lei:{ano};{numero}"
 
 
-def interpretar(urn: str, numero: int, html: str, hoje: date) -> RespostaLexml:
-    """Lê o título da página do resolvedor. Só "urn não encontrada" prova a inexistência."""
+def interpretar(urn: str, numero: int, ano: int, html: str, hoje: date) -> RespostaLexml:
+    """Lê o título da página do resolvedor. Só "urn não encontrada" prova a inexistência;
+    a existência exige número e ano no título."""
     m = _TITULO.search(html)
     titulo = " ".join(m[1].split()) if m else ""
     milhar = f"{numero:,}".replace(",", ".")
     existe: bool | None
     if NAO_ENCONTRADA in titulo.casefold():
         existe = False
-    elif re.match(rf"Lei n[ºo°] {re.escape(milhar)}\b", titulo):
+    elif re.match(rf"Lei n[ºo°] {re.escape(milhar)}\b", titulo) and re.search(
+        rf"\b{ano}\b", titulo
+    ):
         existe = True
     else:
         existe = None
@@ -76,7 +79,7 @@ class ResolverLexml:
         exigir_fonte_oficial(url)
         resposta = self._cliente.get(url)
         resposta.raise_for_status()
-        return interpretar(urn, numero, resposta.text, hoje_no_brasil())
+        return interpretar(urn, numero, ano, resposta.text, hoje_no_brasil())
 
 
 class SemConsulta(RuntimeError):

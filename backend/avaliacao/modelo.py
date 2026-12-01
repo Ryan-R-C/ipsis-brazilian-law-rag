@@ -47,6 +47,8 @@ class CitacaoOuro:
     dispositivo_correto: str | None
     estado: EstadoCitacao
     erros: tuple[TipoErro, ...] = ()
+    # Informativo: o ID que a citação escrita aponta (pode não existir na base).
+    dispositivo_citado: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +89,7 @@ def caso_de_dict(d: dict[str, Any]) -> Caso:
                 dispositivo_correto=c["dispositivo_correto"],
                 estado=EstadoCitacao(c["estado"]),
                 erros=tuple(TipoErro(e) for e in c["erros"]),
+                dispositivo_citado=c.get("dispositivo_citado"),
             )
             for c in d["citacoes"]
         ),

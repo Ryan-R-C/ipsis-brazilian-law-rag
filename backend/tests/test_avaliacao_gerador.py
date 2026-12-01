@@ -172,17 +172,22 @@ def test_rn206_moldura_poe_trecho_junto_da_citacao() -> None:
 
 def test_rn803_lexml_urn_nao_encontrada_prova_inexistencia() -> None:
     html = "<title>Resolver de URN :: urn não encontrada</title>"
-    assert interpretar("u", 17123, html, date(2026, 12, 1)).existe is False
+    assert interpretar("u", 17123, 2015, html, date(2026, 12, 1)).existe is False
 
 
 def test_rn803_lexml_titulo_da_lei_prova_existencia() -> None:
     html = "<title>Lei nº 13.874, de 20 de Setembro de 2019 - x</title>"
-    assert interpretar("u", 13874, html, date(2026, 12, 1)).existe is True
+    assert interpretar("u", 13874, 2019, html, date(2026, 12, 1)).existe is True
+
+
+def test_rn803_lexml_titulo_com_outro_ano_nao_e_conclusivo() -> None:
+    html = "<title>Lei nº 13.874, de 20 de Setembro de 2019 - x</title>"
+    assert interpretar("u", 13874, 2018, html, date(2026, 12, 1)).existe is None
 
 
 def test_rn803_lexml_resposta_inesperada_nao_e_conclusiva() -> None:
     html = "<title>Verificação de segurança</title>"
-    assert interpretar("u", 13874, html, date(2026, 12, 1)).existe is None
+    assert interpretar("u", 13874, 2019, html, date(2026, 12, 1)).existe is None
 
 
 def test_rn806_consulta_guardada_sem_rede_nao_inventa(tmp_path: Path) -> None:
@@ -254,6 +259,26 @@ def test_rn803_t3_troca_numero_mantem_trecho_e_aponta_original() -> None:
 def test_rn803_t3_descarta_alvo_revogado() -> None:
     disps = [_d("CC:art1", 1), _d("CC:art2", 2, "(Revogado)", R)]
     _nunca(_gerador(disps).t3)
+
+
+def test_rn803_t3_alvo_existente_e_vigente_vai_ao_passo_5b() -> None:
+    disps = [_d("CC:art1", 1), _d("CC:art2", 2)]
+    caso = _primeiro(_gerador(disps).t3)
+    c = _ouro(caso)
+    assert c.dispositivo_citado == ("CC:art2" if caso.origem == "CC:art1" else "CC:art1")
+    assert (c.estado, c.dispositivo_correto) == (EstadoCitacao.CORRIGIDA, caso.origem)
+
+
+def test_rn803_t3_descarta_alvo_vigente_sob_ascendente_revogado() -> None:
+    disps = [
+        _d("CC:art1", 1),
+        _d("CC:art1.par1", 2),
+        _d("CC:art2", 3, "(Revogado)", R),
+        _d("CC:art2.par1", 4),
+    ]
+    g = _gerador(disps)
+    g._com_texto = ["CC:art1.par1"]
+    _nunca(g.t3)
 
 
 def test_rn803_t4_troca_diploma_mantem_numero_e_trecho() -> None:
@@ -329,6 +354,11 @@ def test_rn803_t7_paragrafo_como_inciso_arabico() -> None:
     c = _ouro(_primeiro(_gerador(disps).t7))
     assert c.dispositivo_correto == "CC:art3.par2"
     assert c.trecho.startswith("inciso 2 do art. 3º")
+
+
+def test_rn503_t7_descarta_inciso_i_quando_ha_paragrafo_unico() -> None:
+    disps = [_d("CC:art2", 1), _d("CC:art2.inc1", 2), _d("CC:art2.parunico", 3)]
+    _nunca(_gerador(disps).t7)
 
 
 def test_rn803_t7_descarta_quando_leitura_errada_existe() -> None:

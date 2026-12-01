@@ -54,6 +54,21 @@ Data: 01/12/2026. RN vigentes: v1.4 (sem mudança nesta etapa).
 - **Molduras:** são neutras, sem nenhum indício de citação, e põem o trecho junto da citação (RN-206). Cada caso tem uma citação.
 - **Sorteio:** `random.Random(f"{semente}:{transformacao}")`, com um gerador por tipo. Mudar um tipo não altera os outros.
 
+## Ajustes da revisão (`revisor-rn`)
+
+A revisão não achou nenhum rótulo-ouro errado. Os ajustes deixaram o conjunto mais conferível:
+
+- **Dispositivo citado:** `CitacaoOuro.dispositivo_citado` (informativo) guarda o ID que a citação escrita aponta. Os testes do conjunto conferem:
+  - T2: o citado não existe e tem número maior que o último artigo;
+  - T3 e T4: o citado não existe, ou está vigente na linha;
+  - T7: a leitura errada não existe.
+- **Conferência independente da unicidade:** a normalização da RN-404 e o texto integral dispensam o código do gerador. O mais profundo que contém o trecho é só a origem, e nenhum bloco o contém.
+- **Tamanho do trecho:** um teste garante `MIN_PALAVRAS_TEXTO_CITADO <= MIN_PALAVRAS_TRECHO_GERADO` (10). Se a calibração subir o parâmetro, os T3 e T4 deixariam de ser CORRIGIDA.
+- **Citações FORA_DA_BASE:** usam só o "art. 1º". O número do artigo não é conferido, e a lei, sim.
+- **LexML:** `existe=True` exige o número e o ano no título.
+- **T7:** descarta o "§ I" quando o artigo tem parágrafo único, porque pode ser leitura do parágrafo único (RN-503).
+- **`NUMEROS_DOS_DIPLOMAS`:** os da base são conferidos contra `diplomas.json`. Os da 2b ainda vêm da tabela das RN e só servem para excluir.
+
 ## Fontes
 
 - **LexML, 01/12/2026:**
@@ -68,6 +83,10 @@ Data: 01/12/2026. RN vigentes: v1.4 (sem mudança nesta etapa).
 - O teste de reprodução regenera o conjunto inteiro com `--sem-rede`, em cerca de 1 s. Se a base mudar (nova ingestão), o conjunto muda junto: regenere e revise o diff.
 
 ## Pendências
+
+- **Perguntas da revisão, levadas ao usuário:**
+  - (a) Casos que separam um validador correto de um "ansioso". Sem eles, um validador que ignore a RN-406, o mínimo de palavras da RN-404 e o bloqueio por bloco tira zero correções indevidas neste conjunto. Seriam: trecho repetido em dois dispositivos, trecho num bloco de alteração, trecho curto e citação correta com trecho repetido.
+  - (b) T5 leve em dispositivo só *incluído* por outra norma leva T6 pela letra do passo 5c ("tem `alterado_por`"), mas não há redação anterior. São 3 casos.
 
 - **RN-802, outras fontes:** respostas reais de LLMs rotuladas à mão e casos públicos de peças sancionadas. As duas precisam de uma pessoa, e o T8 também é só à mão.
 - **Quando a 2b for feita:** regenerar o conjunto, que passa a ter T4 entre todos os diplomas e T6 e T4 com diploma revogado (RN-402, passos 2 e 3c), e incluir CP, CPP, CLT, CDC, CTN e ECA.
