@@ -34,6 +34,13 @@ Data: 01/12/2026. RN vigentes ao fim: v1.3. A etapa 2 foi dividida: a **2a** (os
 - A RN-107 só é calculada para dispositivo vigente (`_alteracao` devolve vazio para os demais).
 - **`bloco.de.alteracao`** (o texto de outra lei que o artigo altera, "passa a vigorar com…"): o conteúdo fica fora da base e é contado em `em_blocos_de_alteracao` (36 no CPC, 4 na LGPD). O artigo que altera fica, com o próprio texto. Isso foi decidido na implementação; ver a pendência abaixo.
 
+## Ajustes da revisão (`revisor-rn`)
+
+- O deslocamento passou a ser conferido dos dois lados. A posição antiga só sai da base se houver exatamente uma posição nova com a mesma chave; sem isso, o dispositivo sumiria sem erro.
+- Retificação ou veto rejeitado em que a norma extraída é o próprio diploma (mesma data) vira erro, porque a RN-107 não define esse caso. Não ocorre hoje.
+- Mais de um `componente.autonomo.articulado` na fonte vira erro. É uma proteção para o caso de o ADCT aparecer na árvore da CF.
+- Ganharam teste a alteração indireta (`CC:art44.inc3`) e o status VIGENTE do equivalente de deslocados e de MPs repetidas.
+
 ## Armadilhas
 
 - O `@id` da norma pode faltar enquanto o `name` existe, ou o contrário. Não tire conclusão a partir de um só dos dois.

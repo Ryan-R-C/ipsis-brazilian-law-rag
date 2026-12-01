@@ -89,7 +89,7 @@ def test_rn105_recortes_sem_erros(
 # --- Tipos de versão --------------------------------------------------------------------------
 
 
-def test_rn105_tipo_de_versao_desconhecido_e_recusado() -> None:
+def test_rn503_ingestao_recusa_tipo_de_versao_desconhecido() -> None:
     caput = _caput(
         "art1_cpt",
         [
@@ -366,10 +366,10 @@ def test_rn107_retificacao_sem_norma_identificavel_vira_erro() -> None:
     assert r.dispositivos == [] and _erros_de(r, "art1_cpt")
 
 
-# --- RN-105: texto de outra norma dentro de bloco de alteração -------------------------------
+# --- Texto de outra norma em bloco de alteração (decisão pendente com o usuário) -----------
 
 
-def test_rn105_bloco_de_alteracao_de_outra_norma_fica_fora_e_e_contado() -> None:
+def test_bloco_de_alteracao_de_outra_norma_fica_fora_e_e_contado() -> None:
     bloco = {
         "legislationIdentifier": "x!art2_cpt_alt1",
         "legislationType": _tipo("bloco.de.alteracao"),
@@ -390,3 +390,62 @@ def test_rn105_bloco_de_alteracao_de_outra_norma_fica_fora_e_e_contado() -> None
     assert [d.id for d in r.dispositivos] == ["CC:art2"]
     assert r.relatorio.em_blocos_de_alteracao == ["art2_cpt_alt1_art7"]
     assert r.relatorio.erros == []
+
+
+# --- Ajustes da revisão (01/12/2026) ----------------------------------------------------------
+
+
+def test_rn106_posicao_antiga_sem_posicao_nova_vira_erro() -> None:
+    """O nó antigo só sai da base se houver exatamente um nó novo deslocado na mesma posição."""
+    arvore = _deslocamento_sintetico("texto sintético")
+    del arvore["hasPart"]["hasPart"][1]  # some o nó novo
+    r = converter_arvore(arvore, CC)
+    assert _erros_de(r, "art2")
+    assert r.relatorio.deslocados == []
+
+
+def test_rn107_alteracao_indireta_conta_como_alteracao(recorte_cc: dict[str, Any]) -> None:
+    r = converter_arvore(recorte_cc, CC)
+    d = {x.id: x for x in r.dispositivos}["CC:art44.inc3"]
+    norma, data = _norma_e_data(
+        _versao_do_tipo(recorte_cc, "art44_cpt_inc3", "Text_Indirect_Change_Version")
+    )
+    assert (d.alterado_por, d.data_ultima_alteracao) == (norma, data)
+
+
+@pytest.mark.parametrize("tipo", ["Text_Rectification_Version", "Rejected_Veto_Version"])
+def test_rn107_norma_alteradora_igual_ao_proprio_diploma_vira_erro(tipo: str) -> None:
+    """Retificação ou veto rejeitado do próprio diploma: a RN-107 não diz o que fazer."""
+    proprio = f"Lei nº 10.406 de {CC.data:%d/%m/%Y}"
+    nome = (
+        f"Retificação à {proprio}"
+        if "Rectification" in tipo
+        else f"Publicação de Veto Rejeitado da {proprio}"
+    )
+    caput = _caput(
+        "art1_cpt",
+        [
+            _versao("Original_Version", "texto sintético", vigente=False),
+            _versao(tipo, "texto sintético novo", norma=nome),
+        ],
+    )
+    r = converter_arvore(_arvore_sintetica(_artigo("art1", [caput])), CC)
+    assert r.dispositivos == [] and _erros_de(r, "art1_cpt")
+
+
+def test_rn101_mais_de_um_articulado_vira_erro() -> None:
+    """A CF só entra com o articulado principal; o ADCT está fora (seção 13)."""
+    arvore = _arvore_sintetica(
+        _artigo("art1", [_caput("art1_cpt", [_versao("Original_Version", "texto sintético")])])
+    )
+    articulacao = arvore["hasPart"]
+    arvore["hasPart"] = [
+        {
+            "legislationIdentifier": f"x!componente{i}",
+            "legislationType": _tipo("componente.autonomo.articulado"),
+            "hasPart": [articulacao],
+        }
+        for i in (1, 2)
+    ]
+    r = converter_arvore(arvore, CC)
+    assert any("articulado" in e for e in r.relatorio.erros)

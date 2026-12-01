@@ -50,6 +50,7 @@ NIVEIS: dict[str, NivelDispositivo] = {
 CAPUT = "caput"
 # Bloco com o texto de outra norma que o dispositivo altera ("passa a vigorar com...").
 BLOCO_DE_ALTERACAO = "bloco.de.alteracao"
+ARTICULADO = "componente.autonomo.articulado"
 
 TIPOS_NORMA: dict[str, TipoDiploma] = {
     "constituicao": TipoDiploma.CONSTITUICAO,
@@ -309,7 +310,7 @@ class _Alteracao:
 _SEM_ALTERACAO = _Alteracao(None, None, encontrada=False)
 
 
-def _alteracao(v: _Versoes) -> _Alteracao:
+def _alteracao(v: _Versoes, data_diploma: date) -> _Alteracao:
     """RN-107: norma que deu a redação vigente e a data dela.
 
     Só vale para dispositivo vigente. Anda para trás a partir da versão efetiva. Renumeração,
@@ -335,9 +336,9 @@ def _alteracao(v: _Versoes) -> _Alteracao:
             i = j - 1
             continue
         if RETIFICACAO in tokens:
-            return _norma_citada(versao, _RETIFICADA, "norma retificada")
+            return _norma_citada(versao, _RETIFICADA, "norma retificada", data_diploma)
         if VETO_REJEITADO in tokens:
-            return _norma_citada(versao, _VETADA, "lei vetada")
+            return _norma_citada(versao, _VETADA, "lei vetada", data_diploma)
         if tokens & ALTERACOES:
             norma = _norma(versao)
             return _Alteracao(norma, _data_norma(versao) if norma else None, encontrada=True)
@@ -349,8 +350,13 @@ def _alteracao(v: _Versoes) -> _Alteracao:
     return _SEM_ALTERACAO
 
 
-def _norma_citada(versao: Json, padrao: re.Pattern[str], o_que: str) -> _Alteracao:
-    """RN-107 v1.3: a norma vem do nome da versão (ex.: "Retificação à <norma> de dd/mm/aaaa")."""
+def _norma_citada(
+    versao: Json, padrao: re.Pattern[str], o_que: str, data_diploma: date
+) -> _Alteracao:
+    """RN-107 v1.3: a norma vem do nome da versão (ex.: "Retificação à <norma> de dd/mm/aaaa").
+
+    Se a norma for o próprio diploma (mesma data), a RN-107 não define o resultado: recusa.
+    """
     nome = str((versao.get("legislationConsolidates") or {}).get("name") or "")
     m = padrao.search(nome)
     if not m:
@@ -358,7 +364,10 @@ def _norma_citada(versao: Json, padrao: re.Pattern[str], o_que: str) -> _Alterac
     norma = m.group(1).strip()
     d = _DATA_NOME.search(norma)
     assert d  # garantido pelo padrão
-    return _Alteracao(norma, date(int(d.group(3)), int(d.group(2)), int(d.group(1))), True)
+    data = date(int(d.group(3)), int(d.group(2)), int(d.group(1)))
+    if data == data_diploma:
+        raise _Recusa(f"{o_que} é o próprio diploma ({norma!r}): caso não definido na RN-107")
+    return _Alteracao(norma, data, True)
 
 
 def _mais_recente(alteracoes: list[_Alteracao]) -> _Alteracao:
@@ -539,8 +548,10 @@ def _texto(versao: Json) -> str:
 
 
 class _Conversor:
-    def __init__(self, diploma_id: str, raiz: Json) -> None:
+    def __init__(self, entrada: EntradaCatalogo, raiz: Json) -> None:
+        diploma_id = entrada.id
         self.diploma_id = diploma_id
+        self.data_diploma = entrada.data
         self.relatorio = RelatorioIngestao(diploma_id=diploma_id)
         self.dispositivos: list[Dispositivo] = []
         self._ids: set[str] = set()
@@ -573,6 +584,20 @@ class _Conversor:
         intrusos = [_id_fonte(d) for d in _descendentes(no) if not _deslocado(d)]
         if intrusos:
             raise _Recusa(f"posição deslocada com descendentes não deslocados: {intrusos}")
+        for antigo in [no, *_descendentes(no)]:
+            novos = [
+                n
+                for n in self._por_chave.get(_chave(_id_fonte(antigo)), [])
+                if n is not antigo
+                and any(
+                    INCLUSAO_POR_DESLOCAMENTO in _tokens(x)
+                    for x in _lista(n.get("workExample"))[:1]
+                )
+            ]
+            if len(novos) != 1:
+                raise _Recusa(
+                    f"posição deslocada sem posição nova única ({_id_fonte(antigo)}: {len(novos)})"
+                )
         self.relatorio.deslocados.append(_id_fonte(no))
         self.relatorio.deslocados.extend(
             _id_fonte(d) for d in _descendentes(no) if _tipo_no(d) in NIVEIS
@@ -598,8 +623,12 @@ class _Conversor:
             return False
         texto_mp = _texto(_versoes(no).efetiva)
         iguais = [vn for vn in outros if _texto(vn.efetiva) == texto_mp]
-        if len(iguais) != 1 or any(_tipo_no(d) in NIVEIS for d in _descendentes(no)):
+        if not iguais:
             raise _Recusa("nó de MP vigente repetido por outro nó com texto diferente")
+        if len(iguais) > 1:
+            raise _Recusa("nó de MP vigente repetido por mais de um nó com o mesmo texto")
+        if any(_tipo_no(d) in NIVEIS for d in _descendentes(no)):
+            raise _Recusa("nó de MP vigente repetido pela lei, mas com descendentes")
         self.relatorio.mp_repetidas_pela_lei.append(_id_fonte(no))
         return True
 
@@ -652,14 +681,14 @@ class _Conversor:
         caput = next((f for f in filhos if _tipo_no(f) == CAPUT), None)
         status = _status(v.efetiva)
         conflito = False
-        alteracoes = [_alteracao(v)]
+        alteracoes = [_alteracao(v, self.data_diploma)]
         texto = str(v.efetiva.get("text") or "")
         notas = [v.efetiva.get("publisherNote")]
         if caput is not None:
             self._contar_judiciais(caput)
             try:
                 vc = self._historico(caput)
-                alteracoes.append(_alteracao(vc))
+                alteracoes.append(_alteracao(vc, self.data_diploma))
             except _Recusa as e:
                 raise _Recusa(e.motivo, _id_fonte(caput)) from e
             status, conflito = _status_do_artigo(status, _status(vc.efetiva))
@@ -724,7 +753,13 @@ class _Conversor:
 
 def converter_arvore(bruto: Json, entrada: EntradaCatalogo) -> ResultadoConversao:
     """Converte a árvore da fonte em dispositivos da base (RN-105 a RN-108, RN-303)."""
-    conversor = _Conversor(entrada.id, bruto)
+    conversor = _Conversor(entrada, bruto)
+    articulados = [n for n in _descendentes(bruto) if _tipo_no(n) == ARTICULADO]
+    if len(articulados) > 1:
+        # Ex.: ADCT como segundo articulado da CF (fora de escopo, seção 13).
+        conversor.relatorio.erros.append(
+            f"{_id_fonte(bruto)}: {len(articulados)} articulados na fonte; só um é previsto"
+        )
     for no in _filhos(bruto):
         conversor.percorrer(no, None)
     return ResultadoConversao(extrair_metadados(bruto), conversor.dispositivos, conversor.fechar())

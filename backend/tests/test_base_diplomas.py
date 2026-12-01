@@ -145,7 +145,7 @@ def test_rn105_todo_dispositivo_da_fonte_esta_na_base_ou_no_relatorio(
 
 
 @pytest.mark.fonte
-def test_exclusao_de_mp_na_base_nao_remove_dispositivo_vigente(
+def test_rn105_exclusao_de_mp_na_base_nao_remove_dispositivo_vigente(
     bruto: dict[str, Any], base: list[Dispositivo], relatorio: dict[str, Any]
 ) -> None:
     """Cada nó de MP excluído foi suprimido na fonte e, se o texto não diz "(Suprimido)",
@@ -181,6 +181,7 @@ def test_rn106_deslocado_e_mp_repetida_tem_equivalente_vigente_na_base(
         equivalente = por_chave.get(_chave(id_))
         assert equivalente is not None, id_
         assert equivalente.id_fonte != id_
+        assert equivalente.status is StatusDispositivo.VIGENTE, id_
     for no in nos_da_fonte(bruto):
         if id_fonte(no) in relatorio["mp_repetidas_pela_lei"]:
             (vigente,) = [v for v in versoes(no) if v.get("legislationLegalForce") != "NotInForce"]
