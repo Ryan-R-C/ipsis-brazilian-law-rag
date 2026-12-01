@@ -87,3 +87,8 @@ APELIDOS: dict[str, str] = _montar()
 def resolver_apelido(nome: str) -> str | None:
     """RN-110: devolve o ID do diploma, ou None se o nome não está no dicionário (RN-301)."""
     return APELIDOS.get(normalizar_nome(nome))
+
+
+def expressoes_do_diploma(diploma_id: str) -> tuple[str, ...]:
+    """RN-110: expressões que resolvem para o diploma, na ordem da tabela."""
+    return _TABELA[diploma_id]

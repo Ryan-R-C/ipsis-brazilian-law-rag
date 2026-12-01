@@ -73,11 +73,12 @@ Os que ainda não existem estão marcados como *(previsto)*.
 cd backend
 uv sync
 uv run pytest                                   # testes `fonte` pulam sem dados/cache/
-uv run ruff check . && uv run ruff format --check . && uv run mypy src
+uv run ruff check . && uv run ruff format --check . && uv run mypy   # mypy cobre src/ e avaliacao/
 uv run python -m ipsis.ingestao --diploma CC    # baixa a fonte e reconstrói um diploma
 uv run python -m ipsis.ingestao --todos         # reconstrói a base inteira
 uv run python -m ipsis.ingestao --diploma CC --usar-cache   # reconstrói sem baixar de novo
 uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
+uv run python -m avaliacao.gerador              # regenera avaliacao/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
 uv run python -m avaliacao.rodar                # (previsto) grava avaliacao/relatorios/<data>.md
 uv run fastapi dev src/ipsis/api/main.py        # (previsto)
 
@@ -137,6 +138,12 @@ cd ../frontend && npm install && npm run dev    # (previsto)
   - O LexML voltou a responder a partir da nuvem; o Planalto continua recusando conexão.
   - **Etapa 2b adiada** por decisão do usuário: CP, CPP, CLT, CDC, CTN, ECA, CPC/1973 e CC/1916 não têm árvore, e a compilação da Câmara está atrasada em relação à árvore onde dá para comparar. A RN-102 depende da 2b.
   - Próximo passo: etapa 3 (gerador de erros injetados e conjunto de teste, RN-801 a RN-803), com os quatro diplomas da base, ou a 2b, se a fonte for decidida antes.
+- 01/12/2026: **Etapa 3 concluída** (gerador de erros injetados e primeiro conjunto de teste, RN-801 a RN-803). Detalhes em `docs/memoria/etapa-3.md`.
+  - `backend/avaliacao/dados/injetados.jsonl`: 320 casos (160 corretos, 160 errados, 20 por tipo de T1 a T7 e T9), gerados da base com semente fixa e reproduzíveis sem rede.
+  - T5 rotulado por construção (leve → CORRIGIDA, pesado → DIVERGENTE); a métrica de similaridade da etapa 5 tem de reproduzir esses rótulos.
+  - O resolvedor de URN do LexML responde a partir da nuvem (a busca SRU não); serve ao T1, ao FORA_DA_BASE e, na etapa 5, à `ConsultaNormas`.
+  - Pendentes: respostas reais de LLMs e peças sancionadas (RN-802, precisam de rotulagem humana); regenerar o conjunto depois da 2b.
+  - Próximo passo: etapa 4 (extração e normalização, RN-2xx e RN-3xx).
 
 ## Fora de escopo agora
 
