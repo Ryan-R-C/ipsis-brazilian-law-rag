@@ -1,6 +1,6 @@
 # Regras de negócio — Ipsis (RAG jurídico com autovalidação de citações)
 
-Versão 1.3 · 01/12/2026 · Origem: [documento de questões de produto](questoes-de-produto.md) (nove decisões fechadas em 30/11/2026).
+Versão 1.4 · 01/12/2026 · Origem: [documento de questões de produto](questoes-de-produto.md) (nove decisões fechadas em 30/11/2026).
 
 Este arquivo é a especificação do comportamento do sistema. Cada regra tem um ID estável (`RN-xxx`), e o código e os testes que a implementam citam esse ID. Mudar uma regra é uma decisão de produto: primeiro se atualiza este arquivo, depois o código.
 
@@ -65,7 +65,7 @@ Este arquivo é a especificação do comportamento do sistema. Cada regra tem um
 
 **RN-104 — Fonte oficial.** Cada diploma DEVE ter uma única fonte canônica registrada (`fonte`, `url`, `data_coleta`). Só valem fontes oficiais: Planalto, Senado (normas.leg.br e dados abertos), LexML e Câmara. NÃO DEVE usar sites privados.
 
-**RN-105 — Granularidade.** Cada dispositivo DEVE ser armazenado separadamente, até o nível de item, com sua posição na hierarquia (pai e filhos) e sua ordem.
+**RN-105 — Granularidade.** Cada dispositivo DEVE ser armazenado separadamente, até o nível de item, com sua posição na hierarquia (pai e filhos) e sua ordem. Texto de outra norma reproduzido dentro do dispositivo que a altera (ex.: "… passa a vigorar com a seguinte redação: …") não vira dispositivo do diploma nem entra no texto dele. Ele fica guardado à parte, ligado ao dispositivo que contém a alteração, e é contado no relatório da ingestão.
 
 **RN-106 — Status do dispositivo.** Cada dispositivo DEVE ter `status` ∈ {`VIGENTE`, `REVOGADO`, `VETADO`}. A ingestão DEVE reconhecer as marcações do texto oficial, como "(Revogado)", "(Revogada pela Lei …)" e "(VETADO)". Quando a fonte indicar a norma revogadora, ela vai em `revogado_por`. Decisões judiciais não alteram texto nem status na base: versões da fonte geradas por decisão judicial são ignoradas (jurisprudência está fora de escopo, seção 13). Quando a fonte marcar o artigo e o seu caput com status diferentes (ex.: artigo revogado e caput reincluído), vale o status do caput vigente, com o texto, a norma e as anotações dele; o caso é listado no relatório da ingestão. Supressão de dispositivo por norma posterior equivale a revogação, e essa norma vai em `revogado_por`. A supressão só da aplicabilidade (ex.: suspensão temporária da eficácia) não muda o status. Um dispositivo deslocado para outra posição (ex.: por emenda constitucional que reorganiza seções) fica só na posição nova, com o histórico da anterior. Um dispositivo incluído por medida provisória e depois incluído com o mesmo texto pela lei de conversão fica uma só vez, como incluído pela lei; se os textos diferirem, a ingestão registra erro no relatório. Os dois casos são contados no relatório da ingestão.
 
@@ -242,6 +242,8 @@ Um inciso do caput omite o `cpt` (`CF:art5.inc78`); um inciso de parágrafo fica
 6. **O dispositivo existe, está vigente e não há texto citado** → CONFERIDA. Aqui se confere só existência e vigência; um número trocado sem texto citado só aparece no experimento T8 (RN-408).
 7. **Aviso posterior:** uma citação CONFERIDA ou CORRIGIDA cujo dispositivo tem `data_ultima_alteracao` nos últimos `DIAS_ALTERACAO_RECENTE` dias recebe o aviso ALTERACAO_RECENTE.
 
+**Bloqueio por bloco de alteração.** Nos passos 3b e 5b, se o texto citado também bater (RN-404) com um texto de outra norma reproduzido em dispositivo da base (RN-105), não há correção. O resultado é DIVERGENTE, com o tipo de erro que a correção teria (T3 ou T4), e os candidatos incluem o dispositivo achado e o dispositivo que reproduz o texto.
+
 **RN-403 — Listas e intervalos.** Cada citação expandida (RN-203) é validada separadamente.
 
 **RN-404 — Quando o texto citado "bate".** Primeiro, os dois textos são normalizados: Unicode NFC, minúsculas, espaços colapsados, aspas e travessões unificados, pontuação final removida, anotações como "(Redação dada…)" retiradas e rótulos de dispositivo ("Art. 5º", "§ 1º", "Parágrafo único", "I –", "a)") retirados. O texto citado bate quando, depois disso, é um trecho contínuo do texto oficial e tem pelo menos `MIN_PALAVRAS_TEXTO_CITADO` palavras. Um texto citado mais curto pode confirmar o próprio dispositivo citado (passo 5a), mas NÃO DEVE ser usado para procurar outro dispositivo (passos 3b e 5b).
@@ -389,3 +391,4 @@ Ficam de fora: jurisprudência e súmulas; Ato das Disposições Constitucionais
 - 1.1 — 30/11/2026 — RN-106 (versões por decisão judicial ignoradas), RN-107 (inclusão por outra norma, data da norma alteradora, mais recente), RN-110 (nomes completos e por extenso), RN-402/RN-404 (texto integral, descendentes, `dispositivo_trecho_id` e rótulos retirados na normalização).
 - 1.2 — 01/12/2026 — RN-106 (status do caput vigente prevalece sobre o do artigo), RN-107 (redação restaurada).
 - 1.3 — 01/12/2026 — RN-106 (supressão, deslocamento e MP repetida pela lei de conversão), RN-107 (deslocamento, veto rejeitado, retificação e alteração indireta), seção 13 (ADCT).
+- 1.4 — 01/12/2026 — RN-105 (texto de outra norma em bloco de alteração fica fora da base e guardado à parte), RN-402 (bloqueio da correção quando o texto citado bate com bloco de alteração).
