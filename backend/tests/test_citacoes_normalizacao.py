@@ -1,0 +1,124 @@
+"""RN-301 a RN-305: normalização de citações."""
+
+from datetime import date
+
+import pytest
+
+from ipsis.base.arquivos import ler_diplomas
+from ipsis.base.diplomas_rn import DIPLOMAS_RN
+from ipsis.citacoes.normalizacao import CitacaoNormalizada, NormaEscrita, normalizar
+from ipsis.dominio import Citacao, MetodoExtracao, TipoCitacao, TipoDiploma
+
+from .conftest import DIR_BASE
+
+HOJE = date(2026, 12, 1)
+
+
+def norm(diploma: str | None, dispositivo: str | None = "art. 1º") -> CitacaoNormalizada:
+    tipo = TipoCitacao.ESPECIFICA if dispositivo else TipoCitacao.GENERICA
+    c = Citacao(0, 1, "x", tipo, diploma, dispositivo, None, MetodoExtracao.REGRA)
+    return normalizar(c, hoje=HOJE)
+
+
+def test_rn301_diplomas_rn_conferem_com_a_base() -> None:
+    rn = {d.id: d for d in DIPLOMAS_RN}
+    for d in ler_diplomas(DIR_BASE):
+        assert (rn[d.id].tipo, rn[d.id].numero, rn[d.id].ano) == (d.tipo, d.numero, d.data.year)
+
+
+@pytest.mark.parametrize(
+    ("escrito", "esperado"),
+    [("CC", "CC"), ("Código  civil", "CC"), ("CODIGO CIVIL", "CC"), ("CPC/73", "CPC_1973")],
+)
+def test_rn301_resolve_pelo_dicionario(escrito: str, esperado: str) -> None:
+    assert norm(escrito).diploma_id == esperado
+
+
+@pytest.mark.parametrize(
+    ("escrito", "esperado"),
+    [
+        ("Lei 13.709/2018", "LGPD"),
+        ("Lei nº 13.709, de 14 de agosto de 2018", "LGPD"),
+        ("Lei 8.078/90", "CDC"),
+        ("DL 5.452/43", "CLT"),
+        ("Decreto-Lei nº 2.848/1940", "CP"),
+    ],
+)
+def test_rn301_resolve_por_tipo_numero_e_ano(escrito: str, esperado: str) -> None:
+    n = norm(escrito)
+    assert (n.diploma_id, n.apelido_desconhecido) == (esperado, False)
+
+
+def test_rn301_norma_fora_das_rn_fica_por_numero() -> None:
+    n = norm("Lei nº 10.406/2003")
+    assert n.diploma_id is None
+    assert n.norma == NormaEscrita(TipoDiploma.LEI, 10406, 2003)
+    n = norm("Lei Complementar nº 95/98")
+    assert n.norma == NormaEscrita(TipoDiploma.LEI_COMPLEMENTAR, 95, 1998)
+
+
+def test_rn301_lei_sem_ano_resolve_se_unica_nas_rn() -> None:
+    assert norm("Lei 13.709").diploma_id == "LGPD"
+    n = norm("Lei 9.999")
+    assert (n.diploma_id, n.norma, n.diplomas_possiveis) == (
+        None,
+        NormaEscrita(TipoDiploma.LEI, 9999, None),
+        (),
+    )
+    assert norm("Decreto-Lei 10.406").diploma_id is None  # tipo diferente
+
+
+@pytest.mark.parametrize("escrito", ["Estatuto do Idoso", "CPC/1939", "Decreto nº 9.580/2018"])
+def test_rn301_apelido_fora_do_dicionario_nao_resolve(escrito: str) -> None:
+    n = norm(escrito)
+    assert (n.diploma_id, n.norma, n.apelido_desconhecido) == (None, None, True)
+
+
+@pytest.mark.parametrize(
+    ("dispositivo", "caminho"),
+    [
+        ("art. 5º", "art5"),
+        ("artigo 1.015", "art1015"),
+        ("art. 1.071-A", "art1071A"),
+        ("art. 5º-a", "art5A"),
+        ("art. 5º, LXXVIII", "art5.inc78"),
+        ("inciso LXXVIII do art. 5º", "art5.inc78"),
+        ("art. 5º, § 1º, I", "art5.par1.inc1"),
+        ("art. 927, parágrafo único", "art927.parunico"),
+        ("caput do art. 5º", "art5.cpt"),
+        ("inciso I do caput do art. 5º", "art5.inc1"),
+        ("alínea “a” do inciso I do art. 3º", "art3.inc1.alia"),
+        ("inciso I-A do art. 3º", "art3.inc1A"),
+        ("§ 2º-B do art. 3º", "art3.par2B"),
+    ],
+)
+def test_rn302_rn303_id_canonico(dispositivo: str, caminho: str) -> None:
+    n = norm("CF", dispositivo)
+    assert (n.caminho, n.dispositivo_id) == (caminho, f"CF:{caminho}")
+    assert not n.hierarquia_impossivel and not n.romano_invalido
+
+
+@pytest.mark.parametrize("dispositivo", ["inciso IIII do art. 5º", "art. 5º, VX"])
+def test_rn304_romano_invalido(dispositivo: str) -> None:
+    n = norm("CF", dispositivo)
+    assert n.romano_invalido and n.dispositivo_id is None
+
+
+@pytest.mark.parametrize(
+    ("dispositivo", "escrito", "alternativa"),
+    [
+        ("§ LXXVIII do art. 5º", "art5.par78", "art5.inc78"),
+        ("art. 5º, § II", "art5.par2", "art5.inc2"),
+        ("inciso 3 do art. 5º", "art5.inc3", "art5.par3"),
+        ("alínea a do inciso 2º do art. 5º", "art5.inc2.alia", "art5.par2.alia"),
+    ],
+)
+def test_rn305_hierarquia_impossivel(dispositivo: str, escrito: str, alternativa: str) -> None:
+    n = norm("CF", dispositivo)
+    assert n.hierarquia_impossivel
+    assert (n.dispositivo_id, n.leitura_alternativa_id) == (f"CF:{escrito}", f"CF:{alternativa}")
+
+
+def test_generica_nao_tem_dispositivo() -> None:
+    n = norm("CC", None)
+    assert (n.diploma_id, n.caminho, n.dispositivo_id) == ("CC", None, None)
