@@ -58,6 +58,7 @@ CAPUT = "caput"
 # Bloco com o texto de outra norma que o dispositivo altera ("passa a vigorar com...").
 BLOCO_DE_ALTERACAO = "bloco.de.alteracao"
 ARTICULADO = "componente.autonomo.articulado"
+OMISSIS = "omissis"
 
 TIPOS_NORMA: dict[str, TipoDiploma] = {
     "constituicao": TipoDiploma.CONSTITUICAO,
@@ -664,14 +665,20 @@ class _Conversor:
             raise _Recusa("bloco de alteração fora de dispositivo")
         textos = []
         for d in _descendentes(no):
+            if _tipo_no(d) == OMISSIS:
+                continue  # linha pontilhada: marca trecho não reproduzido, sem texto
             if _tipo_no(d) not in NIVEIS and _tipo_no(d) != CAPUT:
-                continue
+                raise _Recusa(
+                    f"tipo de nó {_tipo_no(d)!r} dentro de bloco de alteração", _id_fonte(d)
+                )
             try:
                 texto = _texto(_versoes(d).efetiva)
             except _Recusa as e:
                 raise _Recusa(e.motivo, _id_fonte(d)) from e
             if texto:
                 textos.append(texto)
+        if not textos:
+            raise _Recusa("bloco de alteração sem texto")
         self.relatorio.em_blocos_de_alteracao.extend(
             _id_fonte(d) for d in _descendentes(no) if _tipo_no(d) in NIVEIS
         )

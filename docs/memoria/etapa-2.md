@@ -44,6 +44,7 @@ Data: 01/12/2026. RN vigentes ao fim: v1.4. A etapa 2 foi dividida: a **2a** (os
 - O deslocamento passou a ser conferido dos dois lados. A posição antiga só sai da base se houver exatamente uma posição nova com a mesma chave; sem isso, o dispositivo sumiria sem erro.
 - Retificação ou veto rejeitado em que a norma extraída é o próprio diploma (mesma data) vira erro, porque a RN-107 não define esse caso. Não ocorre hoje.
 - Mais de um `componente.autonomo.articulado` na fonte vira erro. É uma proteção para o caso de o ADCT aparecer na árvore da CF.
+- Dentro de um bloco de alteração, só `omissis` é ignorado. Qualquer outro tipo de nó fora dos níveis de dispositivo vira erro, e bloco sem texto também.
 - Ganharam teste a alteração indireta (`CC:art44.inc3`) e o status VIGENTE do equivalente de deslocados e de MPs repetidas.
 
 ## Armadilhas
@@ -53,6 +54,12 @@ Data: 01/12/2026. RN vigentes ao fim: v1.4. A etapa 2 foi dividida: a **2a** (os
 - Sem a regra dos blocos de alteração, apareciam IDs como `LGPD:art60.art7`. O teste de padrão de ID em `test_base_diplomas.py` pega esse tipo de erro.
 
 ## Pendências
+
+- **Para a etapa 5 (validador), sobre os blocos de alteração (2ª revisão):**
+  - Se `blocos_alteracao()` falhar (por exemplo, num SQLite antigo sem a tabela), o resultado tem de ser DIVERGENTE (RN-503), nunca "sem blocos".
+  - O texto do bloco junta os artigos reproduzidos com um espaço. Um trecho que atravesse dois artigos pode bater com o bloco, mas o efeito é só um DIVERGENTE a mais. As fronteiras entre artigos não ficam guardadas; se a explicação da RN-608 precisar delas, guardar segmentos com `id_fonte`.
+  - O bloqueio vale para qualquer bloco da base, não só o do dispositivo citado. Exemplo real: o texto do `CPC:art1024` aparece no bloco do `CPC:art1067`, então uma citação que seria corrigida para ele dá DIVERGENTE.
+- **Para a 2b:** um adaptador sem árvore precisa detectar os blocos de alteração. Gravar `blocos=None` não é "nenhum bloco": deixaria o texto de outra norma dentro do artigo, contra a RN-105.
 
 - **2b, os oito diplomas sem árvore:** adiada. Os caminhos possíveis são o Planalto coletado no computador do usuário (Remote Control) ou a compilação da Câmara aceitando o atraso. O usuário decide quando retomar.
 - `alterado_por` continua em dois formatos (com nome ou só com URN); o template da RN-608 precisa tratar os dois.

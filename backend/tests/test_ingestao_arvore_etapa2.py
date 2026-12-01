@@ -428,6 +428,33 @@ def test_rn105_bloco_de_alteracao_com_versao_indefinida_vira_erro() -> None:
     assert r.blocos == []
 
 
+def test_rn105_bloco_com_tipo_de_no_desconhecido_vira_erro() -> None:
+    arvore = _bloco_sintetico([_versao("Original_Version", "texto sintético", nome="I –")])
+    bloco = arvore["hasPart"]["hasPart"][0]["hasPart"][0]["hasPart"][0]
+    bloco["hasPart"].append(
+        {
+            "legislationIdentifier": "x!art2_cpt_alt1_tipo1",
+            "legislationType": _tipo("tipo.sintetico"),
+            "workExample": [_versao("Original_Version", "texto sintético")],
+        }
+    )
+    r = converter_arvore(arvore, CC)
+    assert r.blocos == [] and _erros_de(r, "art2_cpt_alt1_tipo1")
+
+
+def test_rn105_omissis_no_bloco_e_ignorado_e_bloco_vazio_vira_erro() -> None:
+    arvore = _bloco_sintetico([_versao("Original_Version", "texto sintético", nome="I –")])
+    bloco = arvore["hasPart"]["hasPart"][0]["hasPart"][0]["hasPart"][0]
+    omissis = {"legislationIdentifier": "x!art2_cpt_alt1_omi1", "legislationType": _tipo("omissis")}
+    bloco["hasPart"].append(omissis)
+    r = converter_arvore(arvore, CC)
+    assert r.relatorio.erros == [] and len(r.blocos) == 1
+
+    bloco["hasPart"] = [omissis]
+    r = converter_arvore(arvore, CC)
+    assert r.blocos == [] and _erros_de(r, "art2_cpt_alt1")
+
+
 # --- Ajustes da revisão (01/12/2026) ----------------------------------------------------------
 
 
