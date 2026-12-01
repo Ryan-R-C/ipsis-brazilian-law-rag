@@ -13,6 +13,16 @@ Decisões de ingestão (30/11/2026, com o usuário):
 - O ID canônico sai do rótulo vigente (a fonte mantém o identificador antigo após renumeração).
 - O texto fica sem anotações; as notas da fonte (`publisherNote`) vão em `anotacoes`.
 
+Decisões da etapa 2 (01/12/2026, RN v1.3):
+- Tipo de versão que o adaptador não conhece é recusado.
+- Deslocamento (ex.: EC 80 na CF): o nó antigo ("suprimido por movimento") sai da base e é
+  contado; o nó novo herda o histórico do antigo, e o deslocamento não conta como alteração.
+- Nó de MP ainda vigente repetido, com o mesmo texto, por nó da lei de conversão: fica o da lei,
+  e o caso é contado; com texto diferente, erro.
+- Veto rejeitado vale como redação dada pela lei vetada; retificação, pela norma retificada.
+- Bloco de alteração (texto de outra norma que o dispositivo altera) fica fora da base e é
+  contado; o dispositivo que faz a alteração fica, com o próprio texto.
+
 Princípio (RN-503 aplicada à ingestão): o adaptador não resolve sozinho o que as RN não definem.
 Esses casos viram erro no relatório, e o pipeline não grava a base enquanto houver erro.
 """
@@ -38,6 +48,8 @@ NIVEIS: dict[str, NivelDispositivo] = {
     "item": NivelDispositivo.ITEM,
 }
 CAPUT = "caput"
+# Bloco com o texto de outra norma que o dispositivo altera ("passa a vigorar com...").
+BLOCO_DE_ALTERACAO = "bloco.de.alteracao"
 
 TIPOS_NORMA: dict[str, TipoDiploma] = {
     "constituicao": TipoDiploma.CONSTITUICAO,
@@ -54,6 +66,10 @@ VETO_DE_INCLUSAO = "Vetoed_Insertion_Version"
 ORIGINAL = "Original_Version"
 RENUMERACAO = "Renumbering_Version"
 RESTAURACAO = "Text_Restoration_Version"
+RETIFICACAO = "Text_Rectification_Version"
+VETO_REJEITADO = "Rejected_Veto_Version"
+SUPRESSAO_POR_DESLOCAMENTO = "Suppression_By_Moviment_Version"
+INCLUSAO_POR_DESLOCAMENTO = "Insertion_By_Moviment_Version"
 # RN-107: redação dada ou inclusão por outra norma.
 ALTERACOES = {
     "Insertion_Version",
@@ -61,6 +77,28 @@ ALTERACOES = {
     "Reinsertion_Version",
     "Text_Indirect_Change_Version",
 }
+# Versões que não dão nem tiram redação: no histórico, são puladas (RN-107).
+SEM_REDACAO = {
+    RENUMERACAO,
+    "Vetoed_Text_Change_Version",
+    "Applicability_Suppression_Version",
+    INCLUSAO_POR_DESLOCAMENTO,
+}
+TIPOS_CONHECIDOS = (
+    ALTERACOES
+    | SEM_REDACAO
+    | {
+        ORIGINAL,
+        JUDICIAL,
+        REVOGACAO,
+        SUPRESSAO,
+        VETO_DE_INCLUSAO,
+        RESTAURACAO,
+        RETIFICACAO,
+        VETO_REJEITADO,
+        SUPRESSAO_POR_DESLOCAMENTO,
+    }
+)
 
 # RN-106: marcações do texto oficial.
 MARCA_REVOGADO = re.compile(r"^\(\s*revogad[oa]\b", re.IGNORECASE)
@@ -70,6 +108,9 @@ MARCA_VETADO = re.compile(r"^\(\s*vetad[oa]\s*\)", re.IGNORECASE)
 _URN = re.compile(r"(urn:lex:[^@!&\s]+)")
 _DATA_URN = re.compile(r"urn:lex:br:[^;@]*?:(\d{4}-\d{2}-\d{2});")
 _DATA_NOME = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
+# RN-107 v1.3: norma retificada e lei vetada, lidas do nome que a fonte dá à versão.
+_RETIFICADA = re.compile(r"^Retifica[çc][ãa]o (?:à|ao|a|da|do) (.+? de \d{2}/\d{2}/\d{4})")
+_VETADA = re.compile(r"\bVeto(?: \w+)* Rejeitado d[ao] (.+? de \d{2}/\d{2}/\d{4})")
 _ROMANO = re.compile(r"^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
 _VALORES_ROMANOS = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
 
@@ -114,6 +155,9 @@ class RelatorioIngestao:
     rotulos_ausentes: list[str] = field(default_factory=list)
     revogados_com_filhos_vigentes: list[str] = field(default_factory=list)
     conflitos_artigo_caput: list[str] = field(default_factory=list)
+    deslocados: list[str] = field(default_factory=list)
+    mp_repetidas_pela_lei: list[str] = field(default_factory=list)
+    em_blocos_de_alteracao: list[str] = field(default_factory=list)
     erros: list[str] = field(default_factory=list)
 
 
@@ -202,6 +246,9 @@ def _versoes(no: Json) -> _Versoes:
     (nenhuma legislativa, mais de uma vigente, nenhuma vigente sem decisão judicial) é recusada.
     """
     todas = _lista(no.get("workExample"))
+    desconhecidos = sorted({t for v in todas for t in _tokens(v)} - TIPOS_CONHECIDOS)
+    if desconhecidos:
+        raise _Recusa(f"tipo de versão desconhecido: {desconhecidos}")
     legislativas = [v for v in todas if JUDICIAL not in _tokens(v)]
     if not legislativas:
         raise _Recusa("só há versões por decisão judicial")
@@ -265,11 +312,15 @@ _SEM_ALTERACAO = _Alteracao(None, None, encontrada=False)
 def _alteracao(v: _Versoes) -> _Alteracao:
     """RN-107: norma que deu a redação vigente e a data dela.
 
-    Anda para trás a partir da versão efetiva. Renumeração, veto de alteração e supressão de
-    aplicabilidade não dão redação e são pulados. Redação restaurada vale pela norma que deu a
-    redação restaurada: a versão anterior às versões de MP que a restauração desfaz, que precisa
-    ter o mesmo texto; se for a original, fica vazia. Qualquer outro caso é recusado.
+    Só vale para dispositivo vigente. Anda para trás a partir da versão efetiva. Renumeração,
+    veto de alteração, supressão de aplicabilidade e deslocamento não dão redação e são pulados;
+    retificação vale pela norma retificada e veto rejeitado pela lei vetada (v1.3). Redação
+    restaurada vale pela norma que deu a redação restaurada: a versão anterior às versões de MP
+    que a restauração desfaz, que precisa ter o mesmo texto; se for a original, fica vazia.
+    Qualquer outro caso é recusado.
     """
+    if _status(v.efetiva).status is not StatusDispositivo.VIGENTE:
+        return _SEM_ALTERACAO
     i = v.indice
     while i >= 0:
         versao = v.legislativas[i]
@@ -283,13 +334,31 @@ def _alteracao(v: _Versoes) -> _Alteracao:
                 raise _Recusa("redação restaurada sem MP desfeita ou sem a redação anterior")
             i = j - 1
             continue
+        if RETIFICACAO in tokens:
+            return _norma_citada(versao, _RETIFICADA, "norma retificada")
+        if VETO_REJEITADO in tokens:
+            return _norma_citada(versao, _VETADA, "lei vetada")
         if tokens & ALTERACOES:
             norma = _norma(versao)
             return _Alteracao(norma, _data_norma(versao) if norma else None, encontrada=True)
         if ORIGINAL in tokens:
             return _SEM_ALTERACAO
+        if not tokens <= SEM_REDACAO:
+            raise _Recusa(f"versão {sorted(tokens)} no histórico da redação vigente")
         i -= 1
     return _SEM_ALTERACAO
+
+
+def _norma_citada(versao: Json, padrao: re.Pattern[str], o_que: str) -> _Alteracao:
+    """RN-107 v1.3: a norma vem do nome da versão (ex.: "Retificação à <norma> de dd/mm/aaaa")."""
+    nome = str((versao.get("legislationConsolidates") or {}).get("name") or "")
+    m = padrao.search(nome)
+    if not m:
+        raise _Recusa(f"{o_que} não identificada na fonte ({nome!r})")
+    norma = m.group(1).strip()
+    d = _DATA_NOME.search(norma)
+    assert d  # garantido pelo padrão
+    return _Alteracao(norma, date(int(d.group(3)), int(d.group(2)), int(d.group(1))), True)
 
 
 def _mais_recente(alteracoes: list[_Alteracao]) -> _Alteracao:
@@ -452,15 +521,96 @@ def _mp_suprimida(no: Json) -> bool:
         return False
 
 
+def _deslocado(no: Json) -> bool:
+    """RN-106 v1.3: posição antiga de dispositivo deslocado (versão efetiva de movimento)."""
+    try:
+        return SUPRESSAO_POR_DESLOCAMENTO in _tokens(_versoes(no).efetiva)
+    except _Recusa:
+        return False
+
+
+def _chave(id_fonte: str) -> str:
+    """Identificador sem os sufixos de norma (",mpv-…", ",lei-…", ",emc-…") de cada trecho."""
+    return re.sub(r",[^_]*", "", id_fonte)
+
+
+def _texto(versao: Json) -> str:
+    return limpar_texto(str(versao.get("text") or ""))
+
+
 class _Conversor:
-    def __init__(self, diploma_id: str) -> None:
+    def __init__(self, diploma_id: str, raiz: Json) -> None:
         self.diploma_id = diploma_id
         self.relatorio = RelatorioIngestao(diploma_id=diploma_id)
         self.dispositivos: list[Dispositivo] = []
         self._ids: set[str] = set()
+        self._por_chave: dict[str, list[Json]] = {}
+        for no in _descendentes(raiz):
+            self._por_chave.setdefault(_chave(_id_fonte(no)), []).append(no)
+
+    def _historico(self, no: Json) -> _Versoes:
+        """Versões do nó; no deslocado, precedidas das versões da posição anterior (v1.3)."""
+        v = _versoes(no)
+        if INCLUSAO_POR_DESLOCAMENTO not in _tokens(v.legislativas[0]):
+            return v
+        origens = [
+            n
+            for n in self._por_chave.get(_chave(_id_fonte(no)), [])
+            if n is not no and _deslocado(n)
+        ]
+        if len(origens) != 1:
+            raise _Recusa(f"deslocamento sem posição anterior única ({len(origens)} candidatas)")
+        vo = _versoes(origens[0])
+        anteriores = vo.legislativas[: vo.indice]
+        if vo.indice != len(vo.legislativas) - 1 or not anteriores:
+            raise _Recusa("posição anterior do deslocamento sem histórico")
+        if _texto(anteriores[-1]) != _texto(v.legislativas[0]):
+            raise _Recusa("texto deslocado difere do texto na posição anterior")
+        return _Versoes([*anteriores, *v.legislativas], v.indice + len(anteriores))
+
+    def _excluir_deslocado(self, no: Json) -> None:
+        """RN-106 v1.3: a posição antiga sai da base; os descendentes também têm de ter saído."""
+        intrusos = [_id_fonte(d) for d in _descendentes(no) if not _deslocado(d)]
+        if intrusos:
+            raise _Recusa(f"posição deslocada com descendentes não deslocados: {intrusos}")
+        self.relatorio.deslocados.append(_id_fonte(no))
+        self.relatorio.deslocados.extend(
+            _id_fonte(d) for d in _descendentes(no) if _tipo_no(d) in NIVEIS
+        )
+
+    def _mp_repetida(self, no: Json) -> bool:
+        """RN-106 v1.3: nó de MP vigente repetido pela lei de conversão com o mesmo texto.
+
+        Sem outro nó vigente na mesma posição, a MP fica (MP em vigor). Com outro nó de texto
+        diferente, ou com descendentes, recusa.
+        """
+        outros = []
+        for n in self._por_chave.get(_chave(_id_fonte(no)), []):
+            if n is no or ",mpv-" in _id_fonte(n) or _tipo_no(n) != _tipo_no(no):
+                continue
+            try:
+                vn = _versoes(n)
+            except _Recusa:
+                continue
+            if _status(vn.efetiva).status is StatusDispositivo.VIGENTE:
+                outros.append(vn)
+        if not outros:
+            return False
+        texto_mp = _texto(_versoes(no).efetiva)
+        iguais = [vn for vn in outros if _texto(vn.efetiva) == texto_mp]
+        if len(iguais) != 1 or any(_tipo_no(d) in NIVEIS for d in _descendentes(no)):
+            raise _Recusa("nó de MP vigente repetido por outro nó com texto diferente")
+        self.relatorio.mp_repetidas_pela_lei.append(_id_fonte(no))
+        return True
 
     def percorrer(self, no: Json, pai_id: str | None) -> None:
         tipo = _tipo_no(no)
+        if tipo == BLOCO_DE_ALTERACAO:
+            # RN-105: o conteúdo é dispositivo de outra norma, não deste diploma.
+            self.relatorio.em_blocos_de_alteracao.extend(
+                _id_fonte(d) for d in _descendentes(no) if _tipo_no(d) in NIVEIS
+            )
+            return
         if tipo in NIVEIS:
             try:
                 self._dispositivo(no, NIVEIS[tipo], pai_id)
@@ -491,8 +641,13 @@ class _Conversor:
         if _mp_suprimida(no):
             self._excluir_mp(no)
             return
+        if _deslocado(no):
+            self._excluir_deslocado(no)
+            return
+        if ",mpv-" in id_fonte and self._mp_repetida(no):
+            return
 
-        v = _versoes(no)
+        v = self._historico(no)
         filhos = _filhos(no)
         caput = next((f for f in filhos if _tipo_no(f) == CAPUT), None)
         status = _status(v.efetiva)
@@ -503,7 +658,7 @@ class _Conversor:
         if caput is not None:
             self._contar_judiciais(caput)
             try:
-                vc = _versoes(caput)
+                vc = self._historico(caput)
                 alteracoes.append(_alteracao(vc))
             except _Recusa as e:
                 raise _Recusa(e.motivo, _id_fonte(caput)) from e
@@ -569,7 +724,7 @@ class _Conversor:
 
 def converter_arvore(bruto: Json, entrada: EntradaCatalogo) -> ResultadoConversao:
     """Converte a árvore da fonte em dispositivos da base (RN-105 a RN-108, RN-303)."""
-    conversor = _Conversor(entrada.id)
+    conversor = _Conversor(entrada.id, bruto)
     for no in _filhos(bruto):
         conversor.percorrer(no, None)
     return ResultadoConversao(extrair_metadados(bruto), conversor.dispositivos, conversor.fechar())

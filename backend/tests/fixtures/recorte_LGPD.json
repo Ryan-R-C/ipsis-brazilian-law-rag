@@ -1,0 +1,2020 @@
+{
+ "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709",
+ "@type": "Legislation",
+ "abstract": "Lei Geral de Proteção de Dados Pessoais (LGPD).",
+ "alternateName": [
+  "LEI-13709-2018-08-14",
+  "Lei Geral de Proteção de Dados (2018) (LGPD)",
+  "Lei Geral de Proteção de Dados Pessoais (2018) (LGPDP)"
+ ],
+ "hasPart": {
+  "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!",
+  "@type": "Legislation",
+  "hasPart": [
+   {
+    "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!articulacao",
+    "@type": "Legislation",
+    "hasPart": [
+     {
+      "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!cap8",
+      "@type": "Legislation",
+      "hasPart": [
+       {
+        "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!cap8_sec1",
+        "@type": "Legislation",
+        "hasPart": [
+         {
+          "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52",
+          "@type": "Legislation",
+          "hasPart": [
+           {
+            "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt",
+            "@type": "Legislation",
+            "hasPart": [
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc1",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc1",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc1",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc1",
+               "legislationType": "Original_Version",
+               "name": "I –",
+               "text": "advertência, com indicação de prazo para adoção de medidas corretivas;"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc2",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc2",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc2",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc2",
+               "legislationType": "Original_Version",
+               "name": "II –",
+               "text": "multa simples, de até 2% (dois por cento) do faturamento da pessoa jurídica de direito privado, grupo ou conglomerado no Brasil no seu último exercício, excluídos os tributos, limitada, no total, a R$ 50.000.000,00 (cinquenta milhões de reais) por infração;"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc3",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc3",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc3",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc3",
+               "legislationType": "Original_Version",
+               "name": "III –",
+               "text": "multa diária, observado o limite total a que se refere o inciso II;"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc4",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc4",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc4",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc4",
+               "legislationType": "Original_Version",
+               "name": "IV –",
+               "text": "publicização da infração após devidamente apurada e confirmada a sua ocorrência;"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc5",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc5",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc5",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc5",
+               "legislationType": "Original_Version",
+               "name": "V –",
+               "text": "bloqueio dos dados pessoais a que se refere a infração até a sua regularização;"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc6",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc6",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc6",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc6",
+               "legislationType": "Original_Version",
+               "name": "VI –",
+               "text": "eliminação dos dados pessoais a que se refere a infração;"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc7",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc7",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": [
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc7",
+                "@reverse": {
+                 "legislationAmends": {
+                  "@type": "Legislation",
+                  "name": "Republicação de Dispositivo da Lei nº 13.709 de 14/08/2018 (Seq. 1) (Diário Oficial da União - Edição Extra  de 15/08/2018 (p. 1, col. 1))"
+                 }
+                },
+                "@type": "Legislation",
+                "legislationDate": "2018-08-14",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc7",
+                "legislationLegalForce": "NotInForce",
+                "legislationType": "Original_Version",
+                "name": "VII –",
+                "temporalCoverage": "2018-08-14/2018-08-14",
+                "text": "suspensão parcial ou total do funcionamento do banco de dados a que se refere a infração pelo período máximo de 6 (seis) meses, prorrogável por igual período até a regularização da atividade de tratamento pelo controlador;"
+               },
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-15!art52_cpt_inc7",
+                "@type": "Legislation",
+                "additionalType": "Text_Change",
+                "legislationConsolidates": {
+                 "@type": "Legislation",
+                 "name": "Republicação de Dispositivo da Lei nº 13.709 de 14/08/2018 (Seq. 1) (Diário Oficial da União - Edição Extra  de 15/08/2018 (p. 1, col. 1))"
+                },
+                "legislationDate": "2018-08-15",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-15!art52_cpt_inc7",
+                "legislationType": "Text_Change_Version",
+                "name": "VII –",
+                "text": "(VETADO);"
+               }
+              ]
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc8",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc8",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": [
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc8",
+                "@reverse": {
+                 "legislationAmends": {
+                  "@type": "Legislation",
+                  "name": "Republicação de Dispositivo da Lei nº 13.709 de 14/08/2018 (Seq. 1) (Diário Oficial da União - Edição Extra  de 15/08/2018 (p. 1, col. 1))"
+                 }
+                },
+                "@type": "Legislation",
+                "legislationDate": "2018-08-14",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc8",
+                "legislationLegalForce": "NotInForce",
+                "legislationType": "Original_Version",
+                "name": "VIII –",
+                "temporalCoverage": "2018-08-14/2018-08-14",
+                "text": "suspensão do exercício da atividade de tratamento dos dados pessoais a que se refere a infração pelo período máximo de 6 (seis) meses, prorrogável por igual período;"
+               },
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-15!art52_cpt_inc8",
+                "@type": "Legislation",
+                "additionalType": "Text_Change",
+                "legislationConsolidates": {
+                 "@type": "Legislation",
+                 "name": "Republicação de Dispositivo da Lei nº 13.709 de 14/08/2018 (Seq. 1) (Diário Oficial da União - Edição Extra  de 15/08/2018 (p. 1, col. 1))"
+                },
+                "legislationDate": "2018-08-15",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-15!art52_cpt_inc8",
+                "legislationType": "Text_Change_Version",
+                "name": "VIII –",
+                "text": "(VETADO);"
+               }
+              ]
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc9",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc9",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": [
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc9",
+                "@reverse": {
+                 "legislationAmends": {
+                  "@type": "Legislation",
+                  "name": "Republicação de Dispositivo da Lei nº 13.709 de 14/08/2018 (Seq. 1) (Diário Oficial da União - Edição Extra  de 15/08/2018 (p. 1, col. 1))"
+                 }
+                },
+                "@type": "Legislation",
+                "legislationDate": "2018-08-14",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt_inc9",
+                "legislationLegalForce": "NotInForce",
+                "legislationType": "Original_Version",
+                "name": "IX –",
+                "temporalCoverage": "2018-08-14/2018-08-14",
+                "text": "proibição parcial ou total do exercício de atividades relacionadas a tratamento de dados."
+               },
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-15!art52_cpt_inc9",
+                "@type": "Legislation",
+                "additionalType": "Text_Change",
+                "legislationConsolidates": {
+                 "@type": "Legislation",
+                 "name": "Republicação de Dispositivo da Lei nº 13.709 de 14/08/2018 (Seq. 1) (Diário Oficial da União - Edição Extra  de 15/08/2018 (p. 1, col. 1))"
+                },
+                "legislationDate": "2018-08-15",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-15!art52_cpt_inc9",
+                "legislationType": "Text_Change_Version",
+                "name": "IX –",
+                "text": "(VETADO)."
+               }
+              ]
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc10,lei-13853-2019-07-08",
+              "@type": "Legislation",
+              "legislationDate": "2019-07-08",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc10,lei-13853-2019-07-08",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": [
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_cpt_inc10,lei-13853-2019-07-08",
+                "@reverse": {
+                 "legislationAmends": {
+                  "@type": "Legislation",
+                  "name": "Publicação de Veto Parcialmente Rejeitado da Lei nº 13.853 de 08/07/2019 (Diário Oficial da União  de 20/12/2019 (p. 1, col. 1))"
+                 }
+                },
+                "@type": "Legislation",
+                "additionalType": "Insertion",
+                "legislationConsolidates": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art52_cpt_inc10",
+                 "@type": "Legislation",
+                 "name": "Lei nº 13.853 de 08/07/2019"
+                },
+                "legislationDate": "2019-07-08",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_cpt_inc10,lei-13853-2019-07-08",
+                "legislationLegalForce": "NotInForce",
+                "legislationType": "Insertion_Version",
+                "name": "X –",
+                "temporalCoverage": "2019-07-08/2019-12-19",
+                "text": "(VETADO);"
+               },
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!art52_cpt_inc10,lei-13853-2019-07-08",
+                "@type": "Legislation",
+                "additionalType": "Rejected_Veto",
+                "legislationConsolidates": {
+                 "@type": "Legislation",
+                 "name": "Publicação de Veto Parcialmente Rejeitado da Lei nº 13.853 de 08/07/2019 (Diário Oficial da União  de 20/12/2019 (p. 1, col. 1))"
+                },
+                "legislationDate": "2019-12-20",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!art52_cpt_inc10,lei-13853-2019-07-08",
+                "legislationType": "Rejected_Veto_Version",
+                "name": "X –",
+                "text": "suspensão parcial do funcionamento do banco de dados a que se refere a infração pelo período máximo de 6 (seis) meses, prorrogável por igual período, até a regularização da atividade de tratamento pelo controlador;"
+               }
+              ]
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc11,lei-13853-2019-07-08",
+              "@type": "Legislation",
+              "legislationDate": "2019-07-08",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc11,lei-13853-2019-07-08",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": [
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_cpt_inc11,lei-13853-2019-07-08",
+                "@reverse": {
+                 "legislationAmends": {
+                  "@type": "Legislation",
+                  "name": "Publicação de Veto Parcialmente Rejeitado da Lei nº 13.853 de 08/07/2019 (Diário Oficial da União  de 20/12/2019 (p. 1, col. 1))"
+                 }
+                },
+                "@type": "Legislation",
+                "additionalType": "Insertion",
+                "legislationConsolidates": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art52_cpt_inc11",
+                 "@type": "Legislation",
+                 "name": "Lei nº 13.853 de 08/07/2019"
+                },
+                "legislationDate": "2019-07-08",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_cpt_inc11,lei-13853-2019-07-08",
+                "legislationLegalForce": "NotInForce",
+                "legislationType": "Insertion_Version",
+                "name": "XI –",
+                "temporalCoverage": "2019-07-08/2019-12-19",
+                "text": "(VETADO);"
+               },
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!art52_cpt_inc11,lei-13853-2019-07-08",
+                "@type": "Legislation",
+                "additionalType": "Rejected_Veto",
+                "legislationConsolidates": {
+                 "@type": "Legislation",
+                 "name": "Publicação de Veto Parcialmente Rejeitado da Lei nº 13.853 de 08/07/2019 (Diário Oficial da União  de 20/12/2019 (p. 1, col. 1))"
+                },
+                "legislationDate": "2019-12-20",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!art52_cpt_inc11,lei-13853-2019-07-08",
+                "legislationType": "Rejected_Veto_Version",
+                "name": "XI –",
+                "text": "suspensão do exercício da atividade de tratamento dos dados pessoais a que se refere a infração pelo período máximo de 6 (seis) meses, prorrogável por igual período;"
+               }
+              ]
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc12,lei-13853-2019-07-08",
+              "@type": "Legislation",
+              "legislationDate": "2019-07-08",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt_inc12,lei-13853-2019-07-08",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": [
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_cpt_inc12,lei-13853-2019-07-08",
+                "@reverse": {
+                 "legislationAmends": {
+                  "@type": "Legislation",
+                  "name": "Publicação de Veto Parcialmente Rejeitado da Lei nº 13.853 de 08/07/2019 (Diário Oficial da União  de 20/12/2019 (p. 1, col. 1))"
+                 }
+                },
+                "@type": "Legislation",
+                "additionalType": "Insertion",
+                "legislationConsolidates": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art52_cpt_inc12",
+                 "@type": "Legislation",
+                 "name": "Lei nº 13.853 de 08/07/2019"
+                },
+                "legislationDate": "2019-07-08",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_cpt_inc12,lei-13853-2019-07-08",
+                "legislationLegalForce": "NotInForce",
+                "legislationType": "Insertion_Version",
+                "name": "XII –",
+                "temporalCoverage": "2019-07-08/2019-12-19",
+                "text": "(VETADO)."
+               },
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!art52_cpt_inc12,lei-13853-2019-07-08",
+                "@type": "Legislation",
+                "additionalType": "Rejected_Veto",
+                "legislationConsolidates": {
+                 "@type": "Legislation",
+                 "name": "Publicação de Veto Parcialmente Rejeitado da Lei nº 13.853 de 08/07/2019 (Diário Oficial da União  de 20/12/2019 (p. 1, col. 1))"
+                },
+                "legislationDate": "2019-12-20",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!art52_cpt_inc12,lei-13853-2019-07-08",
+                "legislationType": "Rejected_Veto_Version",
+                "name": "XII –",
+                "text": "proibição parcial ou total do exercício de atividades relacionadas a tratamento de dados."
+               }
+              ]
+             }
+            ],
+            "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_cpt",
+            "legislationType": {
+             "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:caput",
+             "@type": "CategoryCode"
+            },
+            "workExample": {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt",
+             "@type": "Legislation",
+             "legislationDate": "2018-08-14",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_cpt",
+             "legislationType": "Original_Version",
+             "text": "Os agentes de tratamento de dados, em razão das infrações cometidas às normas previstas nesta Lei, ficam sujeitos às seguintes sanções administrativas aplicáveis pela autoridade nacional:"
+            }
+           },
+           {
+            "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par1",
+            "@type": "Legislation",
+            "hasPart": [
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc1",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc1",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc1",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc1",
+               "legislationType": "Original_Version",
+               "name": "I –",
+               "text": "a gravidade e a natureza das infrações e dos direitos pessoais afetados;"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc2",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc2",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc2",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc2",
+               "legislationType": "Original_Version",
+               "name": "II –",
+               "text": "a boa-fé do infrator;"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc3",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc3",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc3",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc3",
+               "legislationType": "Original_Version",
+               "name": "III –",
+               "text": "a vantagem auferida ou pretendida pelo infrator;"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc4",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc4",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc4",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc4",
+               "legislationType": "Original_Version",
+               "name": "IV –",
+               "text": "a condição econômica do infrator;"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc5",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc5",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc5",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc5",
+               "legislationType": "Original_Version",
+               "name": "V –",
+               "text": "a reincidência;"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc6",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc6",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc6",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc6",
+               "legislationType": "Original_Version",
+               "name": "VI –",
+               "text": "o grau do dano;"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc7",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc7",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": [
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc7",
+                "@reverse": {
+                 "legislationAmends": {
+                  "@type": "Legislation",
+                  "name": "Republicação de Dispositivo da Lei nº 13.709 de 14/08/2018 (Seq. 1) (Diário Oficial da União - Edição Extra  de 15/08/2018 (p. 1, col. 1))"
+                 }
+                },
+                "@type": "Legislation",
+                "legislationDate": "2018-08-14",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc7",
+                "legislationLegalForce": "NotInForce",
+                "legislationType": "Original_Version",
+                "name": "VII –",
+                "temporalCoverage": "2018-08-14/2018-08-14",
+                "text": "(VETADO);"
+               },
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-15!art52_par1_inc7",
+                "@type": "Legislation",
+                "additionalType": "Text_Change",
+                "legislationConsolidates": {
+                 "@type": "Legislation",
+                 "name": "Republicação de Dispositivo da Lei nº 13.709 de 14/08/2018 (Seq. 1) (Diário Oficial da União - Edição Extra  de 15/08/2018 (p. 1, col. 1))"
+                },
+                "legislationDate": "2018-08-15",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-15!art52_par1_inc7",
+                "legislationType": "Text_Change_Version",
+                "name": "VII –",
+                "text": "a cooperação do infrator;"
+               }
+              ]
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc8",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc8",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": [
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc8",
+                "@reverse": {
+                 "legislationAmends": {
+                  "@type": "Legislation",
+                  "name": "Republicação de Dispositivo da Lei nº 13.709 de 14/08/2018 (Seq. 1) (Diário Oficial da União - Edição Extra  de 15/08/2018 (p. 1, col. 1))"
+                 }
+                },
+                "@type": "Legislation",
+                "legislationDate": "2018-08-14",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc8",
+                "legislationLegalForce": "NotInForce",
+                "legislationType": "Original_Version",
+                "name": "VIII –",
+                "temporalCoverage": "2018-08-14/2018-08-14",
+                "text": "(VETADO);"
+               },
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-15!art52_par1_inc8",
+                "@type": "Legislation",
+                "additionalType": "Text_Change",
+                "legislationConsolidates": {
+                 "@type": "Legislation",
+                 "name": "Republicação de Dispositivo da Lei nº 13.709 de 14/08/2018 (Seq. 1) (Diário Oficial da União - Edição Extra  de 15/08/2018 (p. 1, col. 1))"
+                },
+                "legislationDate": "2018-08-15",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-15!art52_par1_inc8",
+                "legislationType": "Text_Change_Version",
+                "name": "VIII –",
+                "text": "a adoção reiterada e demonstrada de mecanismos e procedimentos internos capazes de minimizar o dano, voltados ao tratamento seguro e adequado de dados, em consonância com o disposto no inciso II do § 2º do art. 48 desta Lei;"
+               }
+              ]
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc9",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc9",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": [
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc9",
+                "@reverse": {
+                 "legislationAmends": {
+                  "@type": "Legislation",
+                  "name": "Republicação de Dispositivo da Lei nº 13.709 de 14/08/2018 (Seq. 1) (Diário Oficial da União - Edição Extra  de 15/08/2018 (p. 1, col. 1))"
+                 }
+                },
+                "@type": "Legislation",
+                "legislationDate": "2018-08-14",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc9",
+                "legislationLegalForce": "NotInForce",
+                "legislationType": "Original_Version",
+                "name": "IX –",
+                "temporalCoverage": "2018-08-14/2018-08-14",
+                "text": "(VETADO);"
+               },
+               {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-15!art52_par1_inc9",
+                "@type": "Legislation",
+                "additionalType": "Text_Change",
+                "legislationConsolidates": {
+                 "@type": "Legislation",
+                 "name": "Republicação de Dispositivo da Lei nº 13.709 de 14/08/2018 (Seq. 1) (Diário Oficial da União - Edição Extra  de 15/08/2018 (p. 1, col. 1))"
+                },
+                "legislationDate": "2018-08-15",
+                "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-15!art52_par1_inc9",
+                "legislationType": "Text_Change_Version",
+                "name": "IX –",
+                "text": "a adoção de política de boas práticas e governança;"
+               }
+              ]
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc10",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc10",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc10",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc10",
+               "legislationType": "Original_Version",
+               "name": "X –",
+               "text": "a pronta adoção de medidas corretivas; e"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc11",
+              "@type": "Legislation",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par1_inc11",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc11",
+               "@type": "Legislation",
+               "legislationDate": "2018-08-14",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1_inc11",
+               "legislationType": "Original_Version",
+               "name": "XI –",
+               "text": "a proporcionalidade entre a gravidade da falta e a intensidade da sanção."
+              }
+             }
+            ],
+            "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par1",
+            "legislationType": {
+             "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:paragrafo",
+             "@type": "CategoryCode"
+            },
+            "workExample": {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1",
+             "@type": "Legislation",
+             "legislationDate": "2018-08-14",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par1",
+             "legislationType": "Original_Version",
+             "name": "§ 1º",
+             "text": "As sanções serão aplicadas após procedimento administrativo que possibilite a oportunidade da ampla defesa, de forma gradativa, isolada ou cumulativa, de acordo com as peculiaridades do caso concreto e considerados os seguintes parâmetros e critérios:"
+            }
+           },
+           {
+            "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par2",
+            "@type": "Legislation",
+            "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par2",
+            "legislationType": {
+             "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:paragrafo",
+             "@type": "CategoryCode"
+            },
+            "workExample": [
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par2",
+              "@reverse": {
+               "legislationAmends": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art52_par2",
+                "@type": "Legislation",
+                "name": "Lei nº 13.853 de 08/07/2019"
+               }
+              },
+              "@type": "Legislation",
+              "legislationDate": "2018-08-14",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par2",
+              "legislationLegalForce": "NotInForce",
+              "legislationType": "Original_Version",
+              "name": "§ 2º",
+              "temporalCoverage": "2018-08-14/2019-07-07",
+              "text": "O disposto neste artigo não substitui a aplicação de sanções administrativas, civis ou penais definidas em legislação específica."
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_par2",
+              "@type": "Legislation",
+              "additionalType": "Text_Change",
+              "legislationConsolidates": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art52_par2",
+               "@type": "Legislation",
+               "name": "Lei nº 13.853 de 08/07/2019"
+              },
+              "legislationDate": "2019-07-08",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_par2",
+              "legislationType": "Text_Change_Version",
+              "name": "§ 2º",
+              "text": "O disposto neste artigo não substitui a aplicação de sanções administrativas, civis ou penais definidas na <span xmlns=\"http://www.lexml.gov.br/1.0\" xlink:href=\"urn:lex:br:federal:lei:1990-09-11;8078\">Lei nº 8.078, de 11 de setembro de 1990</span>, e em legislação específica."
+             }
+            ]
+           },
+           {
+            "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par3",
+            "@type": "Legislation",
+            "citation": [
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:1990-12-11;8112",
+              "@type": "Legislation",
+              "name": "Lei nº 8.112, de 11 de dezembro de 1990"
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:1992-06-02;8429",
+              "@type": "Legislation",
+              "name": "Lei nº 8.429, de 2 de junho de 1992"
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2011-11-18;12527",
+              "@type": "Legislation",
+              "name": "Lei nº 12.527, de 18 de novembro de 2011"
+             }
+            ],
+            "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par3",
+            "legislationType": {
+             "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:paragrafo",
+             "@type": "CategoryCode"
+            },
+            "workExample": [
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par3",
+              "@reverse": {
+               "legislationAmends": {
+                "@type": "Legislation",
+                "name": "Publicação de Veto Parcialmente Rejeitado da Lei nº 13.853 de 08/07/2019 (Diário Oficial da União  de 20/12/2019 (p. 1, col. 1))"
+               }
+              },
+              "@type": "Legislation",
+              "legislationDate": "2018-08-14",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par3",
+              "legislationLegalForce": "NotInForce",
+              "legislationType": "Original_Version",
+              "name": "§ 3º",
+              "temporalCoverage": "2018-08-14/2019-12-19",
+              "text": "O disposto nos incisos I, IV, V, VI, VII, VIII e IX do caput deste artigo poderá ser aplicado às entidades e aos órgãos públicos, sem prejuízo do disposto na <span xmlns=\"http://www.lexml.gov.br/1.0\" xlink:href=\"urn:lex:br:federal:lei:1990-12-11;8112\">Lei nº 8.112, de 11 de dezembro de 1990</span> (Estatuto do Servidor Público Federal), na <span xmlns=\"http://www.lexml.gov.br/1.0\" xlink:href=\"urn:lex:br:federal:lei:1992-06-02;8429\">Lei nº 8.429, de 2 de junho de 1992</span> (Lei de Improbidade Administrativa), e na <span xmlns=\"http://www.lexml.gov.br/1.0\" xlink:href=\"urn:lex:br:federal:lei:2011-11-18;12527\">Lei nº 12.527, de 18 de novembro de 2011</span> (Lei de Acesso à Informação)."
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!art52_par3",
+              "@type": "Legislation",
+              "additionalType": "Rejected_Veto",
+              "legislationConsolidates": {
+               "@type": "Legislation",
+               "name": "Publicação de Veto Parcialmente Rejeitado da Lei nº 13.853 de 08/07/2019 (Diário Oficial da União  de 20/12/2019 (p. 1, col. 1))"
+              },
+              "legislationDate": "2019-12-20",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!art52_par3",
+              "legislationType": "Rejected_Veto_Version",
+              "name": "§ 3º",
+              "text": "O disposto nos incisos I, IV, V, VI, X, XI e XII do <b xmlns=\"http://www.lexml.gov.br/1.0\">caput</b> deste artigo poderá ser aplicado às entidades e aos órgãos públicos, sem prejuízo do disposto na <span xmlns=\"http://www.lexml.gov.br/1.0\" xlink:href=\"urn:lex:br:federal:lei:1990-12-11;8112\">Lei nº 8.112, de 11 de dezembro de 1990</span>, na <span xmlns=\"http://www.lexml.gov.br/1.0\" xlink:href=\"urn:lex:br:federal:lei:1992-06-02;8429\">Lei nº 8.429, de 2 de junho de 1992</span>, e na <span xmlns=\"http://www.lexml.gov.br/1.0\" xlink:href=\"urn:lex:br:federal:lei:2011-11-18;12527\">Lei nº 12.527, de 18 de novembro de 2011</span>."
+             }
+            ]
+           },
+           {
+            "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par4",
+            "@type": "Legislation",
+            "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par4",
+            "legislationType": {
+             "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:paragrafo",
+             "@type": "CategoryCode"
+            },
+            "workExample": {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par4",
+             "@type": "Legislation",
+             "legislationDate": "2018-08-14",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52_par4",
+             "legislationType": "Original_Version",
+             "name": "§ 4º",
+             "text": "No cálculo do valor da multa de que trata o inciso II do caput deste artigo, a autoridade nacional poderá considerar o faturamento total da empresa ou grupo de empresas, quando não dispuser do valor do faturamento no ramo de atividade empresarial em que ocorreu a infração, definido pela autoridade nacional, ou quando o valor for apresentado de forma incompleta ou não for demonstrado de forma inequívoca e idônea."
+            }
+           },
+           {
+            "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par5,lei-13853-2019-07-08",
+            "@type": "Legislation",
+            "citation": [
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:1985-07-24;7347!art13",
+              "@type": "Legislation",
+              "name": "art. 13 da Lei nº 7.347, de 24 de julho de 1985"
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:1995-03-21;9008",
+              "@type": "Legislation",
+              "name": "Lei nº 9.008, de 21 de março de 1995"
+             }
+            ],
+            "legislationDate": "2019-07-08",
+            "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par5,lei-13853-2019-07-08",
+            "legislationType": {
+             "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:paragrafo",
+             "@type": "CategoryCode"
+            },
+            "workExample": {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_par5,lei-13853-2019-07-08",
+             "@type": "Legislation",
+             "additionalType": "Insertion",
+             "legislationConsolidates": {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art52_par5",
+              "@type": "Legislation",
+              "name": "Lei nº 13.853 de 08/07/2019"
+             },
+             "legislationDate": "2019-07-08",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_par5,lei-13853-2019-07-08",
+             "legislationType": "Insertion_Version",
+             "name": "§ 5º",
+             "text": "O produto da arrecadação das multas aplicadas pela ANPD, inscritas ou não em dívida ativa, será destinado ao Fundo de Defesa de Direitos Difusos de que tratam o <span xmlns=\"http://www.lexml.gov.br/1.0\" xlink:href=\"urn:lex:br:federal:lei:1985-07-24;7347!art13\">art. 13 da Lei nº 7.347, de 24 de julho de 1985</span>, e a <span xmlns=\"http://www.lexml.gov.br/1.0\" xlink:href=\"urn:lex:br:federal:lei:1995-03-21;9008\">Lei nº 9.008, de 21 de março de 1995</span>."
+            }
+           },
+           {
+            "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par6,lei-13853-2019-07-08",
+            "@type": "Legislation",
+            "hasPart": [
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!veto.rejeitado!art2_cpt_alt1_art52_par6_inc1",
+              "@type": "Legislation",
+              "legislationDate": "2019-12-20",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!veto.rejeitado!art2_cpt_alt1_art52_par6_inc1",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!veto.rejeitado",
+               "@type": "Legislation",
+               "additionalType": "Insertion",
+               "legislationConsolidates": {
+                "@type": "Legislation",
+                "name": "Publicação de Veto Parcialmente Rejeitado da Lei nº 13.853 de 08/07/2019 (Diário Oficial da União  de 20/12/2019 (p. 1, col. 1))"
+               },
+               "legislationDate": "2019-12-20",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!veto.rejeitado",
+               "legislationType": "Insertion_Version",
+               "name": "I –",
+               "text": "somente após já ter sido imposta ao menos 1 (uma) das sanções de que tratam os incisos II, III, IV, V e VI do <b xmlns=\"http://www.lexml.gov.br/1.0\">caput</b> deste artigo para o mesmo caso concreto; e"
+              }
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!veto.rejeitado!art2_cpt_alt1_art52_par6_inc2",
+              "@type": "Legislation",
+              "legislationDate": "2019-12-20",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!veto.rejeitado!art2_cpt_alt1_art52_par6_inc2",
+              "legislationType": {
+               "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+               "@type": "CategoryCode"
+              },
+              "workExample": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!veto.rejeitado",
+               "@type": "Legislation",
+               "additionalType": "Insertion",
+               "legislationConsolidates": {
+                "@type": "Legislation",
+                "name": "Publicação de Veto Parcialmente Rejeitado da Lei nº 13.853 de 08/07/2019 (Diário Oficial da União  de 20/12/2019 (p. 1, col. 1))"
+               },
+               "legislationDate": "2019-12-20",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!veto.rejeitado",
+               "legislationType": "Insertion_Version",
+               "name": "II –",
+               "text": "em caso de controladores submetidos a outros órgãos e entidades com competências sancionatórias, ouvidos esses órgãos."
+              }
+             }
+            ],
+            "legislationDate": "2019-07-08",
+            "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par6,lei-13853-2019-07-08",
+            "legislationType": {
+             "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:paragrafo",
+             "@type": "CategoryCode"
+            },
+            "workExample": [
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_par6,lei-13853-2019-07-08",
+              "@reverse": {
+               "legislationAmends": {
+                "@type": "Legislation",
+                "name": "Publicação de Veto Parcialmente Rejeitado da Lei nº 13.853 de 08/07/2019 (Diário Oficial da União  de 20/12/2019 (p. 1, col. 1))"
+               }
+              },
+              "@type": "Legislation",
+              "additionalType": "Insertion",
+              "legislationConsolidates": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art52_par6",
+               "@type": "Legislation",
+               "name": "Lei nº 13.853 de 08/07/2019"
+              },
+              "legislationDate": "2019-07-08",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_par6,lei-13853-2019-07-08",
+              "legislationLegalForce": "NotInForce",
+              "legislationType": "Insertion_Version",
+              "name": "§ 6º",
+              "temporalCoverage": "2019-07-08/2019-12-19",
+              "text": "(VETADO)."
+             },
+             {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!art52_par6,lei-13853-2019-07-08",
+              "@type": "Legislation",
+              "additionalType": "Rejected_Veto",
+              "legislationConsolidates": {
+               "@type": "Legislation",
+               "name": "Publicação de Veto Parcialmente Rejeitado da Lei nº 13.853 de 08/07/2019 (Diário Oficial da União  de 20/12/2019 (p. 1, col. 1))"
+              },
+              "legislationDate": "2019-12-20",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-12-20!art52_par6,lei-13853-2019-07-08",
+              "legislationType": "Rejected_Veto_Version",
+              "name": "§ 6º",
+              "text": "As sanções previstas nos incisos X, XI e XII do <b xmlns=\"http://www.lexml.gov.br/1.0\">caput</b> deste artigo serão aplicadas:"
+             }
+            ]
+           },
+           {
+            "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art52_par7,lei-13853-2019-07-08",
+            "@type": "Legislation",
+            "legislationDate": "2019-07-08",
+            "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52_par7,lei-13853-2019-07-08",
+            "legislationType": {
+             "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:paragrafo",
+             "@type": "CategoryCode"
+            },
+            "workExample": {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_par7,lei-13853-2019-07-08",
+             "@type": "Legislation",
+             "additionalType": "Insertion",
+             "legislationConsolidates": {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art52_par7",
+              "@type": "Legislation",
+              "name": "Lei nº 13.853 de 08/07/2019"
+             },
+             "legislationDate": "2019-07-08",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art52_par7,lei-13853-2019-07-08",
+             "legislationType": "Insertion_Version",
+             "name": "§ 7º",
+             "text": "Os vazamentos individuais ou os acessos não autorizados de que trata o caput do art. 46 desta Lei poderão ser objeto de conciliação direta entre controlador e titular e, caso não haja acordo, o controlador estará sujeito à aplicação das penalidades de que trata este artigo."
+            }
+           }
+          ],
+          "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art52",
+          "legislationType": {
+           "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:artigo",
+           "@type": "CategoryCode"
+          },
+          "mentions": {
+           "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2022-01-03;14289",
+           "@type": "Legislation"
+          },
+          "workExample": {
+           "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52",
+           "@type": "Legislation",
+           "legislationDate": "2018-08-14",
+           "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!art52",
+           "legislationType": "Original_Version",
+           "name": "Art. 52."
+          }
+         }
+        ],
+        "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!cap8_sec1",
+        "legislationType": {
+         "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:secao",
+         "@type": "CategoryCode"
+        },
+        "workExample": {
+         "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!cap8_sec1",
+         "@type": "Legislation",
+         "legislationDate": "2018-08-14",
+         "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!cap8_sec1",
+         "legislationType": "Original_Version",
+         "name": "Seção I",
+         "text": "Das Sanções Administrativas"
+        }
+       }
+      ],
+      "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!cap8",
+      "legislationType": {
+       "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:capitulo",
+       "@type": "CategoryCode"
+      },
+      "workExample": {
+       "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!cap8",
+       "@type": "Legislation",
+       "legislationDate": "2018-08-14",
+       "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!cap8",
+       "legislationType": "Original_Version",
+       "name": "CAPÍTULO VIII",
+       "text": "DA FISCALIZAÇÃO"
+      }
+     },
+     {
+      "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!cap9",
+      "@type": "Legislation",
+      "hasPart": [
+       {
+        "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!cap9_sec1",
+        "@type": "Legislation",
+        "hasPart": [
+         {
+          "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3,mpv-869-2018-12-27",
+          "@type": "Legislation",
+          "hasPart": {
+           "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt,mpv-869-2018-12-27",
+           "@type": "Legislation",
+           "hasPart": [
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc1,mpv-869-2018-12-27",
+             "@type": "Legislation",
+             "legislationDate": "2018-12-27",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc1,mpv-869-2018-12-27",
+             "legislationLegalForce": "NotInForce",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "temporalCoverage": "2018-12-27/2019-07-08",
+             "workExample": [
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt_inc1,mpv-869-2018-12-27",
+               "@reverse": {
+                "legislationSuppresses": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+                 "@type": "Legislation"
+                }
+               },
+               "@type": "Legislation",
+               "additionalType": "Insertion",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2018-12-27;869@2018-12-27!art1_cpt_alt1_art55-3_cpt_inc1",
+                "@type": "Legislation",
+                "name": "Medida Provisória nº 869 de 27/12/2018"
+               },
+               "legislationDate": "2018-12-27",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt_inc1,mpv-869-2018-12-27",
+               "legislationLegalForce": "NotInForce",
+               "legislationType": "Insertion_Version",
+               "name": "I –",
+               "temporalCoverage": "2018-12-27/2019-07-07",
+               "text": "Conselho Diretor, órgão máximo de direção;"
+              },
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc1,mpv-869-2018-12-27",
+               "@type": "Legislation",
+               "additionalType": "Suppression",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+                "@type": "Legislation"
+               },
+               "legislationDate": "2019-07-08",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc1,mpv-869-2018-12-27",
+               "legislationType": "Suppression_Version",
+               "name": "I –",
+               "text": "(Suprimido)"
+              }
+             ]
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc2,mpv-869-2018-12-27",
+             "@type": "Legislation",
+             "legislationDate": "2018-12-27",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc2,mpv-869-2018-12-27",
+             "legislationLegalForce": "NotInForce",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "temporalCoverage": "2018-12-27/2019-07-08",
+             "workExample": [
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt_inc2,mpv-869-2018-12-27",
+               "@reverse": {
+                "legislationSuppresses": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+                 "@type": "Legislation"
+                }
+               },
+               "@type": "Legislation",
+               "additionalType": "Insertion",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2018-12-27;869@2018-12-27!art1_cpt_alt1_art55-3_cpt_inc2",
+                "@type": "Legislation",
+                "name": "Medida Provisória nº 869 de 27/12/2018"
+               },
+               "legislationDate": "2018-12-27",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt_inc2,mpv-869-2018-12-27",
+               "legislationLegalForce": "NotInForce",
+               "legislationType": "Insertion_Version",
+               "name": "II –",
+               "temporalCoverage": "2018-12-27/2019-07-07",
+               "text": "Conselho Nacional de Proteção de Dados Pessoais e da Privacidade;"
+              },
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc2,mpv-869-2018-12-27",
+               "@type": "Legislation",
+               "additionalType": "Suppression",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+                "@type": "Legislation"
+               },
+               "legislationDate": "2019-07-08",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc2,mpv-869-2018-12-27",
+               "legislationType": "Suppression_Version",
+               "name": "II –",
+               "text": "(Suprimido)"
+              }
+             ]
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc3,mpv-869-2018-12-27",
+             "@type": "Legislation",
+             "legislationDate": "2018-12-27",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc3,mpv-869-2018-12-27",
+             "legislationLegalForce": "NotInForce",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "temporalCoverage": "2018-12-27/2019-07-08",
+             "workExample": [
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt_inc3,mpv-869-2018-12-27",
+               "@reverse": {
+                "legislationSuppresses": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+                 "@type": "Legislation"
+                }
+               },
+               "@type": "Legislation",
+               "additionalType": "Insertion",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2018-12-27;869@2018-12-27!art1_cpt_alt1_art55-3_cpt_inc3",
+                "@type": "Legislation",
+                "name": "Medida Provisória nº 869 de 27/12/2018"
+               },
+               "legislationDate": "2018-12-27",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt_inc3,mpv-869-2018-12-27",
+               "legislationLegalForce": "NotInForce",
+               "legislationType": "Insertion_Version",
+               "name": "III –",
+               "temporalCoverage": "2018-12-27/2019-07-07",
+               "text": "Corregedoria;"
+              },
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc3,mpv-869-2018-12-27",
+               "@type": "Legislation",
+               "additionalType": "Suppression",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+                "@type": "Legislation"
+               },
+               "legislationDate": "2019-07-08",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc3,mpv-869-2018-12-27",
+               "legislationType": "Suppression_Version",
+               "name": "III –",
+               "text": "(Suprimido)"
+              }
+             ]
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc4,mpv-869-2018-12-27",
+             "@type": "Legislation",
+             "legislationDate": "2018-12-27",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc4,mpv-869-2018-12-27",
+             "legislationLegalForce": "NotInForce",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "temporalCoverage": "2018-12-27/2019-07-08",
+             "workExample": [
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt_inc4,mpv-869-2018-12-27",
+               "@reverse": {
+                "legislationSuppresses": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+                 "@type": "Legislation"
+                }
+               },
+               "@type": "Legislation",
+               "additionalType": "Insertion",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2018-12-27;869@2018-12-27!art1_cpt_alt1_art55-3_cpt_inc4",
+                "@type": "Legislation",
+                "name": "Medida Provisória nº 869 de 27/12/2018"
+               },
+               "legislationDate": "2018-12-27",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt_inc4,mpv-869-2018-12-27",
+               "legislationLegalForce": "NotInForce",
+               "legislationType": "Insertion_Version",
+               "name": "IV –",
+               "temporalCoverage": "2018-12-27/2019-07-07",
+               "text": "Ouvidoria;"
+              },
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc4,mpv-869-2018-12-27",
+               "@type": "Legislation",
+               "additionalType": "Suppression",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+                "@type": "Legislation"
+               },
+               "legislationDate": "2019-07-08",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc4,mpv-869-2018-12-27",
+               "legislationType": "Suppression_Version",
+               "name": "IV –",
+               "text": "(Suprimido)"
+              }
+             ]
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc5,mpv-869-2018-12-27",
+             "@type": "Legislation",
+             "legislationDate": "2018-12-27",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc5,mpv-869-2018-12-27",
+             "legislationLegalForce": "NotInForce",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "temporalCoverage": "2018-12-27/2019-07-08",
+             "workExample": [
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt_inc5,mpv-869-2018-12-27",
+               "@reverse": {
+                "legislationSuppresses": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+                 "@type": "Legislation"
+                }
+               },
+               "@type": "Legislation",
+               "additionalType": "Insertion",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2018-12-27;869@2018-12-27!art1_cpt_alt1_art55-3_cpt_inc5",
+                "@type": "Legislation",
+                "name": "Medida Provisória nº 869 de 27/12/2018"
+               },
+               "legislationDate": "2018-12-27",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt_inc5,mpv-869-2018-12-27",
+               "legislationLegalForce": "NotInForce",
+               "legislationType": "Insertion_Version",
+               "name": "V –",
+               "temporalCoverage": "2018-12-27/2019-07-07",
+               "text": "órgão de assessoramento jurídico próprio; e"
+              },
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc5,mpv-869-2018-12-27",
+               "@type": "Legislation",
+               "additionalType": "Suppression",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+                "@type": "Legislation"
+               },
+               "legislationDate": "2019-07-08",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc5,mpv-869-2018-12-27",
+               "legislationType": "Suppression_Version",
+               "name": "V –",
+               "text": "(Suprimido)"
+              }
+             ]
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc6,mpv-869-2018-12-27",
+             "@type": "Legislation",
+             "legislationDate": "2018-12-27",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc6,mpv-869-2018-12-27",
+             "legislationLegalForce": "NotInForce",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "temporalCoverage": "2018-12-27/2019-07-08",
+             "workExample": [
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt_inc6,mpv-869-2018-12-27",
+               "@reverse": {
+                "legislationSuppresses": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+                 "@type": "Legislation"
+                }
+               },
+               "@type": "Legislation",
+               "additionalType": "Insertion",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2018-12-27;869@2018-12-27!art1_cpt_alt1_art55-3_cpt_inc6",
+                "@type": "Legislation",
+                "name": "Medida Provisória nº 869 de 27/12/2018"
+               },
+               "legislationDate": "2018-12-27",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt_inc6,mpv-869-2018-12-27",
+               "legislationLegalForce": "NotInForce",
+               "legislationType": "Insertion_Version",
+               "name": "VI –",
+               "temporalCoverage": "2018-12-27/2019-07-07",
+               "text": "unidades administrativas e unidades especializadas necessárias à aplicação do disposto nesta Lei."
+              },
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc6,mpv-869-2018-12-27",
+               "@type": "Legislation",
+               "additionalType": "Suppression",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+                "@type": "Legislation"
+               },
+               "legislationDate": "2019-07-08",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc6,mpv-869-2018-12-27",
+               "legislationType": "Suppression_Version",
+               "name": "VI –",
+               "text": "(Suprimido)"
+              }
+             ]
+            }
+           ],
+           "legislationDate": "2018-12-27",
+           "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt,mpv-869-2018-12-27",
+           "legislationLegalForce": "NotInForce",
+           "legislationType": {
+            "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:caput",
+            "@type": "CategoryCode"
+           },
+           "temporalCoverage": "2018-12-27/2019-07-08",
+           "workExample": [
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt,mpv-869-2018-12-27",
+             "@reverse": {
+              "legislationSuppresses": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+               "@type": "Legislation"
+              }
+             },
+             "@type": "Legislation",
+             "additionalType": "Insertion",
+             "legislationConsolidates": {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2018-12-27;869@2018-12-27!art1_cpt_alt1_art55-3_cpt",
+              "@type": "Legislation",
+              "name": "Medida Provisória nº 869 de 27/12/2018"
+             },
+             "legislationDate": "2018-12-27",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3_cpt,mpv-869-2018-12-27",
+             "legislationLegalForce": "NotInForce",
+             "legislationType": "Insertion_Version",
+             "temporalCoverage": "2018-12-27/2019-07-07",
+             "text": "ANPD é composta por:"
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt,mpv-869-2018-12-27",
+             "@type": "Legislation",
+             "additionalType": "Suppression",
+             "legislationConsolidates": {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+              "@type": "Legislation"
+             },
+             "legislationDate": "2019-07-08",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt,mpv-869-2018-12-27",
+             "legislationType": "Suppression_Version",
+             "text": "(Suprimido)"
+            }
+           ]
+          },
+          "legislationDate": "2018-12-27",
+          "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3,mpv-869-2018-12-27",
+          "legislationLegalForce": "NotInForce",
+          "legislationType": {
+           "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:artigo",
+           "@type": "CategoryCode"
+          },
+          "temporalCoverage": "2018-12-27/2019-07-08",
+          "workExample": [
+           {
+            "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3,mpv-869-2018-12-27",
+            "@reverse": {
+             "legislationSuppresses": {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+              "@type": "Legislation"
+             }
+            },
+            "@type": "Legislation",
+            "additionalType": "Insertion",
+            "legislationConsolidates": {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2018-12-27;869@2018-12-27!art1_cpt_alt1_art55-3",
+             "@type": "Legislation",
+             "name": "Medida Provisória nº 869 de 27/12/2018"
+            },
+            "legislationDate": "2018-12-27",
+            "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-12-27!art55-3,mpv-869-2018-12-27",
+            "legislationLegalForce": "NotInForce",
+            "legislationType": "Insertion_Version",
+            "name": "Art. 55-C.",
+            "temporalCoverage": "2018-12-27/2019-07-07"
+           },
+           {
+            "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3,mpv-869-2018-12-27",
+            "@type": "Legislation",
+            "additionalType": [
+             "Suppression",
+             "Vigência encerrada por conversão em lei"
+            ],
+            "legislationConsolidates": {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853",
+             "@type": "Legislation"
+            },
+            "legislationDate": "2019-07-08",
+            "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3,mpv-869-2018-12-27",
+            "legislationType": "Suppression_Version",
+            "name": "Art. 55-C.",
+            "publisherNote": "Suprimido pela conversão de Medida Provisória em Lei nº 13.853 de 08/07/2019"
+           }
+          ]
+         },
+         {
+          "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3,lei-13853-2019-07-08",
+          "@type": "Legislation",
+          "hasPart": {
+           "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt,lei-13853-2019-07-08",
+           "@type": "Legislation",
+           "hasPart": [
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc1,lei-13853-2019-07-08",
+             "@type": "Legislation",
+             "legislationDate": "2019-07-08",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc1,lei-13853-2019-07-08",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "workExample": {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc1,lei-13853-2019-07-08",
+              "@type": "Legislation",
+              "additionalType": "Insertion",
+              "legislationConsolidates": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art55-3_cpt_inc1",
+               "@type": "Legislation",
+               "name": "Lei nº 13.853 de 08/07/2019"
+              },
+              "legislationDate": "2019-07-08",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc1,lei-13853-2019-07-08",
+              "legislationType": "Insertion_Version",
+              "name": "I –",
+              "text": "Conselho Diretor, órgão máximo de direção;"
+             }
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc2,lei-13853-2019-07-08",
+             "@type": "Legislation",
+             "legislationDate": "2019-07-08",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc2,lei-13853-2019-07-08",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "workExample": {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc2,lei-13853-2019-07-08",
+              "@type": "Legislation",
+              "additionalType": "Insertion",
+              "legislationConsolidates": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art55-3_cpt_inc2",
+               "@type": "Legislation",
+               "name": "Lei nº 13.853 de 08/07/2019"
+              },
+              "legislationDate": "2019-07-08",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc2,lei-13853-2019-07-08",
+              "legislationType": "Insertion_Version",
+              "name": "II –",
+              "text": "Conselho Nacional de Proteção de Dados Pessoais e da Privacidade;"
+             }
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc3,lei-13853-2019-07-08",
+             "@type": "Legislation",
+             "legislationDate": "2019-07-08",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc3,lei-13853-2019-07-08",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "workExample": {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc3,lei-13853-2019-07-08",
+              "@type": "Legislation",
+              "additionalType": "Insertion",
+              "legislationConsolidates": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art55-3_cpt_inc3",
+               "@type": "Legislation",
+               "name": "Lei nº 13.853 de 08/07/2019"
+              },
+              "legislationDate": "2019-07-08",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc3,lei-13853-2019-07-08",
+              "legislationType": "Insertion_Version",
+              "name": "III –",
+              "text": "Corregedoria;"
+             }
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc4,lei-13853-2019-07-08",
+             "@type": "Legislation",
+             "legislationDate": "2019-07-08",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc4,lei-13853-2019-07-08",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "workExample": {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc4,lei-13853-2019-07-08",
+              "@type": "Legislation",
+              "additionalType": "Insertion",
+              "legislationConsolidates": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art55-3_cpt_inc4",
+               "@type": "Legislation",
+               "name": "Lei nº 13.853 de 08/07/2019"
+              },
+              "legislationDate": "2019-07-08",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc4,lei-13853-2019-07-08",
+              "legislationType": "Insertion_Version",
+              "name": "IV –",
+              "text": "Ouvidoria;"
+             }
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc5,lei-13853-2019-07-08",
+             "@type": "Legislation",
+             "legislationDate": "2019-07-08",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc5,lei-13853-2019-07-08",
+             "legislationLegalForce": "NotInForce",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "temporalCoverage": "2019-07-08/2022-10-25",
+             "workExample": [
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc5,lei-13853-2019-07-08",
+               "@reverse": {
+                "legislationAmends": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2022-06-13;1124@2022-06-13!art7_cpt_alt1_art55-3_cpt_inc5",
+                 "@type": "Legislation",
+                 "name": "Medida Provisória nº 1.124 de 13/06/2022"
+                }
+               },
+               "@type": "Legislation",
+               "additionalType": "Insertion",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art55-3_cpt_inc5",
+                "@type": "Legislation",
+                "name": "Lei nº 13.853 de 08/07/2019"
+               },
+               "legislationDate": "2019-07-08",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc5,lei-13853-2019-07-08",
+               "legislationLegalForce": "NotInForce",
+               "legislationType": "Insertion_Version",
+               "name": "V –",
+               "temporalCoverage": "2019-07-08/2022-06-12",
+               "text": "órgão de assessoramento jurídico próprio; e"
+              },
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2022-06-13!art55-3_cpt_inc5,lei-13853-2019-07-08",
+               "@reverse": {
+                "legislationRepeals": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2022-10-25;14460@2022-10-25!art9_cpt_inc1_alt1_art55-3_cpt_inc5",
+                 "@type": "Legislation",
+                 "name": "Lei nº 14.460 de 25/10/2022"
+                }
+               },
+               "@type": "Legislation",
+               "additionalType": "Text_Change",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2022-06-13;1124@2022-06-13!art7_cpt_alt1_art55-3_cpt_inc5",
+                "@type": "Legislation",
+                "name": "Medida Provisória nº 1.124 de 13/06/2022"
+               },
+               "legislationDate": "2022-06-13",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2022-06-13!art55-3_cpt_inc5,lei-13853-2019-07-08",
+               "legislationLegalForce": "NotInForce",
+               "legislationType": "Text_Change_Version",
+               "name": "V –",
+               "temporalCoverage": "2022-06-13/2022-10-24",
+               "text": "Procuradoria; e"
+              },
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2022-10-25!art55-3_cpt_inc5,lei-13853-2019-07-08",
+               "@type": "Legislation",
+               "additionalType": "Repeal",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2022-10-25;14460@2022-10-25!art9_cpt_inc1_alt1_art55-3_cpt_inc5",
+                "@type": "Legislation",
+                "name": "Lei nº 14.460 de 25/10/2022"
+               },
+               "legislationDate": "2022-10-25",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2022-10-25!art55-3_cpt_inc5,lei-13853-2019-07-08",
+               "legislationType": "Repeal_Version",
+               "name": "V –",
+               "text": "(Revogado)"
+              }
+             ]
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc5-1,lei-14460-2022-10-25",
+             "@type": "Legislation",
+             "legislationDate": "2022-10-25",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc5-1,lei-14460-2022-10-25",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "workExample": [
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2022-10-25!art55-3_cpt_inc5-1,lei-14460-2022-10-25",
+               "@reverse": {
+                "legislationAmends": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2025-09-17;1317@2025-09-17!art1_cpt_alt1_art55-3_cpt_inc5-1",
+                 "@type": "Legislation",
+                 "name": "Medida Provisória nº 1.317 de 17/09/2025"
+                }
+               },
+               "@type": "Legislation",
+               "additionalType": "Insertion",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2022-10-25;14460@2022-10-25!art7_cpt_alt1_art55-3_cpt_inc5-1",
+                "@type": "Legislation",
+                "name": "Lei nº 14.460 de 25/10/2022"
+               },
+               "legislationDate": "2022-10-25",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2022-10-25!art55-3_cpt_inc5-1,lei-14460-2022-10-25",
+               "legislationLegalForce": "NotInForce",
+               "legislationType": "Insertion_Version",
+               "name": "V-A –",
+               "temporalCoverage": "2022-10-25/2025-09-16",
+               "text": "Procuradoria; e"
+              },
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2025-09-17!art55-3_cpt_inc5-1,lei-14460-2022-10-25",
+               "@reverse": {
+                "legislationAmends": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2026-02-25;15352@2026-02-25!art1_cpt_alt1_art55-3_cpt_inc5-1",
+                 "@type": "Legislation",
+                 "name": "Lei nº 15.352 de 25/02/2026"
+                }
+               },
+               "@type": "Legislation",
+               "additionalType": "Text_Change",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2025-09-17;1317@2025-09-17!art1_cpt_alt1_art55-3_cpt_inc5-1",
+                "@type": "Legislation",
+                "name": "Medida Provisória nº 1.317 de 17/09/2025"
+               },
+               "legislationDate": "2025-09-17",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2025-09-17!art55-3_cpt_inc5-1,lei-14460-2022-10-25",
+               "legislationLegalForce": "NotInForce",
+               "legislationType": "Text_Change_Version",
+               "name": "V-A –",
+               "temporalCoverage": "2025-09-17/2026-02-24",
+               "text": "Procuradoria;"
+              },
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2026-02-25!art55-3_cpt_inc5-1,lei-14460-2022-10-25",
+               "@type": "Legislation",
+               "additionalType": "Text_Change",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2026-02-25;15352@2026-02-25!art1_cpt_alt1_art55-3_cpt_inc5-1",
+                "@type": "Legislation",
+                "name": "Lei nº 15.352 de 25/02/2026"
+               },
+               "legislationDate": "2026-02-25",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2026-02-25!art55-3_cpt_inc5-1,lei-14460-2022-10-25",
+               "legislationType": "Text_Change_Version",
+               "name": "V-A –",
+               "text": "Procuradoria;"
+              }
+             ]
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc5-2,mpv-1317-2025-09-17",
+             "@type": "Legislation",
+             "legislationDate": "2025-09-17",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc5-2,mpv-1317-2025-09-17",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "workExample": {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2025-09-17!art55-3_cpt_inc5-2,mpv-1317-2025-09-17",
+              "@type": "Legislation",
+              "additionalType": "Insertion",
+              "legislationConsolidates": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2025-09-17;1317@2025-09-17!art1_cpt_alt1_art55-3_cpt_inc5-2",
+               "@type": "Legislation",
+               "name": "Medida Provisória nº 1.317 de 17/09/2025"
+              },
+              "legislationDate": "2025-09-17",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2025-09-17!art55-3_cpt_inc5-2,mpv-1317-2025-09-17",
+              "legislationType": "Insertion_Version",
+              "name": "V-B –",
+              "text": "Auditoria; e"
+             }
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc6,lei-13853-2019-07-08",
+             "@type": "Legislation",
+             "legislationDate": "2019-07-08",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc6,lei-13853-2019-07-08",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "workExample": [
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc6,lei-13853-2019-07-08",
+               "@reverse": {
+                "legislationAmends": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2025-09-17;1317@2025-09-17!art1_cpt_alt1_art55-3_cpt_inc6",
+                 "@type": "Legislation",
+                 "name": "Medida Provisória nº 1.317 de 17/09/2025"
+                }
+               },
+               "@type": "Legislation",
+               "additionalType": "Insertion",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art55-3_cpt_inc6",
+                "@type": "Legislation",
+                "name": "Lei nº 13.853 de 08/07/2019"
+               },
+               "legislationDate": "2019-07-08",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt_inc6,lei-13853-2019-07-08",
+               "legislationLegalForce": "NotInForce",
+               "legislationType": "Insertion_Version",
+               "name": "VI –",
+               "temporalCoverage": "2019-07-08/2025-09-16",
+               "text": "unidades administrativas e unidades especializadas necessárias à aplicação do disposto nesta Lei."
+              },
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2025-09-17!art55-3_cpt_inc6,lei-13853-2019-07-08",
+               "@reverse": {
+                "legislationAmends": {
+                 "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2026-02-25;15352@2026-02-25!art1_cpt_alt1_art55-3_cpt_inc6",
+                 "@type": "Legislation",
+                 "name": "Lei nº 15.352 de 25/02/2026"
+                }
+               },
+               "@type": "Legislation",
+               "additionalType": "Text_Change",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2025-09-17;1317@2025-09-17!art1_cpt_alt1_art55-3_cpt_inc6",
+                "@type": "Legislation",
+                "name": "Medida Provisória nº 1.317 de 17/09/2025"
+               },
+               "legislationDate": "2025-09-17",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2025-09-17!art55-3_cpt_inc6,lei-13853-2019-07-08",
+               "legislationLegalForce": "NotInForce",
+               "legislationType": "Text_Change_Version",
+               "name": "VI –",
+               "temporalCoverage": "2025-09-17/2026-02-24",
+               "text": "unidades administrativas e unidades especializadas."
+              },
+              {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2026-02-25!art55-3_cpt_inc6,lei-13853-2019-07-08",
+               "@type": "Legislation",
+               "additionalType": "Text_Change",
+               "legislationConsolidates": {
+                "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2026-02-25;15352@2026-02-25!art1_cpt_alt1_art55-3_cpt_inc6",
+                "@type": "Legislation",
+                "name": "Lei nº 15.352 de 25/02/2026"
+               },
+               "legislationDate": "2026-02-25",
+               "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2026-02-25!art55-3_cpt_inc6,lei-13853-2019-07-08",
+               "legislationType": "Text_Change_Version",
+               "name": "VI –",
+               "text": "unidades administrativas e unidades especializadas."
+              }
+             ]
+            },
+            {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc5-2,lei-15352-2026-02-25",
+             "@type": "Legislation",
+             "legislationDate": "2026-02-25",
+             "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt_inc5-2,lei-15352-2026-02-25",
+             "legislationType": {
+              "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:inciso",
+              "@type": "CategoryCode"
+             },
+             "workExample": {
+              "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2026-02-25!art55-3_cpt_inc5-2,lei-15352-2026-02-25",
+              "@type": "Legislation",
+              "additionalType": "Insertion",
+              "legislationConsolidates": {
+               "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2026-02-25;15352@2026-02-25!art1_cpt_alt1_art55-3_cpt_inc5-2",
+               "@type": "Legislation",
+               "name": "Lei nº 15.352 de 25/02/2026"
+              },
+              "legislationDate": "2026-02-25",
+              "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2026-02-25!art55-3_cpt_inc5-2,lei-15352-2026-02-25",
+              "legislationType": "Insertion_Version",
+              "name": "V-B –",
+              "text": "Auditoria; e"
+             }
+            }
+           ],
+           "legislationDate": "2019-07-08",
+           "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3_cpt,lei-13853-2019-07-08",
+           "legislationType": {
+            "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:caput",
+            "@type": "CategoryCode"
+           },
+           "workExample": {
+            "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt,lei-13853-2019-07-08",
+            "@type": "Legislation",
+            "additionalType": "Insertion",
+            "legislationConsolidates": {
+             "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art55-3_cpt",
+             "@type": "Legislation",
+             "name": "Lei nº 13.853 de 08/07/2019"
+            },
+            "legislationDate": "2019-07-08",
+            "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3_cpt,lei-13853-2019-07-08",
+            "legislationType": "Insertion_Version",
+            "text": "A ANPD é composta de:"
+           }
+          },
+          "legislationDate": "2019-07-08",
+          "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!art55-3,lei-13853-2019-07-08",
+          "legislationType": {
+           "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:artigo",
+           "@type": "CategoryCode"
+          },
+          "workExample": {
+           "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3,lei-13853-2019-07-08",
+           "@type": "Legislation",
+           "additionalType": "Insertion",
+           "legislationConsolidates": {
+            "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2019-07-08;13853@2019-07-08!art2_cpt_alt1_art55-3",
+            "@type": "Legislation",
+            "name": "Lei nº 13.853 de 08/07/2019"
+           },
+           "legislationDate": "2019-07-08",
+           "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2019-07-08!art55-3,lei-13853-2019-07-08",
+           "legislationType": "Insertion_Version",
+           "name": "Art. 55-C."
+          }
+         }
+        ],
+        "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!cap9_sec1",
+        "legislationType": {
+         "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:secao",
+         "@type": "CategoryCode"
+        },
+        "workExample": {
+         "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!cap9_sec1",
+         "@type": "Legislation",
+         "legislationDate": "2018-08-14",
+         "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!cap9_sec1",
+         "legislationType": "Original_Version",
+         "name": "Seção I",
+         "text": "Da Autoridade Nacional de Proteção de Dados (ANPD)"
+        }
+       }
+      ],
+      "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!cap9",
+      "legislationType": {
+       "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:capitulo",
+       "@type": "CategoryCode"
+      },
+      "workExample": [
+       {
+        "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!cap9",
+        "@reverse": {
+         "legislationAmends": {
+          "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2025-09-17;1317@2025-09-17!art1_cpt_alt1_cap9",
+          "@type": "Legislation",
+          "name": "Medida Provisória nº 1.317 de 17/09/2025"
+         }
+        },
+        "@type": "Legislation",
+        "legislationDate": "2018-08-14",
+        "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!cap9",
+        "legislationLegalForce": "NotInForce",
+        "legislationType": "Original_Version",
+        "name": "CAPÍTULO IX",
+        "temporalCoverage": "2018-08-14/2025-09-16",
+        "text": "DA AUTORIDADE NACIONAL DE PROTEÇÃO DE DADOS (ANPD) E DO CONSELHO NACIONAL DE PROTEÇÃO DE DADOS PESSOAIS E DA PRIVACIDADE"
+       },
+       {
+        "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2025-09-17!cap9",
+        "@reverse": {
+         "legislationAmends": {
+          "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2026-02-25;15352@2026-02-25!art1_cpt_alt1_cap9",
+          "@type": "Legislation",
+          "name": "Lei nº 15.352 de 25/02/2026"
+         }
+        },
+        "@type": "Legislation",
+        "additionalType": "Text_Change",
+        "legislationConsolidates": {
+         "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:medida.provisoria:2025-09-17;1317@2025-09-17!art1_cpt_alt1_cap9",
+         "@type": "Legislation",
+         "name": "Medida Provisória nº 1.317 de 17/09/2025"
+        },
+        "legislationDate": "2025-09-17",
+        "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2025-09-17!cap9",
+        "legislationLegalForce": "NotInForce",
+        "legislationType": "Text_Change_Version",
+        "name": "CAPÍTULO IX",
+        "temporalCoverage": "2025-09-17/2026-02-24",
+        "text": "DA AGÊNCIA NACIONAL DE PROTEÇÃO DE DADOS E DO CONSELHO NACIONAL DE PROTEÇÃO DE DADOS PESSOAIS E DA PRIVACIDADE"
+       },
+       {
+        "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2026-02-25!cap9",
+        "@type": "Legislation",
+        "additionalType": "Text_Change",
+        "legislationConsolidates": {
+         "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2026-02-25;15352@2026-02-25!art1_cpt_alt1_cap9",
+         "@type": "Legislation",
+         "name": "Lei nº 15.352 de 25/02/2026"
+        },
+        "legislationDate": "2026-02-25",
+        "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2026-02-25!cap9",
+        "legislationType": "Text_Change_Version",
+        "name": "CAPÍTULO IX",
+        "text": "DA AGÊNCIA NACIONAL DE PROTEÇÃO DE DADOS E DO CONSELHO NACIONAL DE PROTEÇÃO DE DADOS PESSOAIS E DA PRIVACIDADE"
+       }
+      ]
+     }
+    ],
+    "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!articulacao",
+    "legislationType": {
+     "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:articulacao",
+     "@type": "CategoryCode"
+    },
+    "workExample": {
+     "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!articulacao",
+     "@type": "Legislation",
+     "legislationDate": "2018-08-14",
+     "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!articulacao",
+     "legislationType": "Original_Version"
+    }
+   }
+  ],
+  "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709!",
+  "legislationType": {
+   "@id": "https://normas.leg.br/tipo-de-dispositivo/?urn=urn:lex:br:federal:tipo.dispositivo:componente.autonomo.articulado",
+   "@type": "CategoryCode"
+  },
+  "workExample": {
+   "@id": "https://normas.leg.br/?urn=urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!",
+   "@type": "Legislation",
+   "legislationDate": "2018-08-14",
+   "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709@2018-08-14!",
+   "legislationType": "Original_Version"
+  }
+ },
+ "headline": "Lei nº 13.709, de 14 de agosto de 2018",
+ "legislationDate": "2018-08-14",
+ "legislationIdentifier": "urn:lex:br:federal:lei:2018-08-14;13709",
+ "legislationType": {
+  "@id": "https://normas.leg.br/tipo-de-norma/?urn=urn:lex:br:federal:tipo.norma:lei",
+  "@type": "CategoryCode"
+ },
+ "name": "Lei nº 13.709 de 14/08/2018",
+ "sameAs": [
+  "http://www.lexml.gov.br/urn/urn:lex:br:federal:lei:2018-08-14;13709",
+  "http://legis.senado.leg.br/legislacao/DetalhaSigen.action?id=27457334"
+ ]
+}
