@@ -25,7 +25,8 @@ from ipsis.dominio import Citacao, MetodoExtracao, TipoCitacao
 
 log = logging.getLogger(__name__)
 
-_LIGA_DIPLOMA = re.compile(r"(?:\s*,)?\s*(?:d[oa]s?\s+)?")
+_LIGA_DIPLOMA = re.compile(r"(?:\s*,)?\s*(?P<prep>d[oa]s?\s+)?")
+_LISTA_NO_SINGULAR = re.compile(r"\s+(?:e|ou|a|ate)\s+\d")
 _ANAFORA = re.compile(
     r"(?:\s*,)?\s+(?:"
     r"d[oa]s?\s+(?:mesm|referid|citad|aludid|supracitad)[oa]s?\s+"
@@ -100,12 +101,14 @@ def _extrair_paragrafo(texto: str, f: str, ini: int, fim: int, maximo: int) -> l
         cadeia = leitor.cadeia(p, fim)
         if cadeia is None:
             continue
+        mencao = _diploma_depois(f, cadeia, fim, aspas, diplomas)
+        if mencao is None and _LISTA_NO_SINGULAR.match(f, cadeia.fim, fim):
+            # "art. 186 e 187 do CC": lista com o artigo no singular, só se o diploma vem depois.
+            larga = leitor.cadeia(p, fim, lista_no_singular=True)
+            m_larga = _diploma_depois(f, larga, fim, aspas, diplomas) if larga else None
+            if larga is not None and m_larga is not None:
+                cadeia, mencao = larga, m_larga
         achado = _Achado(cadeia, cadeia.inicio, cadeia.fim)
-        liga = _LIGA_DIPLOMA.match(f, cadeia.fim, fim)
-        q = liga.end() if liga else cadeia.fim
-        mencao = None
-        if q > cadeia.fim and not _dentro(q, aspas):
-            mencao = diplomas.mencao(q, fim, junto_de_dispositivo=True)
         if mencao is not None:
             achado.diploma, achado.fim = mencao, mencao.fim
         elif anafora := _ANAFORA.match(f, cadeia.fim, fim):
@@ -113,17 +116,7 @@ def _extrair_paragrafo(texto: str, f: str, ini: int, fim: int, maximo: int) -> l
         achados.append(achado)
         cursor = achado.fim
 
-    # 2. Lista de cadeias que divide o diploma final ("art. 186 e art. 187 do CC").
-    for i in range(len(achados) - 1, 0, -1):
-        a, b = achados[i - 1], achados[i]
-        if a.diploma is None and not a.anafora and b.diploma is not None:
-            juncao = _JUNCAO_DE_LISTA.fullmatch(f, a.cadeia.fim, b.inicio)
-            if juncao:
-                b.grupo = b.grupo if b.grupo >= 0 else i
-                a.grupo = b.grupo
-                a.diploma = b.diploma
-
-    # 3. Menções soltas: diploma antes da cadeia ("CF/88, art. 5º") ou referência genérica.
+    # 2. Menções soltas: diploma antes da cadeia ("CF/88, art. 5º") ou referência genérica.
     ocupado = [(x.inicio, x.fim) for x in achados]
     soltas: list[Mencao] = []
     cursor = ini
@@ -137,10 +130,20 @@ def _extrair_paragrafo(texto: str, f: str, ini: int, fim: int, maximo: int) -> l
         cursor = mencao.fim
         seguinte = _DIPLOMA_PRIMEIRO.match(f, mencao.fim, fim)
         alvo = next((x for x in achados if seguinte and x.inicio == seguinte.end()), None)
-        if alvo is not None and alvo.diploma is None and not alvo.anafora and alvo.grupo < 0:
+        if alvo is not None and alvo.diploma is None and not alvo.anafora:
             alvo.diploma, alvo.inicio = mencao, mencao.inicio
         else:
             soltas.append(mencao)
+
+    # 3. Lista de cadeias que divide o diploma final ("art. 186 e art. 187 do CC").
+    for i in range(len(achados) - 1, 0, -1):
+        a, b = achados[i - 1], achados[i]
+        if a.diploma is None and not a.anafora and b.diploma is not None:
+            juncao = _JUNCAO_DE_LISTA.fullmatch(f, a.cadeia.fim, b.inicio)
+            if juncao:
+                b.grupo = b.grupo if b.grupo >= 0 else i
+                a.grupo = b.grupo
+                a.diploma = b.diploma
 
     # 4. RN-204: herança do último diploma citado no parágrafo.
     mencoes = sorted(
@@ -180,6 +183,18 @@ def _extrair_paragrafo(texto: str, f: str, ini: int, fim: int, maximo: int) -> l
     return [c for _, c in sorted(saida, key=lambda t: t[0])]
 
 
+def _diploma_depois(
+    f: str, cadeia: Cadeia, fim: int, aspas: list[tuple[int, int]], diplomas: LeitorDeDiploma
+) -> Mencao | None:
+    """Diploma escrito logo depois da cadeia ("art. 186 do CC", "art. 5º, LXXVIII, da CF")."""
+    liga = _LIGA_DIPLOMA.match(f, cadeia.fim, fim)
+    if liga is None or liga.end() == cadeia.fim or _dentro(liga.end(), aspas):
+        return None
+    return diplomas.mencao(
+        liga.end(), fim, junto_de_dispositivo=True, apos_preposicao=bool(liga["prep"])
+    )
+
+
 def _unidades(achados: list[_Achado], soltas: list[Mencao]) -> list[_Unidade]:
     unidades: list[_Unidade] = []
     grupos: dict[int, _Unidade] = {}
@@ -209,7 +224,9 @@ def _atribuir_aspas(texto: str, unidades: list[_Unidade], aspas: list[tuple[int,
             meio = texto[u.fim : a]
             if not termina_frase(meio) and not any(u.fim <= x < a for x, _ in aspas):
                 candidatas.append(u)
-        if depois:
+        # Aspas que terminam em ponto final encerram a frase: a citação depois é de outra.
+        fecha_frase = texto[a + 1 : b - 1].rstrip()[-1:] in (".", "!", "?")
+        if depois and not fecha_frase:
             u = depois[0]
             meio = texto[b : u.inicio]
             if not termina_frase(meio) and not any(b <= x < u.inicio for x, _ in aspas):
@@ -310,7 +327,7 @@ def extrair(texto: str, *, extrator_llm: ExtratorLLM | None = None) -> Resultado
                 sem_llm += 1
                 continue
             try:
-                novas += _citacoes_do_llm(texto, a, b, extrator_llm.extrair(texto[a:b]))
+                novas += _citacoes_do_llm(texto, a, b, aspas, extrator_llm.extrair(texto[a:b]))
             except Exception as e:  # RN-208: qualquer falha do LLM só ignora o trecho
                 falhas += 1
                 log.warning("extração por LLM ignorada: %s", type(e).__name__)  # RN-701: sem texto
@@ -326,7 +343,11 @@ def extrair(texto: str, *, extrator_llm: ExtratorLLM | None = None) -> Resultado
     return ResultadoExtracao(tuple(todas), falhas, sem_llm)
 
 
-def _citacoes_do_llm(texto: str, a: int, b: int, resposta: Sequence[CitacaoLLM]) -> list[Citacao]:
+def _citacoes_do_llm(
+    texto: str, a: int, b: int, aspas: list[tuple[int, int]], resposta: Sequence[CitacaoLLM]
+) -> list[Citacao]:
+    """RN-208: formato inválido ignora a frase. O trecho, o diploma e o texto citado precisam
+    estar no texto do usuário como escritos: o LLM não decide o que foi citado (RN-401)."""
     if not isinstance(resposta, list | tuple):
         raise _FormatoInvalido("resposta não é lista")
     citacoes = []
@@ -343,6 +364,12 @@ def _citacoes_do_llm(texto: str, a: int, b: int, resposta: Sequence[CitacaoLLM])
             raise _FormatoInvalido("dispositivo ilegível")
         if item.diploma_escrito is None and item.dispositivo_escrito is None:
             raise _FormatoInvalido("citação vazia")
+        if item.diploma_escrito is not None and item.diploma_escrito not in item.trecho:
+            raise _FormatoInvalido("diploma fora do trecho")
+        if item.texto_citado is not None and not any(
+            texto[x + 1 : y - 1] == item.texto_citado for x, y in aspas if a <= x and y <= b
+        ):
+            raise _FormatoInvalido("texto citado não está entre aspas na frase")  # RN-206
         citacoes.append(
             Citacao(
                 p,

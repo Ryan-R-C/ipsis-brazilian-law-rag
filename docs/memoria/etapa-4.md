@@ -70,6 +70,30 @@ Data: 01/12/2026. RN vigentes: v1.4 (sem mudança nesta etapa).
   - A citação do LLM sem diploma herda do parágrafo.
   - Sem extrator, conta `trechos_sem_llm`.
 
+## Ajustes da revisão (`revisor-rn`)
+
+Cada ajuste tem teste em `test_citacoes_extracao.py`.
+
+- **Apelido em sigla** ("CF", "CPC/15", "NCPC") só em maiúsculas. Assim, "cf." (confira) não vira a CF.
+- **Qualificador depois do apelido** deixa o diploma fora do dicionário (passo 1d). Exemplos: "Código Civil antigo", "CPC antigo", "Código Penal militar", "constituição estadual", "Constituição paulista", "Código Civil francês" e "brasileiro".
+  - A lista de qualificadores e gentílicos está em `diplomas.py`.
+  - Sem isso, o texto do CC/1916 ou de uma constituição estadual seria "corrigido" no 5c.
+- **Depois de "do/da" junto de dispositivo,** dois casos viram diploma desconhecido, em vez de anáfora ou herança:
+  - nome com maiúscula: "da Convenção Americana", "do Ato das Disposições…";
+  - "lei"/"código" com complemento: "da lei municipal nº 1.234/2010", "da lei de licitações".
+- **Aspas terminadas em ponto final** encerram a frase. A citação que vem depois delas não recebe o texto citado.
+- **Diploma antes da cadeia:** o passo "diploma antes" roda antes da junção de lista. Assim, "CF, art. 5º, e art. 186 do CC" dá CF:art5.
+- **"art. 186 e 187 do CC"** (artigo no singular) vira lista, mas só quando o diploma vem logo depois. Assim, "art. 5º da CF e 6 meses" não vira art. 6.
+- **Números no nome de norma** não engolem o ponto final. "Lei 8.078." volta a ser CDC.
+- **Sufixo do artigo:** só colado ao hífen. "art. 5º - a CF" não vira art5A.
+- **LLM:**
+  - `texto_citado` tem de ser exatamente um trecho entre aspas da mesma frase;
+  - `diploma_escrito` tem de estar dentro do `trecho`;
+  - senão, a frase é ignorada como formato inválido (RN-208).
+- **Contrato para a etapa 5:**
+  - `dispositivo_id` pode terminar em `.cpt`, no formato da RN-303. O validador canoniza com `base.ids.canonizar_id` antes de buscar na base. Sem isso, "caput do art. 5º" cairia no 3b.
+  - `diplomas_rn.py` resolve por número também os 8 diplomas da 2b, pela tabela das RN, ainda não conferida (RN-103). Na base atual, isso não muda nada, porque eles também resolvem pelo apelido. Conferir quando a 2b for feita.
+
 ## Armadilhas
 
 - O mypy reclama de nome reaproveitado em walrus (`a := ...`) dentro da mesma função.

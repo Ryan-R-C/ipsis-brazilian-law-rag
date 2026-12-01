@@ -119,6 +119,6 @@ def test_rn305_hierarquia_impossivel(dispositivo: str, escrito: str, alternativa
     assert (n.dispositivo_id, n.leitura_alternativa_id) == (f"CF:{escrito}", f"CF:{alternativa}")
 
 
-def test_generica_nao_tem_dispositivo() -> None:
+def test_rn207_generica_nao_tem_dispositivo() -> None:
     n = norm("CC", None)
     assert (n.diploma_id, n.caminho, n.dispositivo_id) == ("CC", None, None)

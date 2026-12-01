@@ -144,6 +144,12 @@ cd ../frontend && npm install && npm run dev    # (previsto)
   - O resolvedor de URN do LexML responde a partir da nuvem (a busca SRU não); serve ao T1, ao FORA_DA_BASE e, na etapa 5, à `ConsultaNormas`.
   - Pendentes: respostas reais de LLMs e peças sancionadas (RN-802, precisam de rotulagem humana); regenerar o conjunto depois da 2b.
   - Próximo passo: etapa 4 (extração e normalização, RN-2xx e RN-3xx).
+- 01/12/2026: **Etapa 4 concluída** (extração e normalização, RN-201 a RN-208 e RN-301 a RN-305). Detalhes em `docs/memoria/etapa-4.md`.
+  - `ipsis.citacoes`: `extrair_por_regra`/`extrair` (regras primeiro; LLM injetado por `ExtratorLLM`, só nas frases com indício não reconhecido) e `normalizar` → `CitacaoNormalizada` (diploma, norma por número, apelido desconhecido, ID canônico, RN-304/305).
+  - Decisões do usuário: itens de lista/intervalo e aspas ambíguas ficam sem texto citado; lei sem ano só resolve se for única nas RN-101/102; parágrafo = quebra de linha; apelido solto precisa de maiúscula.
+  - Ida e volta: todo dispositivo da base, nas três formas, volta ao mesmo ID; recall da extração no conjunto injetado = 100%.
+  - Pendentes: cliente LLM real (etapa 7); recall em texto livre depende das respostas de LLM rotuladas (RN-802).
+  - Próximo passo: etapa 5 (validador e correção, script de avaliação e CI). O validador canoniza `.cpt` (`base.ids.canonizar_id`).
 
 ## Fora de escopo agora
 

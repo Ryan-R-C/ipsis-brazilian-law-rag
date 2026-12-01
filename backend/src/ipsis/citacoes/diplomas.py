@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 
-from ipsis.base.apelidos import APELIDOS, resolver_apelido
+from ipsis.base.apelidos import APELIDOS, expressoes_do_diploma, normalizar_nome, resolver_apelido
 from ipsis.base.diplomas_rn import diplomas_por_numero
 from ipsis.citacoes.numeros import ano_completo
 from ipsis.citacoes.texto import dobrar
@@ -66,25 +66,48 @@ _APELIDO = re.compile(
     + "|".join(re.escape(a).replace(r"\ ", r"\s+") for a in sorted(APELIDOS, key=len, reverse=True))
     + r")(?![a-z0-9])"
 )
+# Apelidos em sigla na RN-110 ("CF", "CPC/15", "NCPC"): só valem escritos em maiúsculas.
+_SIGLAS = frozenset(
+    normalizar_nome(e)
+    for d in set(APELIDOS.values())
+    for e in expressoes_do_diploma(d)
+    if e == e.upper()
+)
 # Apelido com ano ou número que o dicionário não tem ("CF/1988", "CPC de 1939"): fora dele.
 _EXTENSAO = re.compile(r"\s*/\s*\d{2,4}(?!\d)|\s+de\s+\d{4}(?!\d)")
+# Qualificador depois do nome, que o faz outro diploma ("Código Civil antigo", "Constituição
+# paulista", "Código Penal militar"): fora do dicionário (RN-110; RN-402, passo 1d).
+_QUALIFICADORES = (
+    r"antig[oa]s?|anterior(?:es)?|revogad[oa]s?|velh[oa]s?|estadua(?:l|is)|municipa(?:l|is)"
+    r"|distrita(?:l|is)|militar(?:es)?|estrangeir[oa]s?|brasileir[oa]s?|comentad[oa]s?"
+    r"|frances[a]?|portugues[a]?|alema[o]?|italian[oa]|argentin[oa]|espanhol[a]?|ingles[a]?"
+    r"|american[oa]|chilen[oa]|uruguai[oa]|japones[a]?|suic[oa]"
+    r"|paulista|carioca|mineir[oa]|baian[oa]|gauch[oa]|pernambucan[oa]|goian[oa]|capixaba"
+    r"|potiguar|paraiban[oa]|alagoan[oa]|sergipan[oa]|acrean[oa]|[a-z-]+ense"
+)
+_QUALIFICADOR = re.compile(rf"\s+(?:{_QUALIFICADORES})(?![a-z])")
 
-# --- Nome de norma fora do dicionário (sobre o original, com caixa) -------------------------------
+# --- Nome de norma fora do dicionário -------------------------------------------------------------
 
 _PALAVRA_CHAVE = re.compile(
     r"(?:lei\s+complementar|decreto[\s-]+lei|decreto|lei|medida\s+provisoria|emenda\s+constitucional"
     r"|resolucao|portaria|instrucao\s+normativa|estatuto|codigo|consolidacao|constituicao"
-    r"|regimento|regulamento)(?![a-z])"
+    r"|regimento|regulamento|convencao|tratado)(?![a-z])"
 )
+_NUMERO = r"(?:\d{1,3}(?:\.\d{3})+(?!\d)|\d+)"
 _DISPOSITIVO_MAIUSCULO = r"(?:Art|Arts|Artigo|Artigos|Inciso|Incisos|Parágrafo|Alínea|Caput)\b"
+# Sobre o original (a caixa importa nos nomes).
 _CONTINUACAO = re.compile(
-    r"\s+n(?:º|°|o|\.)\s*º?\s*\d[\d.]*(?:\s*/\s*\d{2,4})?"
-    r"|\s+\d[\d.]*(?:\s*/\s*\d{2,4})?"
+    rf"\s+n(?:º|°|o|\.)\s*º?\s*{_NUMERO}(?:\s*/\s*\d{{2,4}}(?!\d))?"
+    rf"|\s+{_NUMERO}(?:\s*/\s*\d{{2,4}}(?!\d))?"
     rf"|,?\s+de\s+\d{{1,2}}\s?º?\s+de\s+(?:{_MESES.replace('marco', 'mar[cç]o')})\s+de\s+\d{{4}}"
-    r"|,?\s+de\s+\d{4}"
+    r"|,?\s+de\s+\d{4}(?!\d)"
     r"|(?:\s+(?:de|da|do|das|dos|e|à|às|ao|aos|para|sobre))*\s+"
     rf"(?!{_DISPOSITIVO_MAIUSCULO})[A-ZÀ-Ý][\wÀ-ÿ]*(?:-[\wÀ-ÿ]+)?"
 )
+_NOME_MAIUSCULO = re.compile(rf"(?!{_DISPOSITIVO_MAIUSCULO})[A-ZÀ-Ý][\wÀ-ÿ]*(?:-[\wÀ-ÿ]+)?")
+# Complemento em minúsculas de "lei"/"código" junto de dispositivo ("da lei de licitações").
+_COMPLEMENTO = re.compile(r"(?:\s+(?:de|da|do|das|dos|sobre))+\s+[\wÀ-ÿ]+")
 _SIGLA = re.compile(r"[A-Z][A-Z0-9]{1,9}(?:/\d{2,4})?(?![\wÀ-ÿ])")
 _SO_ROMANOS = re.compile(r"[IVXLCDM]+")
 
@@ -96,11 +119,33 @@ class LeitorDeDiploma:
         self.f = dobrado
         self.o = original
 
+    def _continuar(self, fim: int, limite: int, *, complemento: bool = False) -> int:
+        while True:
+            c = _CONTINUACAO.match(self.o, fim, limite) or _QUALIFICADOR.match(self.f, fim, limite)
+            if c is None and complemento:
+                c = _COMPLEMENTO.match(self.o, fim, limite)
+            if c is None:
+                return fim
+            fim = c.end()
+
     def mencao(
-        self, p: int, limite: int, *, junto_de_dispositivo: bool, aceita_romano: bool = True
+        self,
+        p: int,
+        limite: int,
+        *,
+        junto_de_dispositivo: bool,
+        aceita_romano: bool = True,
+        apos_preposicao: bool = False,
     ) -> Mencao | None:
-        """A menção mais longa que começa em `p`. Solta (sem dispositivo), o apelido precisa de
-        alguma maiúscula: "constituição" minúscula sozinha não é menção (decisão da etapa 4)."""
+        """A menção mais longa que começa em `p`.
+
+        - Apelido em sigla ("CF", "CPC/15") só em maiúsculas: "cf." (confira) não é a CF.
+        - Apelido por extenso solto (sem dispositivo) precisa de alguma maiúscula: "constituição"
+          minúscula sozinha não é menção (decisão da etapa 4). Junto de dispositivo, qualquer caixa.
+        - Apelido seguido de ano ou qualificador que o dicionário não tem fica fora dele.
+        - Depois de "do/da" junto de um dispositivo, um nome com maiúscula ou "lei"/"código" com
+          complemento ("da lei municipal nº 1.234/2010") é diploma fora do dicionário (passo 1d).
+        """
         if p > 0 and (self.f[p - 1].isalnum() or self.f[p - 1] == "/"):
             return None
         candidatos: list[Mencao] = []
@@ -108,24 +153,39 @@ class LeitorDeDiploma:
         if m:
             candidatos.append(Mencao(p, m.end(), TipoMencao.NUMERO))
         m = _APELIDO.match(self.f, p, limite)
-        if m and (junto_de_dispositivo or any(c.isupper() for c in self.o[p : m.end()])):
-            e = _EXTENSAO.match(self.f, m.end(), limite)
-            if e:
-                candidatos.append(Mencao(p, e.end(), TipoMencao.DESCONHECIDO))
-            else:
-                candidatos.append(Mencao(p, m.end(), TipoMencao.APELIDO))
-        if self.o[p].isupper():
+        if m:
+            escrito = self.o[p : m.end()]
+            sigla = normalizar_nome(escrito) in _SIGLAS
+            if (
+                all(not c.isalpha() or c.isupper() for c in escrito)
+                if sigla
+                else junto_de_dispositivo or any(c.isupper() for c in escrito)
+            ):
+                e = _EXTENSAO.match(self.f, m.end(), limite) or _QUALIFICADOR.match(
+                    self.f, m.end(), limite
+                )
+                if e:
+                    fim = self._continuar(e.end(), limite)
+                    candidatos.append(Mencao(p, fim, TipoMencao.DESCONHECIDO))
+                else:
+                    candidatos.append(Mencao(p, m.end(), TipoMencao.APELIDO))
+        nome_livre = junto_de_dispositivo and apos_preposicao
+        if self.o[p].isupper() or nome_livre:
             m = _PALAVRA_CHAVE.match(self.f, p, limite)
             if m:
-                fim = m.end()
-                while c := _CONTINUACAO.match(self.o, fim, limite):
-                    fim = c.end()
+                fim = self._continuar(m.end(), limite, complemento=nome_livre)
                 if fim > m.end():
                     candidatos.append(Mencao(p, fim, TipoMencao.DESCONHECIDO))
-            if junto_de_dispositivo:
-                s = _SIGLA.match(self.o, p, limite)
-                if s and (aceita_romano or not _SO_ROMANOS.fullmatch(s[0])):
-                    candidatos.append(Mencao(p, s.end(), TipoMencao.DESCONHECIDO))
+        if nome_livre:
+            m = _NOME_MAIUSCULO.match(self.o, p, limite)
+            if m:
+                candidatos.append(
+                    Mencao(p, self._continuar(m.end(), limite), TipoMencao.DESCONHECIDO)
+                )
+        if junto_de_dispositivo and self.o[p].isupper():
+            s = _SIGLA.match(self.o, p, limite)
+            if s and (aceita_romano or not _SO_ROMANOS.fullmatch(s[0])):
+                candidatos.append(Mencao(p, s.end(), TipoMencao.DESCONHECIDO))
         if not candidatos:
             return None
         # A mais longa; no empate, a ordem acima (número, apelido, nome, sigla).

@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import IntEnum
 
-from ipsis.citacoes.numeros import de_romano, para_romano
+from ipsis.citacoes.numeros import de_romano, numero_legal, para_romano
 
 
 class Nivel(IntEnum):
@@ -80,7 +80,7 @@ class Cadeia:
 # --- Expressões sobre o texto dobrado ---------------------------------------------------------
 
 _NUM = r"(?P<num>\d{1,3}(?:\.\d{3})+(?!\d)|\d+)(?P<ord>\s?[º°ª]|o(?![a-z0-9]))?"
-_SUF = r"(?:\s?-\s?(?P<suf>[a-z])(?![a-z0-9]))?"
+_SUF = r"(?:-(?P<suf>[a-z])(?![a-z0-9]))?"
 _ROM = r"(?P<rom>[ivxlcdm]+)(?![a-z0-9])"
 _VAL_ARTIGO = re.compile(_NUM + _SUF)
 _VAL_PARAGRAFO = re.compile(rf"(?:{_NUM}|{_ROM}){_SUF}")
@@ -131,7 +131,7 @@ def _valor(m: re.Match[str], nivel: Nivel, original: str) -> Valor:
         return Valor(bruto, letra=g["letra"])
     if g.get("rom"):
         return Valor(bruto, romano=g["rom"].upper(), sufixo=sufixo)
-    return Valor(bruto, numero=int(g["num"].replace(".", "")), sufixo=sufixo)
+    return Valor(bruto, numero=numero_legal(g["num"]), sufixo=sufixo)
 
 
 def _expandir(u: Unidade, max_intervalo: int) -> list[Valor]:
@@ -174,7 +174,9 @@ class LeitorDeDispositivo:
         # Diz se há menção a diploma na posição (para parar o sufixo antes dela).
         self._e_diploma = e_diploma or (lambda _p, _lim: False)
 
-    def _unidade_rotulada(self, p: int, limite: int, *, artigo: bool) -> Unidade | None:
+    def _unidade_rotulada(
+        self, p: int, limite: int, *, artigo: bool, lista_no_singular: bool = False
+    ) -> Unidade | None:
         m = _UNICO.match(self.f, p, limite)
         if m:
             return Unidade(Nivel.PARAGRAFO, [Valor(self.o[p : m.end()], unico=True)], p, m.end())
@@ -187,7 +189,8 @@ class LeitorDeDispositivo:
             r = rotulo.match(self.f, p, limite)
             if r is None:
                 continue
-            u = self._valores(nivel, r.end(), limite, plural=bool(r["pl"]), inicio=p)
+            plural = bool(r["pl"]) or (lista_no_singular and nivel is Nivel.ARTIGO)
+            u = self._valores(nivel, r.end(), limite, plural=plural, inicio=p)
             if u is not None:
                 return u
         return None
@@ -229,12 +232,12 @@ class LeitorDeDispositivo:
                 fim = m2.end()
         return Unidade(nivel, valores, inicio, fim)
 
-    def cadeia(self, p: int, limite: int) -> Cadeia | None:
+    def cadeia(self, p: int, limite: int, *, lista_no_singular: bool = False) -> Cadeia | None:
         """RN-202: níveis inferiores antes do artigo ("inciso II do art. 1º"), o artigo e os
         níveis depois dele ("art. 5º, LXXVIII", "art. 927, parágrafo único")."""
         unidades: list[Unidade] = []
         while True:
-            u = self._unidade_rotulada(p, limite, artigo=True)
+            u = self._unidade_rotulada(p, limite, artigo=True, lista_no_singular=lista_no_singular)
             if u is None:
                 return None
             unidades.append(u)

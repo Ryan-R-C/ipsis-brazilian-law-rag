@@ -295,3 +295,84 @@ def test_rn208_sem_extrator_llm_so_regras() -> None:
     r = extrair("O artigo quinto da CF diz isso.")
     assert [c.tipo for c in r.citacoes] == [TipoCitacao.GENERICA]
     assert (r.falhas_llm, r.trechos_sem_llm) == (0, 1)
+
+
+# Achados da revisão (revisor-rn): cada um levaria a citação ao diploma ou ao texto errado.
+
+
+def test_rn110_confira_minusculo_nao_e_a_sigla_cf() -> None:
+    assert ids("Ver art. 186, cf. art. 187 do CC.") == [None, "CC:art187"]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Veja o art. 5º do Código Civil antigo.",
+        "Veja o art. 7º do CPC antigo.",
+        "Veja o art. 1.228 do Código Civil francês.",
+        "Veja o art. 6º do Código Penal militar.",
+        "Veja o art. 5º da constituição estadual.",
+        "Veja o art. 5º da Constituição paulista.",
+        "Segundo o CC, o art. 5º da lei municipal nº 1.234/2010 vale.",
+        "Segundo o CC, o art. 5º da Lei estadual 1.234/2010 vale.",
+        "Segundo a CF, o art. 7º da Convenção Americana vale.",
+        "Segundo a CF, o art. 10 do Ato das Disposições Constitucionais Transitórias vale.",
+    ],
+)
+def test_rn301_qualificador_ou_nome_fora_do_dicionario_nao_resolve(texto: str) -> None:
+    especificas = [c for c in extrair_por_regra(texto) if c.tipo is TipoCitacao.ESPECIFICA]
+    (c,) = especificas
+    n = normalizar(c, hoje=HOJE)
+    assert (n.diploma_id, n.apelido_desconhecido) == (None, True), c.diploma_escrito
+
+
+def test_rn206_aspas_de_outra_frase_nao_contam() -> None:
+    texto = 'Veja-se: "um texto qualquer de cinco palavras." O art. 187 do CC trata de outra coisa.'
+    assert unica(texto).texto_citado is None
+
+
+def test_rn204_diploma_antes_e_lista_depois() -> None:
+    assert ids("Veja CF, art. 5º, e art. 186 do CC.") == ["CF:art5", "CC:art186"]
+
+
+def test_rn203_lista_com_artigo_no_singular_e_diploma() -> None:
+    assert ids("Segundo a CF, o art. 186 e 187 do CC.") == [None, "CC:art186", "CC:art187"]
+    assert ids("Veja o art. 186 a 188 do CC.") == ["CC:art186", "CC:art187", "CC:art188"]
+    assert ids("O art. 5º da CF e 6 meses depois.") == ["CF:art5"]
+
+
+def test_rn301_nome_de_norma_nao_atravessa_a_frase() -> None:
+    cs = extrair_por_regra("O art. 1º da Lei 8.078. O CC, art. 186, diz.")
+    assert [c.diploma_escrito for c in cs] == ["Lei 8.078", "CC"]
+    assert [normalizar(c, hoje=HOJE).dispositivo_id for c in cs] == ["CDC:art1", "CC:art186"]
+
+
+def test_rn302_sufixo_so_colado_ao_hifen() -> None:
+    c = extrair_por_regra("O art. 5º - a CF garante.")[0]
+    assert normalizar(c, hoje=HOJE).caminho == "art5"
+
+
+def test_rn206_texto_citado_do_llm_tem_de_estar_entre_aspas_na_frase() -> None:
+    texto = "O artigo quinto da CF diz “frase entre aspas”."
+    ok = ExtratorFalso(
+        resposta=[CitacaoLLM("artigo quinto da CF", "CF", "art. 5º", "frase entre aspas")]
+    )
+    (c,) = extrair(texto, extrator_llm=ok).citacoes
+    assert c.texto_citado == "frase entre aspas"
+    for ruim in (
+        CitacaoLLM("artigo quinto da CF", "CF", "art. 5º", "frase completada pelo modelo"),
+        CitacaoLLM("artigo quinto da CF", "CC", "art. 5º", None),
+    ):
+        r = extrair(texto, extrator_llm=ExtratorFalso(resposta=[ruim]))
+        assert r.falhas_llm == 1
+
+
+def test_rn701_falha_do_llm_nao_vai_para_o_log_com_texto(caplog: pytest.LogCaptureFixture) -> None:
+    texto = "O artigo quinto da CF diz isso."
+
+    class Vazador:
+        def extrair(self, trecho: str) -> Sequence[CitacaoLLM]:
+            raise RuntimeError(trecho)
+
+    extrair(texto, extrator_llm=Vazador())
+    assert caplog.records and all("quinto" not in r.getMessage() for r in caplog.records)
