@@ -13,7 +13,7 @@ Data: 01/12/2026. RN vigentes: v1.4 (sem mudança nesta etapa).
     - `lexml.py`: consulta ao LexML, com as respostas guardadas;
     - `transformacoes.py`: o gerador;
     - `__main__.py`: o comando.
-- `backend/avaliacao/dados/injetados.jsonl`: 320 casos, 160 corretos (140 CONFERIDA e 20 FORA_DA_BASE) e 160 errados, 20 por tipo de T1 a T7 e T9 (no T5, 15 leves e 5 pesados; 3 dos leves também levam T6).
+- `backend/avaliacao/dados/injetados.jsonl`: 440 casos, 220 corretos (180 CONFERIDA comuns, 20 CONFERIDA com trecho repetido e 20 FORA_DA_BASE) e 220 errados: 20 por tipo de T1 a T7 e T9 (no T5, 15 leves e 5 pesados; 3 dos leves também levam T6) e 60 armadilhas.
 - `backend/avaliacao/dados/consultas_lexml.json`: as 39 respostas do LexML usadas.
 - Comandos:
   - `uv run python -m avaliacao.gerador` consulta o LexML só para o que falta;
@@ -69,6 +69,24 @@ A revisão não achou nenhum rótulo-ouro errado. Os ajustes deixaram o conjunto
 - **T7:** descarta o "§ I" quando o artigo tem parágrafo único, porque pode ser leitura do parágrafo único (RN-503).
 - **`NUMEROS_DOS_DIPLOMAS`:** os da base são conferidos contra `diplomas.json`. Os da 2b ainda vêm da tabela das RN e só servem para excluir.
 
+## Casos-armadilha (decisão do usuário, depois da revisão)
+
+Sem eles, um validador que ignorasse a RN-406, o mínimo de palavras da RN-404 e o bloqueio por bloco teria zero correções indevidas no conjunto. Há 20 casos de cada tipo, rotulados pela letra da RN-402:
+
+| Transformação | O que é | Rótulo |
+| --- | --- | --- |
+| `CORRETA_TRECHO_REPETIDO` | Trecho que está em 2 ou mais dispositivos, citado por um deles. | CONFERIDA (o passo 5a vem antes do 5b) |
+| `ARMADILHA_AMBIGUO` | O mesmo tipo de trecho, citando outro dispositivo. | DIVERGENTE. Citado inexistente: T2, `inexistente` (3b → 3d). Citado existente e vigente: T5, o próprio citado (5b → 5d, porque o 5c exige que nenhum outro bata). |
+| `ARMADILHA_BLOCO` | Trecho único entre os dispositivos, mas presente num bloco de alteração, com troca de artigo ou de diploma. | DIVERGENTE, T3 ou T4, com a origem como dispositivo correto |
+| `ARMADILHA_CURTO` | Trecho único com `MIN_PALAVRAS_TEXTO_CITADO - 1` palavras, citando um artigo maior que o último. | DIVERGENTE, T2, `inexistente` |
+
+- **Trecho repetido:** o achado usa a normalização leve (NFC, minúsculas, espaços colapsados), que é mais branda que a da RN-404. O que bate na leve também bate na RN-404. Os dispositivos são vigentes na linha e sem relação de ascendência, e o trecho não aparece em bloco pela forma forte.
+- **Trecho em bloco:** é único entre os dispositivos pela forma forte e está num bloco pela leve.
+- **Origem dos trechos em bloco:** há poucas, 5 ao todo, e a maioria dos casos vem do `CC:art274`.
+- **Conferência independente:** `test_rn404_trecho_unico_pela_normalizacao_da_rn` confere cada tipo.
+- **Contagem:** as corretas sobem para 220. O conjunto passa a ter 440 casos.
+- **T6 no T5 leve de dispositivo só incluído:** fica pela letra do passo 5c, por decisão do usuário. São 3 casos.
+
 ## Fontes
 
 - **LexML, 01/12/2026:**
@@ -84,13 +102,10 @@ A revisão não achou nenhum rótulo-ouro errado. Os ajustes deixaram o conjunto
 
 ## Pendências
 
-- **Perguntas da revisão, levadas ao usuário:**
-  - (a) Casos que separam um validador correto de um "ansioso". Sem eles, um validador que ignore a RN-406, o mínimo de palavras da RN-404 e o bloqueio por bloco tira zero correções indevidas neste conjunto. Seriam: trecho repetido em dois dispositivos, trecho num bloco de alteração, trecho curto e citação correta com trecho repetido.
-  - (b) T5 leve em dispositivo só *incluído* por outra norma leva T6 pela letra do passo 5c ("tem `alterado_por`"), mas não há redação anterior. São 3 casos.
-
 - **RN-802, outras fontes:** respostas reais de LLMs rotuladas à mão e casos públicos de peças sancionadas. As duas precisam de uma pessoa, e o T8 também é só à mão.
 - **Quando a 2b for feita:** regenerar o conjunto, que passa a ter T4 entre todos os diplomas e T6 e T4 com diploma revogado (RN-402, passos 2 e 3c), e incluir CP, CPP, CLT, CDC, CTN e ECA.
 - **Etapa 5:**
+  - **RN-804 e as armadilhas de bloco:** a fórmula de correção indevida conta CORRIGIDA em citação correta ou para um alvo diferente do rótulo-ouro. No `ARMADILHA_BLOCO`, o rótulo-ouro é a origem, então um validador que corrigisse para ela não seria contado. O `avaliacao.rodar` deve relatar também "CORRIGIDA onde o ouro é DIVERGENTE", ou o produto decide outro alvo.
   - a métrica de similaridade tem de reproduzir os rótulos do T5;
   - `avaliacao.rodar` (RN-804) lê `injetados.jsonl` com `avaliacao.modelo.ler_casos`;
   - a `ConsultaNormas` pode usar o resolvedor do LexML.

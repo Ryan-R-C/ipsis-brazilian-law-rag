@@ -383,12 +383,81 @@ def test_rn402_5a_correta_com_trecho_de_descendente() -> None:
     assert c.dispositivo_correto in g.indice.ascendentes(caso.origem or "")
 
 
+def _base_armadilhas() -> Gerador:
+    disps = [
+        _d("CC:art1", 1, _texto("rep")),
+        _d("CC:art2", 2, _texto("rep")),
+        _d("CC:art3", 3, _texto("blo")),
+        _d("CC:art4", 4),
+        _d("CF:art1", 1),
+    ]
+    indice = IndiceBase.montar(disps, ["CC", "CF"], textos_blocos=[_texto("blo")])
+    return Gerador(indice, ConsultaFalsa(False))
+
+
+def test_rn402_5a_trecho_repetido_no_citado_e_conferida() -> None:
+    caso = _primeiro(_base_armadilhas().correta_trecho_repetido)
+    c = _ouro(caso)
+    assert (c.estado, c.erros) == (EstadoCitacao.CONFERIDA, ())
+    assert (
+        c.dispositivo_citado in ("CC:art1", "CC:art2")
+        and c.dispositivo_correto == c.dispositivo_citado
+    )
+
+
+def test_rn406_trecho_em_dois_dispositivos_nao_corrige() -> None:
+    g = _base_armadilhas()
+    vistos = set()
+    for i in range(300):
+        caso = g.armadilha_ambiguo(random.Random(i))
+        if caso is None:
+            continue
+        c = _ouro(caso)
+        assert c.estado is EstadoCitacao.DIVERGENTE
+        assert c.dispositivo_citado not in ("CC:art1", "CC:art2")
+        if c.dispositivo_citado in g.indice.dispositivos:
+            assert (c.erros, c.dispositivo_correto) == ((TipoErro.T5,), c.dispositivo_citado)
+        else:
+            assert (c.erros, c.dispositivo_correto) == ((TipoErro.T2,), INEXISTENTE)
+        vistos.add(c.erros)
+    assert vistos == {(TipoErro.T2,), (TipoErro.T5,)}
+
+
+def test_rn402_bloqueio_trecho_em_bloco_de_alteracao_fica_divergente() -> None:
+    g = _base_armadilhas()
+    caso = _primeiro(g.armadilha_bloco)
+    c = _ouro(caso)
+    assert (c.estado, c.dispositivo_correto) == (EstadoCitacao.DIVERGENTE, "CC:art3")
+    assert c.erros in ((TipoErro.T3,), (TipoErro.T4,))
+
+
+def test_rn404_trecho_curto_nao_busca_outro_dispositivo() -> None:
+    g = _base_armadilhas()
+    c = _ouro(_primeiro(g.armadilha_curto))
+    assert (c.estado, c.erros, c.dispositivo_correto) == (
+        EstadoCitacao.DIVERGENTE,
+        (TipoErro.T2,),
+        INEXISTENTE,
+    )
+    assert len((c.texto_citado or "").split()) == g.min_palavras_texto_citado - 1
+    assert c.dispositivo_citado not in g.indice.dispositivos
+
+
+def test_rn402_armadilha_sem_trechos_disponiveis_nao_gera() -> None:
+    g = _gerador()
+    _nunca(g.armadilha_ambiguo)
+    _nunca(g.armadilha_bloco)
+    _nunca(g.correta_trecho_repetido)
+
+
 def test_rn802_gerar_produz_corretas_iguais_a_erradas() -> None:
     disps = [_d(f"CC:art{n}", n) for n in range(1, 30)]
     disps += [_d(f"CC:art{n}.inc1", 100 + n) for n in range(1, 30)]
     disps += [_d("CC:art40", 200, "(Revogado)", R), _d("CF:art1", 1), _d("CF:art2", 2)]
     disps += [_d("CC:art41", 201, _texto("q"), alterado_por="Lei nº 12.345 de 01/02/2010")]
-    indice = IndiceBase.montar(disps, ["CC", "CF"])
+    disps += [_d("CC:art42", 202, _texto("rep")), _d("CF:art3", 3, _texto("rep"))]
+    disps += [_d("CC:art43", 203, _texto("blo"))]
+    indice = IndiceBase.montar(disps, ["CC", "CF"], textos_blocos=[_texto("blo")])
 
     class Alternada:
         def consultar_lei(self, numero: int, ano: int) -> RespostaLexml:

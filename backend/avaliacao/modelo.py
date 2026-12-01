@@ -33,6 +33,11 @@ class Transformacao(StrEnum):
     T6 = "T6"
     T7 = "T7"
     T9 = "T9"
+    # Armadilhas: casos em que um validador "ansioso" corrigiria sem amparo na RN-402.
+    CORRETA_TRECHO_REPETIDO = "CORRETA_TRECHO_REPETIDO"  # passo 5a vem antes do 5b
+    ARMADILHA_AMBIGUO = "ARMADILHA_AMBIGUO"  # RN-406: trecho em dois ou mais dispositivos
+    ARMADILHA_BLOCO = "ARMADILHA_BLOCO"  # RN-402 v1.4: trecho também num bloco de alteração
+    ARMADILHA_CURTO = "ARMADILHA_CURTO"  # RN-404: trecho curto não busca outro dispositivo
 
 
 @dataclass(frozen=True, slots=True)

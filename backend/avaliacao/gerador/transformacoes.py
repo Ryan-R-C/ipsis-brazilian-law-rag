@@ -106,6 +106,7 @@ class Gerador:
     indice: IndiceBase
     consulta: ConsultaLexml
     semente: str = "ipsis-etapa-3"
+    min_palavras_texto_citado: int = 5  # RN-404, vem de config.py
     urns_consultadas: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
@@ -341,6 +342,132 @@ class Gerador:
             origem=id_,
         )
 
+    # --- armadilhas -------------------------------------------------------------------
+
+    def correta_trecho_repetido(self, rng: random.Random) -> Caso | None:
+        """RN-402, passo 5a: o trecho também está em outro dispositivo, mas está no citado
+        → CONFERIDA. O passo 5a vem antes do 5b."""
+        repetidos = self.indice.armadilhas(MIN_PALAVRAS_TRECHO_GERADO).repetidos
+        if not repetidos:
+            return None
+        trecho, ids = rng.choice(repetidos)
+        citado = rng.choice(ids)
+        cit, genero = self._citar(rng, citado)
+        return self._caso(
+            rng,
+            Transformacao.CORRETA_TRECHO_REPETIDO,
+            cit,
+            genero,
+            texto_citado=trecho,
+            dispositivo_correto=citado,
+            dispositivo_citado=citado,
+            estado=EstadoCitacao.CONFERIDA,
+            origem=citado,
+        )
+
+    def armadilha_ambiguo(self, rng: random.Random) -> Caso | None:
+        """RN-406: o trecho bate com dois ou mais dispositivos, nenhum deles o citado.
+
+        - Citado inexistente: o passo 3b não acha "exatamente um" → 3d, T2, DIVERGENTE.
+        - Citado existente e vigente: o 5b não acha "exatamente um" e o 5c exige que nenhum
+          outro dispositivo bata → 5d, T5, DIVERGENTE.
+        """
+        repetidos = self.indice.armadilhas(MIN_PALAVRAS_TRECHO_GERADO).repetidos
+        if not repetidos:
+            return None
+        trecho, ids = rng.choice(repetidos)
+        base = rng.choice(ids)
+        diploma = base.split(":")[0]
+        if rng.random() < 0.5:
+            numero = self.indice.ultimo_numero_de_artigo(diploma) + rng.randint(1, 60)
+            citado = trocar_artigo(base, f"art{numero}")
+            correto, erro = INEXISTENTE, TipoErro.T2
+        else:
+            citado = rng.choice(self.indice.artigos(diploma))
+            if not self.indice.vigente_na_linha(citado) or any(
+                self.indice.relacionados(citado, i) for i in ids
+            ):
+                return None
+            if normalizar_forte(trecho) in self.indice.integral_forte(citado):
+                return None
+            correto, erro = citado, TipoErro.T5
+        cit, genero = self._citar(rng, citado)
+        return self._caso(
+            rng,
+            Transformacao.ARMADILHA_AMBIGUO,
+            cit,
+            genero,
+            texto_citado=trecho,
+            dispositivo_correto=correto,
+            dispositivo_citado=citado,
+            estado=EstadoCitacao.DIVERGENTE,
+            erros=(erro,),
+            origem=base,
+        )
+
+    def armadilha_bloco(self, rng: random.Random) -> Caso | None:
+        """RN-402 v1.4, bloqueio: o trecho é de um só dispositivo, mas também está num bloco de
+        alteração → DIVERGENTE com o erro que a correção teria (T3 ou T4)."""
+        em_blocos = self.indice.armadilhas(MIN_PALAVRAS_TRECHO_GERADO).em_blocos
+        if not em_blocos:
+            return None
+        trecho, id_ = rng.choice(em_blocos)
+        diploma = id_.split(":")[0]
+        if rng.random() < 0.5:
+            alvo = trocar_artigo(id_, rng.choice(self.indice.artigos(diploma)).split(":")[1])
+            if alvo.split(".")[0] == id_.split(".")[0]:
+                return None
+            erro = TipoErro.T3
+        else:
+            outros = [d for d in self._diplomas if d != diploma]
+            if not outros:
+                return None
+            alvo = f"{rng.choice(outros)}:{id_.split(':', 1)[1]}"
+            erro = TipoErro.T4
+        if not self._alvo_aceitavel(alvo, id_):
+            return None
+        cit, genero = self._citar(rng, alvo)
+        return self._caso(
+            rng,
+            Transformacao.ARMADILHA_BLOCO,
+            cit,
+            genero,
+            texto_citado=trecho,
+            dispositivo_correto=id_,
+            dispositivo_citado=alvo,
+            estado=EstadoCitacao.DIVERGENTE,
+            erros=(erro,),
+            origem=id_,
+        )
+
+    def armadilha_curto(self, rng: random.Random) -> Caso | None:
+        """RN-404: trecho com menos de MIN_PALAVRAS_TEXTO_CITADO palavras não serve para achar
+        outro dispositivo. Citado inexistente → 3d, T2, DIVERGENTE (o trecho é único na base,
+        então um validador que ignorasse o mínimo corrigiria)."""
+        curto = self.min_palavras_texto_citado - 1
+        if curto < 1:
+            return None
+        id_ = rng.choice(self._com_texto)
+        trecho = self.indice.trecho_unico(id_, rng, curto, curto)
+        if trecho is None or len(trecho.split()) != curto:
+            return None
+        diploma = id_.split(":")[0]
+        numero = self.indice.ultimo_numero_de_artigo(diploma) + rng.randint(1, 60)
+        citado = trocar_artigo(id_, f"art{numero}")
+        cit, genero = self._citar(rng, citado)
+        return self._caso(
+            rng,
+            Transformacao.ARMADILHA_CURTO,
+            cit,
+            genero,
+            texto_citado=trecho,
+            dispositivo_correto=INEXISTENTE,
+            dispositivo_citado=citado,
+            estado=EstadoCitacao.DIVERGENTE,
+            erros=(TipoErro.T2,),
+            origem=id_,
+        )
+
     def t5(self, rng: random.Random, pesada: bool) -> Caso | None:
         """Texto citado alterado (RN-803). Leve → CORRIGIDA (passo 5c, com T6 se o dispositivo
         tem `alterado_por`); pesada → DIVERGENTE (passo 5d)."""
@@ -513,14 +640,31 @@ class Gerador:
             self._coletar(Transformacao.T7, por_tipo, lambda r, _: self.t7(r)),
             self._coletar(Transformacao.T9, por_tipo, lambda r, _: self.t9(r)),
         ]
+        erradas += [
+            self._coletar(
+                Transformacao.ARMADILHA_AMBIGUO, por_tipo, lambda r, _: self.armadilha_ambiguo(r)
+            ),
+            self._coletar(
+                Transformacao.ARMADILHA_BLOCO, por_tipo, lambda r, _: self.armadilha_bloco(r)
+            ),
+            self._coletar(
+                Transformacao.ARMADILHA_CURTO, por_tipo, lambda r, _: self.armadilha_curto(r)
+            ),
+        ]
         total_erradas = sum(len(g) for g in erradas)
-        fora = self._coletar(
-            Transformacao.FORA_DA_BASE, por_tipo, lambda r, _: self.fora_da_base(r)
-        )
+        outras_corretas = [
+            self._coletar(Transformacao.FORA_DA_BASE, por_tipo, lambda r, _: self.fora_da_base(r)),
+            self._coletar(
+                Transformacao.CORRETA_TRECHO_REPETIDO,
+                por_tipo,
+                lambda r, _: self.correta_trecho_repetido(r),
+            ),
+        ]
+        restantes = total_erradas - sum(len(g) for g in outras_corretas)
         corretas = self._coletar(
-            Transformacao.CORRETA, total_erradas - len(fora), lambda r, n: self.correta(r, n % 3)
+            Transformacao.CORRETA, restantes, lambda r, n: self.correta(r, n % 3)
         )
-        return [c for grupo in [corretas, fora, *erradas] for c in grupo]
+        return [c for grupo in [corretas, *outras_corretas, *erradas] for c in grupo]
 
 
 def _com_id(caso: Caso, id_: str) -> Caso:

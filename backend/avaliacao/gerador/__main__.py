@@ -27,7 +27,8 @@ def gerar(
     por_tipo: int, *, sem_rede: bool, semente: str = SEMENTE
 ) -> tuple[list[Caso], ConsultaGuardada, Gerador]:
     consulta = ConsultaGuardada(ARQ_CONSULTAS, None if sem_rede else ResolverLexml())
-    gerador = Gerador(IndiceBase.carregar(DIR_BASE), consulta, semente)
+    minimo = carregar_config().min_palavras_texto_citado
+    gerador = Gerador(IndiceBase.carregar(DIR_BASE), consulta, semente, minimo)
     return gerador.gerar(por_tipo), consulta, gerador
 
 

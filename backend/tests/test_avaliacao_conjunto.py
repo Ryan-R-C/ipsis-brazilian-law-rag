@@ -13,9 +13,11 @@ from avaliacao.gerador.trechos import IndiceBase, normalizar_forte
 from avaliacao.modelo import INEXISTENTE, Caso, Transformacao, ler_casos, serializar
 from ipsis.base.arquivos import ler_blocos, ler_diplomas
 from ipsis.config import carregar_config
-from ipsis.dominio import EstadoCitacao, StatusDispositivo
+from ipsis.dominio import EstadoCitacao, StatusDispositivo, TipoErro
 
 from .conftest import DIR_BASE
+
+REPETIDOS = (Transformacao.CORRETA_TRECHO_REPETIDO, Transformacao.ARMADILHA_AMBIGUO)
 
 
 @pytest.fixture(scope="module")
@@ -67,8 +69,14 @@ def test_rn806_trecho_dos_casos_vem_da_base(casos: list[Caso], indice: IndiceBas
         if c.texto_citado is None:
             continue
         forte = normalizar_forte(c.texto_citado)
-        if caso.transformacao in (Transformacao.T5_LEVE, Transformacao.T5_PESADA):
+        t = caso.transformacao
+        if t in (Transformacao.T5_LEVE, Transformacao.T5_PESADA):
             assert not indice.ocorre(forte), caso.id
+        elif t in REPETIDOS:
+            assert indice.ocorre(forte) and not indice.em_bloco_forte(forte), caso.id
+        elif t is Transformacao.ARMADILHA_BLOCO:
+            assert indice.unico_entre_dispositivos(forte, caso.origem or ""), caso.id
+            assert indice.em_bloco_forte(forte), caso.id
         else:
             assert indice.unico_em(forte, caso.origem or ""), caso.id
 
@@ -98,6 +106,9 @@ def test_rn404_trecho_gerado_respeita_minimo_de_palavras(casos: list[Caso]) -> N
             (c,) = caso.citacoes
             if c.texto_citado is not None:
                 assert len(c.texto_citado.split()) >= MIN_PALAVRAS_TRECHO_GERADO, caso.id
+        if caso.transformacao is Transformacao.ARMADILHA_CURTO:
+            (c,) = caso.citacoes
+            assert len((c.texto_citado or "").split()) < minimo, caso.id
 
 
 def test_rn402_alvos_citados_coerentes_com_o_rotulo(casos: list[Caso], indice: IndiceBase) -> None:
@@ -107,11 +118,23 @@ def test_rn402_alvos_citados_coerentes_com_o_rotulo(casos: list[Caso], indice: I
     for caso in casos:
         (c,) = caso.citacoes
         citado = c.dispositivo_citado
-        if caso.transformacao is Transformacao.T2:
+        if caso.transformacao in (Transformacao.T2, Transformacao.ARMADILHA_CURTO):
             assert citado and citado not in indice.dispositivos, caso.id
             diploma, caminho = citado.split(":", 1)
             assert int(re.match(r"art(\d+)", caminho)[1]) > ultimo[diploma], caso.id  # type: ignore[index]
-        elif caso.transformacao in (Transformacao.T3, Transformacao.T4, Transformacao.T7):
+        elif caso.transformacao is Transformacao.ARMADILHA_AMBIGUO:
+            assert citado, caso.id
+            if citado in indice.dispositivos:
+                assert indice.vigente_na_linha(citado) and c.dispositivo_correto == citado, caso.id
+                assert c.erros == (TipoErro.T5,), caso.id
+            else:
+                assert (c.dispositivo_correto, c.erros) == (INEXISTENTE, (TipoErro.T2,)), caso.id
+        elif caso.transformacao in (
+            Transformacao.T3,
+            Transformacao.T4,
+            Transformacao.T7,
+            Transformacao.ARMADILHA_BLOCO,
+        ):
             assert citado and citado != c.dispositivo_correto, caso.id
             if caso.transformacao is Transformacao.T7:
                 assert citado not in indice.dispositivos, caso.id
@@ -153,9 +176,18 @@ def test_rn404_trecho_unico_pela_normalizacao_da_rn(casos: list[Caso], indice: I
             continue
         q = _rn404(c.texto_citado)
         contem = {i for i, t in integral.items() if q in t}
-        if caso.transformacao in (Transformacao.T5_LEVE, Transformacao.T5_PESADA):
+        t = caso.transformacao
+        if t in (Transformacao.T5_LEVE, Transformacao.T5_PESADA):
             assert not contem, caso.id
             continue
         profundos = {i for i in contem if not any(f in contem for f in indice.filhos.get(i, []))}
-        assert profundos == {caso.origem}, caso.id
-        assert not any(q in b for b in blocos), caso.id
+        em_bloco = any(q in b for b in blocos)
+        if t in REPETIDOS:
+            vigentes = {i for i in profundos if indice.vigente_na_linha(i)}
+            assert len(vigentes) >= 2 and not em_bloco, caso.id  # RN-406
+            # 5a: o trecho está no citado (correta) ou não está (armadilha).
+            dentro = c.dispositivo_citado in contem
+            assert dentro is (t is Transformacao.CORRETA_TRECHO_REPETIDO), caso.id
+        else:
+            assert profundos == {caso.origem}, caso.id
+            assert em_bloco is (t is Transformacao.ARMADILHA_BLOCO), caso.id

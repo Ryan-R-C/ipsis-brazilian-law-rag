@@ -55,6 +55,14 @@ def normalizar_forte(texto: str) -> str:
 _APELIDOS_FORTES = {normalizar_forte(a) for a in APELIDOS}
 
 
+def normalizar_leve(texto: str) -> str:
+    """Normalização mais branda que a da RN-404 (NFC, minúsculas, espaços colapsados).
+
+    Um trecho que bate assim também bate pela RN-404, que só apaga e unifica mais caracteres.
+    """
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", texto).casefold()).strip()
+
+
 def numero_do_artigo(id_: str) -> int:
     """Número do artigo no ID canônico (RN-303), sem o sufixo de letra."""
     m = re.match(r"art(\d+)", id_.split(":", 1)[1])
@@ -90,6 +98,9 @@ class IndiceBase:
     diplomas_revogados: set[str]
     corpus: str = ""
     spans: dict[str, tuple[int, int]] = field(default_factory=dict)
+    inicio_blocos: int = 0  # no corpus, os blocos de alteração vêm depois dos dispositivos
+    blocos_leves: list[str] = field(default_factory=list)
+    _armadilhas: "Armadilhas | None" = None
 
     @classmethod
     def carregar(cls, dir_base: Path) -> "IndiceBase":
@@ -148,9 +159,11 @@ class IndiceBase:
                 self.spans[id_] = (inicio, inicio + len(forte))
                 sep = " "
                 pilha.extend(reversed(self.filhos.get(id_, [])))
+        self.inicio_blocos = pos
         for texto in textos_blocos:
             anexar(normalizar_forte(texto), "\n")
         self.corpus = "".join(partes)
+        self.blocos_leves = [normalizar_leve(t) for t in textos_blocos]
 
     # --- consultas -------------------------------------------------------------------------
 
@@ -188,6 +201,34 @@ class IndiceBase:
         """O texto (já normalizado forte) aparece em algum lugar da base, blocos incluídos."""
         return texto in self.corpus
 
+    def em_bloco_forte(self, forte: str) -> bool:
+        """O trecho (normalizado forte) aparece em algum bloco de alteração."""
+        return self.corpus.find(forte, self.inicio_blocos) >= 0
+
+    def unico_entre_dispositivos(self, forte: str, id_: str) -> bool:
+        """Como `unico_em`, mas ignorando os blocos de alteração."""
+        corpus = self.corpus[: self.inicio_blocos]
+        primeira = corpus.find(forte)
+        if primeira < 0 or corpus.find(forte, primeira + 1) >= 0:
+            return False
+        inicio, fim = self.spans[id_]
+        return inicio <= primeira and primeira + len(forte) <= fim
+
+    def integral_forte(self, id_: str) -> str:
+        """Texto integral (RN-404) do dispositivo, normalizado forte."""
+        partes = [self.dispositivos[i].texto for i in [id_, *self.descendentes(id_)]]
+        return normalizar_forte(" ".join(partes))
+
+    def relacionados(self, a: str, b: str) -> bool:
+        """Um é ascendente do outro (ou são o mesmo)."""
+        return a == b or a in self.ascendentes(b) or b in self.ascendentes(a)
+
+    def armadilhas(self, palavras: int) -> "Armadilhas":
+        """Trechos para os casos-armadilha (calculado uma vez)."""
+        if self._armadilhas is None or self._armadilhas.palavras != palavras:
+            self._armadilhas = _achar_armadilhas(self, palavras)
+        return self._armadilhas
+
     def unico_em(self, forte: str, id_: str) -> bool:
         """O trecho aparece uma única vez na base, dentro do texto próprio de `id_`."""
         primeira = self.corpus.find(forte)
@@ -224,3 +265,49 @@ class IndiceBase:
                 if self.unico_em(forte, id_):
                     return bruto
         return None
+
+
+@dataclass(frozen=True)
+class Armadilhas:
+    """Trechos de `palavras` palavras, em ordem estável.
+
+    - `repetidos`: (trecho, dispositivos) — o trecho está, pela normalização leve, no texto
+      próprio de dois ou mais dispositivos vigentes na linha, sem relação de ascendência entre
+      eles, e em nenhum bloco de alteração (pela normalização forte). RN-406: não há "exatamente
+      um" dispositivo.
+    - `em_blocos`: (trecho, dispositivo) — o trecho é único entre os dispositivos (forte), está
+      no texto próprio do dispositivo e, pela normalização leve, num bloco de alteração.
+      RN-402 v1.4: a correção é bloqueada.
+    """
+
+    palavras: int
+    repetidos: list[tuple[str, tuple[str, ...]]]
+    em_blocos: list[tuple[str, str]]
+
+
+def _achar_armadilhas(ix: IndiceBase, palavras: int) -> Armadilhas:
+    por_trecho: dict[str, dict[str, str]] = defaultdict(dict)  # leve -> {id: trecho bruto}
+    for id_, d in ix.dispositivos.items():
+        if not ix.vigente_na_linha(id_):
+            continue
+        ws = d.texto.split()
+        for k in range(len(ws) - palavras + 1):
+            bruto = " ".join(ws[k : k + palavras]).rstrip(_PONTUACAO_FINAL).rstrip()
+            if len(bruto.split()) != palavras or not trecho_aceitavel(bruto):
+                continue
+            por_trecho[normalizar_leve(bruto)].setdefault(id_, bruto)
+    repetidos: list[tuple[str, tuple[str, ...]]] = []
+    em_blocos: list[tuple[str, str]] = []
+    for leve in sorted(por_trecho):
+        ids = sorted(por_trecho[leve])
+        bruto = por_trecho[leve][ids[0]]
+        forte = normalizar_forte(bruto)
+        if len(ids) >= 2:
+            sem_relacao = all(
+                not ix.relacionados(a, b) for i, a in enumerate(ids) for b in ids[i + 1 :]
+            )
+            if sem_relacao and not ix.em_bloco_forte(forte):
+                repetidos.append((bruto, tuple(ids)))
+        elif any(leve in b for b in ix.blocos_leves) and ix.unico_entre_dispositivos(forte, ids[0]):
+            em_blocos.append((bruto, ids[0]))
+    return Armadilhas(palavras, repetidos, em_blocos)

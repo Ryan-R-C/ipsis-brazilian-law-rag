@@ -139,7 +139,7 @@ cd ../frontend && npm install && npm run dev    # (previsto)
   - **Etapa 2b adiada** por decisão do usuário: CP, CPP, CLT, CDC, CTN, ECA, CPC/1973 e CC/1916 não têm árvore, e a compilação da Câmara está atrasada em relação à árvore onde dá para comparar. A RN-102 depende da 2b.
   - Próximo passo: etapa 3 (gerador de erros injetados e conjunto de teste, RN-801 a RN-803), com os quatro diplomas da base, ou a 2b, se a fonte for decidida antes.
 - 01/12/2026: **Etapa 3 concluída** (gerador de erros injetados e primeiro conjunto de teste, RN-801 a RN-803). Detalhes em `docs/memoria/etapa-3.md`.
-  - `backend/avaliacao/dados/injetados.jsonl`: 320 casos (160 corretos, 160 errados, 20 por tipo de T1 a T7 e T9), gerados da base com semente fixa e reproduzíveis sem rede.
+  - `backend/avaliacao/dados/injetados.jsonl`: 440 casos (220 corretos, 220 errados: 20 por tipo de T1 a T7 e T9, mais 60 armadilhas em que um validador "ansioso" corrigiria sem amparo na RN-406, na RN-404 ou no bloqueio por bloco), gerados da base com semente fixa e reproduzíveis sem rede.
   - T5 rotulado por construção (leve → CORRIGIDA, pesado → DIVERGENTE); a métrica de similaridade da etapa 5 tem de reproduzir esses rótulos.
   - O resolvedor de URN do LexML responde a partir da nuvem (a busca SRU não); serve ao T1, ao FORA_DA_BASE e, na etapa 5, à `ConsultaNormas`.
   - Pendentes: respostas reais de LLMs e peças sancionadas (RN-802, precisam de rotulagem humana); regenerar o conjunto depois da 2b.
