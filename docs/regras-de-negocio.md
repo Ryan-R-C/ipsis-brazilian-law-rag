@@ -1,6 +1,6 @@
 # Regras de negócio — Ipsis (RAG jurídico com autovalidação de citações)
 
-Versão 1.2 · 01/12/2026 · Origem: [documento de questões de produto](questoes-de-produto.md) (nove decisões fechadas em 30/11/2026).
+Versão 1.3 · 01/12/2026 · Origem: [documento de questões de produto](questoes-de-produto.md) (nove decisões fechadas em 30/11/2026).
 
 Este arquivo é a especificação do comportamento do sistema. Cada regra tem um ID estável (`RN-xxx`), e o código e os testes que a implementam citam esse ID. Mudar uma regra é uma decisão de produto: primeiro se atualiza este arquivo, depois o código.
 
@@ -67,9 +67,9 @@ Este arquivo é a especificação do comportamento do sistema. Cada regra tem um
 
 **RN-105 — Granularidade.** Cada dispositivo DEVE ser armazenado separadamente, até o nível de item, com sua posição na hierarquia (pai e filhos) e sua ordem.
 
-**RN-106 — Status do dispositivo.** Cada dispositivo DEVE ter `status` ∈ {`VIGENTE`, `REVOGADO`, `VETADO`}. A ingestão DEVE reconhecer as marcações do texto oficial, como "(Revogado)", "(Revogada pela Lei …)" e "(VETADO)". Quando a fonte indicar a norma revogadora, ela vai em `revogado_por`. Decisões judiciais não alteram texto nem status na base: versões da fonte geradas por decisão judicial são ignoradas (jurisprudência está fora de escopo, seção 13). Quando a fonte marcar o artigo e o seu caput com status diferentes (ex.: artigo revogado e caput reincluído), vale o status do caput vigente, com o texto, a norma e as anotações dele; o caso é listado no relatório da ingestão.
+**RN-106 — Status do dispositivo.** Cada dispositivo DEVE ter `status` ∈ {`VIGENTE`, `REVOGADO`, `VETADO`}. A ingestão DEVE reconhecer as marcações do texto oficial, como "(Revogado)", "(Revogada pela Lei …)" e "(VETADO)". Quando a fonte indicar a norma revogadora, ela vai em `revogado_por`. Decisões judiciais não alteram texto nem status na base: versões da fonte geradas por decisão judicial são ignoradas (jurisprudência está fora de escopo, seção 13). Quando a fonte marcar o artigo e o seu caput com status diferentes (ex.: artigo revogado e caput reincluído), vale o status do caput vigente, com o texto, a norma e as anotações dele; o caso é listado no relatório da ingestão. Supressão de dispositivo por norma posterior equivale a revogação, e essa norma vai em `revogado_por`. A supressão só da aplicabilidade (ex.: suspensão temporária da eficácia) não muda o status. Um dispositivo deslocado para outra posição (ex.: por emenda constitucional que reorganiza seções) fica só na posição nova, com o histórico da anterior. Um dispositivo incluído por medida provisória e depois incluído com o mesmo texto pela lei de conversão fica uma só vez, como incluído pela lei; se os textos diferirem, a ingestão registra erro no relatório. Os dois casos são contados no relatório da ingestão.
 
-**RN-107 — Última alteração.** Quando a fonte indicar que a redação do dispositivo foi dada por outra norma ou que o dispositivo foi incluído por outra norma (ex.: "(Redação dada pela Lei nº …)", "(Incluído pela Lei nº …)"), essa norma vai em `alterado_por` e a data dela em `data_ultima_alteracao`. Havendo mais de uma, vale a mais recente. Se a fonte não trouxer a data completa da norma, ela é buscada nos metadados do LexML; se ainda assim faltar, o campo fica vazio e o caso é contado no relatório da ingestão. Quando a fonte indicar redação restaurada (ex.: pela perda de eficácia de medida provisória), vale a norma que deu a redação restaurada; se for a redação original, `alterado_por` e `data_ultima_alteracao` ficam vazios.
+**RN-107 — Última alteração.** Quando a fonte indicar que a redação do dispositivo foi dada por outra norma ou que o dispositivo foi incluído por outra norma (ex.: "(Redação dada pela Lei nº …)", "(Incluído pela Lei nº …)"), essa norma vai em `alterado_por` e a data dela em `data_ultima_alteracao`. Havendo mais de uma, vale a mais recente. Se a fonte não trouxer a data completa da norma, ela é buscada nos metadados do LexML; se ainda assim faltar, o campo fica vazio e o caso é contado no relatório da ingestão. Quando a fonte indicar redação restaurada (ex.: pela perda de eficácia de medida provisória), vale a norma que deu a redação restaurada; se for a redação original, `alterado_por` e `data_ultima_alteracao` ficam vazios. Como a renumeração, o deslocamento não conta como alteração. Redação promulgada após a rejeição de veto vale como dada pela lei vetada, com a data dela. Redação corrigida por retificação vale como dada pela norma retificada, com a data dela. Ajuste de redação decorrente de outra alteração (ex.: pontuação mudada ao incluir um inciso) conta como alteração pela norma que o causou.
 
 **RN-108 — Vigência.** A base representa só o texto vigente na `data_coleta`. Não há multivigência (texto na data dos fatos) no MVP.
 
@@ -381,10 +381,11 @@ Os valores iniciais abaixo devem ser calibrados no conjunto de teste e, quando m
 
 ## 13. Fora de escopo no MVP
 
-Ficam de fora: jurisprudência e súmulas; legislação estadual e municipal; texto vigente na data dos fatos (multivigência); login e histórico no servidor; relatório exportável; T8 visível ao usuário.
+Ficam de fora: jurisprudência e súmulas; Ato das Disposições Constitucionais Transitórias (ADCT); legislação estadual e municipal; texto vigente na data dos fatos (multivigência); login e histórico no servidor; relatório exportável; T8 visível ao usuário.
 
 ## Histórico
 
 - 1.0 — 30/11/2026 — Versão inicial, a partir das decisões do documento de produto.
 - 1.1 — 30/11/2026 — RN-106 (versões por decisão judicial ignoradas), RN-107 (inclusão por outra norma, data da norma alteradora, mais recente), RN-110 (nomes completos e por extenso), RN-402/RN-404 (texto integral, descendentes, `dispositivo_trecho_id` e rótulos retirados na normalização).
 - 1.2 — 01/12/2026 — RN-106 (status do caput vigente prevalece sobre o do artigo), RN-107 (redação restaurada).
+- 1.3 — 01/12/2026 — RN-106 (supressão, deslocamento e MP repetida pela lei de conversão), RN-107 (deslocamento, veto rejeitado, retificação e alteração indireta), seção 13 (ADCT).
