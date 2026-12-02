@@ -30,3 +30,10 @@ ENTRADA_INVALIDA = "Entrada inválida: envie um texto."
 ENTRADA_LONGA = "O texto passa do limite de {limite} caracteres."
 LIMITE_DIARIO = "Limite diário de {limite} verificações atingido. Tente amanhã."
 ERRO_INTERNO = "Não foi possível verificar o texto agora."
+
+# RN-706.
+PERGUNTAR_DESLIGADO = (
+    "O modo Perguntar está desligado: o limite mensal de custo do LLM foi atingido ou não foi "
+    "definido. O Verificar texto continua, só com extração por regras."
+)
+ERRO_PERGUNTAR = "Não foi possível gerar a resposta agora. Tente de novo mais tarde."

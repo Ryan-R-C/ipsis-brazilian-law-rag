@@ -1,4 +1,5 @@
-"""API do modo Verificar texto (RN-505, RN-602 a RN-607, RN-701 a RN-704).
+"""API dos modos Verificar texto (RN-505, RN-602 a RN-607) e Perguntar (RN-504, RN-606), com os
+limites de uso (RN-701 a RN-704) e o teto de custo (RN-706).
 
 Rodar: `uv run uvicorn --factory ipsis.api.main:criar_app_padrao --reload`.
 
@@ -7,20 +8,22 @@ e registram só o tipo da exceção; os erros de validação da entrada não dev
 """
 
 import ipaddress
+import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
 
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ipsis.api import esquemas as e
-from ipsis.api.ambiente import AmbienteApi, carregar_ambiente
+from ipsis.api.ambiente import AmbienteApi, carregar_ambiente, precos_por_modelo
+from ipsis.api.custo import ControleDeCusto
 from ipsis.api.limites import LimitePorIP
 from ipsis.api.reportes import Reporte, Reportes
 from ipsis.api.textos import (
@@ -29,15 +32,30 @@ from ipsis.api.textos import (
     ENTRADA_INVALIDA,
     ENTRADA_LONGA,
     ERRO_INTERNO,
+    ERRO_PERGUNTAR,
     LIMITE_DIARIO,
+    PERGUNTAR_DESLIGADO,
     ROTULOS_DE_ESTADO,
 )
 from ipsis.base.lexml import ConsultaNormasLexml, ResolverLexml
 from ipsis.base.repositorio import SqliteRepositorio
 from ipsis.citacoes.escrita import escrever_id
+from ipsis.citacoes.extracao import ExtratorLLM
 from ipsis.config import carregar_config
 from ipsis.dominio import EstadoCitacao, ResultadoValidacao, TipoDiploma, TipoErro
 from ipsis.ingestao.coleta import hoje_no_brasil
+from ipsis.llm import ClienteAnthropic, ExtratorPorLLM
+from ipsis.rag.assistente import (
+    Assistente,
+    Conferindo,
+    Evento,
+    Final,
+    Regenerando,
+    Resultado,
+    Texto,
+)
+from ipsis.rag.busca import BuscaHibrida, Embutidor, EmbutidorFastembed
+from ipsis.validador.aplicacao import TextoVerificado
 from ipsis.validador.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
 from ipsis.validador.indice import IndiceBase
 from ipsis.validador.validador import ConsultaNormas, Validador
@@ -59,6 +77,13 @@ class Contexto:
     reportes: Reportes
     hoje: Callable[[], date] = hoje_no_brasil
     limite_reportes: LimitePorIP | None = None
+    assistente: Assistente | None = None  # modo Perguntar
+    custo: ControleDeCusto | None = None  # RN-706
+    extrator: ExtratorLLM | None = None  # RN-201, no Verificar texto
+
+    def llm_disponivel(self) -> bool:
+        """RN-706: sem teto definido ou com o teto atingido, nada de LLM."""
+        return self.custo is not None and self.custo.disponivel()
 
 
 class _LimiteDeCorpo:
@@ -158,13 +183,49 @@ def criar_app_padrao() -> FastAPI:
         else _SemConsulta()
     )
     indice = IndiceBase(SqliteRepositorio.construir(ambiente.dir_base))
+    busca = BuscaHibrida(indice, _embutidor(ambiente), dir_cache=ambiente.dir_cache / "rag")
+    validador = Validador(indice, consulta, config, busca=busca)
+    custo = ControleDeCusto(
+        config.teto_custo_mensal_usd,
+        ambiente.caminho_custo,
+        precos_por_modelo(ambiente),
+        hoje_no_brasil,
+    )
+    gerador = ClienteAnthropic(
+        modelo=ambiente.llm_modelo, esforco=ambiente.llm_esforco, medidor=custo.registrar
+    )
+    extrator = ExtratorPorLLM(
+        ClienteAnthropic(
+            modelo=ambiente.llm_modelo_extracao,
+            esforco=ambiente.llm_esforco_extracao,
+            medidor=custo.registrar,
+        )
+    )
     contexto = Contexto(
-        Validador(indice, consulta, config),
+        validador,
         ambiente,
         LimitePorIP(config.limite_requisicoes_por_ip_dia, hoje_no_brasil),
         Reportes(ambiente.caminho_reportes),
+        assistente=Assistente(validador, busca, gerador, extrator, llm_disponivel=custo.disponivel),
+        custo=custo,
+        extrator=extrator,
     )
     return criar_app(contexto)
+
+
+def _embutidor(ambiente: AmbienteApi) -> Embutidor | None:
+    """Sem o modelo de embeddings (desligado ou sem rede para baixá-lo), a busca é só lexical."""
+    if not ambiente.usar_embeddings:
+        return None
+    try:
+        return EmbutidorFastembed(ambiente.modelo_embeddings, ambiente.dir_cache / "modelos")
+    except Exception as exc:
+        log.warning("embeddings indisponíveis, busca só lexical: %s", type(exc).__name__)
+        return None
+
+
+def _sse(tipo: str, dados: object) -> str:
+    return f"event: {tipo}\ndata: {json.dumps(dados, ensure_ascii=False)}\n\n"
 
 
 def _ip(request: Request, confiar_proxy: bool) -> str:
@@ -253,6 +314,30 @@ def criar_app(ctx: Contexto) -> FastAPI:
             candidatos=[x for x in map(detalhe, r.candidatos) if x is not None],
         )
 
+    def resposta(v: TextoVerificado) -> e.RespostaVerificar:
+        resumo = dict.fromkeys(EstadoCitacao, 0)
+        for r in v.resultados:
+            resumo[r.estado] += 1
+        return e.RespostaVerificar(
+            data_base=indice.data_base,
+            resumo=resumo,
+            citacoes=[saida(r) for r in v.resultados],
+            texto_corrigido=v.texto_corrigido,
+        )
+
+    def recusar(request: Request, tamanho: int) -> JSONResponse | None:
+        """RN-704: o limite diário por IP vale para as duas abas, e o de caracteres também."""
+        if not ctx.limite.registrar(_ip(request, ctx.ambiente.confiar_proxy)):
+            mensagem = LIMITE_DIARIO.format(limite=ctx.limite.limite)
+            return JSONResponse({"detalhe": mensagem}, status_code=429)
+        if tamanho > config.limite_caracteres_entrada:
+            mensagem = ENTRADA_LONGA.format(limite=config.limite_caracteres_entrada)
+            return JSONResponse({"detalhe": mensagem}, status_code=413)
+        return None
+
+    def perguntar_disponivel() -> bool:
+        return ctx.assistente is not None and ctx.llm_disponivel()
+
     @app.get("/api/base")
     def base() -> e.RespostaBase:
         """RN-109, RN-601, RN-603, RN-604, RN-702."""
@@ -266,28 +351,63 @@ def criar_app(ctx: Contexto) -> FastAPI:
             aviso_resultados=AVISO_RESULTADOS,
             aviso_privacidade=AVISO_PRIVACIDADE.format(provedor=ctx.ambiente.provedor_llm),
             limite_caracteres=config.limite_caracteres_entrada,
+            perguntar_disponivel=perguntar_disponivel(),
+            extracao_llm=ctx.extrator is not None and ctx.llm_disponivel(),
+            aviso_llm=None if perguntar_disponivel() else PERGUNTAR_DESLIGADO,
         )
 
     @app.post("/api/verificar", response_model=e.RespostaVerificar)
     def verificar(
         pedido: e.PedidoVerificar, request: Request
     ) -> e.RespostaVerificar | JSONResponse:
-        """RN-505 (sem regeneração) e RN-704."""
-        if not ctx.limite.registrar(_ip(request, ctx.ambiente.confiar_proxy)):
-            mensagem = LIMITE_DIARIO.format(limite=ctx.limite.limite)
-            return JSONResponse({"detalhe": mensagem}, status_code=429)
-        if len(pedido.texto) > config.limite_caracteres_entrada:
-            mensagem = ENTRADA_LONGA.format(limite=config.limite_caracteres_entrada)
-            return JSONResponse({"detalhe": mensagem}, status_code=413)
-        v = ctx.validador.verificar_texto(pedido.texto)
-        resumo = dict.fromkeys(EstadoCitacao, 0)
-        for r in v.resultados:
-            resumo[r.estado] += 1
-        return e.RespostaVerificar(
-            data_base=indice.data_base,
-            resumo=resumo,
-            citacoes=[saida(r) for r in v.resultados],
-            texto_corrigido=v.texto_corrigido,
+        """RN-505 (sem regeneração) e RN-704. RN-706: com o teto atingido, só regras."""
+        recusa = recusar(request, len(pedido.texto))
+        if recusa is not None:
+            return recusa
+        extrator = ctx.extrator if ctx.llm_disponivel() else None
+        return resposta(ctx.validador.verificar_texto(pedido.texto, extrator_llm=extrator))
+
+    def evento_sse(ev: Evento) -> str:
+        if isinstance(ev, Texto):
+            return _sse("texto", {"versao": ev.versao, "delta": ev.delta})
+        if isinstance(ev, Conferindo):
+            return _sse("conferindo", {"versao": ev.versao, "trechos": ev.trechos})
+        if isinstance(ev, Resultado):
+            dados = {
+                "versao": ev.versao,
+                "texto": ev.texto,
+                "resposta": resposta(ev.verificado).model_dump(mode="json"),
+            }
+            return _sse("resultado", dados)
+        if isinstance(ev, Regenerando):
+            return _sse("regenerando", {"versao": ev.versao})
+        assert isinstance(ev, Final)
+        return _sse("final", {"versao": ev.versao})
+
+    @app.post("/api/perguntar", response_model=None)
+    def perguntar(pedido: e.PedidoPerguntar, request: Request) -> Response:
+        """RN-606: resposta em SSE (texto, conferindo, resultado, regenerando, final). RN-704 e
+        RN-706. RN-701: a pergunta e a resposta não vão para log."""
+        if not perguntar_disponivel():
+            return JSONResponse({"detalhe": PERGUNTAR_DESLIGADO}, status_code=503)
+        recusa = recusar(request, len(pedido.pergunta))
+        if recusa is not None:
+            return recusa
+        assistente = ctx.assistente
+        assert assistente is not None
+
+        def fluxo() -> Iterator[str]:
+            try:
+                for ev in assistente.responder(pedido.pergunta):
+                    yield evento_sse(ev)
+            except Exception as exc:
+                log.error("erro no Perguntar: %s", type(exc).__name__)  # sem texto (RN-701)
+                yield _sse("erro", {"detalhe": ERRO_PERGUNTAR})
+
+        return StreamingResponse(
+            fluxo(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
 
     @app.post("/api/reportes", status_code=204, response_class=Response)
