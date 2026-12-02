@@ -28,6 +28,7 @@ from ipsis.dominio import (
     TipoErro,
 )
 from ipsis.dominio import ResultadoValidacao as Resultado
+from ipsis.validador.aplicacao import TextoVerificado, aplicar_correcoes
 from ipsis.validador.comparacao import contar_palavras, normalizar_citado, similaridade
 from ipsis.validador.explicacoes import LIMITE, Motivo, explicar
 from ipsis.validador.indice import IndiceBase
@@ -55,6 +56,13 @@ class Validador:
     config: Config = field(default_factory=carregar_config)
 
     # --- Entrada -------------------------------------------------------------------------------
+
+    def verificar_texto(self, texto: str, *, hoje: date | None = None) -> TextoVerificado:
+        """RN-505: modo Verificar texto. Valida e aplica as correções; sem regeneração."""
+        resultados, corrigido = aplicar_correcoes(
+            texto, self.validar_texto(texto, hoje=hoje), max_candidatos=self.config.max_candidatos
+        )
+        return TextoVerificado(tuple(resultados), corrigido)
 
     def validar_texto(self, texto: str, *, hoje: date | None = None) -> list[Resultado]:
         """Extração por regras (RN-201), normalização (RN-3xx) e validação de cada citação
