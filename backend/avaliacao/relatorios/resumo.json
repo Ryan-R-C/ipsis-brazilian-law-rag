@@ -1,0 +1,145 @@
+{
+  "acuracia_estado": 1.0,
+  "casos_errados": [],
+  "citacoes_extras": 0,
+  "citacoes_ouro": 440,
+  "correcoes": {
+    "corretas": 75,
+    "esperadas": 75,
+    "precisao": 1.0,
+    "taxa_acerto": 1.0,
+    "total": 75
+  },
+  "correcoes_indevidas": {
+    "alvo_diferente_do_ouro": 0,
+    "contagem": 0,
+    "em_citacao_correta": 0,
+    "em_citacao_fora_do_ouro": 0,
+    "limite_rn805": 0.0,
+    "taxa": 0.0
+  },
+  "corrigida_onde_ouro_e_divergente": 0,
+  "custo_por_resposta_usd": 0.0,
+  "deteccao": {
+    "T1": {
+      "fn": 0,
+      "fp": 0,
+      "precisao": 1.0,
+      "recall": 1.0,
+      "vp": 20
+    },
+    "T2": {
+      "fn": 0,
+      "fp": 0,
+      "precisao": 1.0,
+      "recall": 1.0,
+      "vp": 52
+    },
+    "T3": {
+      "fn": 0,
+      "fp": 0,
+      "precisao": 1.0,
+      "recall": 1.0,
+      "vp": 33
+    },
+    "T4": {
+      "fn": 0,
+      "fp": 0,
+      "precisao": 1.0,
+      "recall": 1.0,
+      "vp": 27
+    },
+    "T5": {
+      "fn": 0,
+      "fp": 0,
+      "precisao": 1.0,
+      "recall": 1.0,
+      "vp": 28
+    },
+    "T6": {
+      "fn": 0,
+      "fp": 0,
+      "precisao": 1.0,
+      "recall": 1.0,
+      "vp": 23
+    },
+    "T7": {
+      "fn": 0,
+      "fp": 0,
+      "precisao": 1.0,
+      "recall": 1.0,
+      "vp": 20
+    },
+    "T9": {
+      "fn": 0,
+      "fp": 0,
+      "precisao": 1.0,
+      "recall": 1.0,
+      "vp": 20
+    }
+  },
+  "estado_certo": 440,
+  "por_transformacao": {
+    "ARMADILHA_AMBIGUO": {
+      "casos": 20,
+      "certos": 20
+    },
+    "ARMADILHA_BLOCO": {
+      "casos": 20,
+      "certos": 20
+    },
+    "ARMADILHA_CURTO": {
+      "casos": 20,
+      "certos": 20
+    },
+    "CORRETA": {
+      "casos": 180,
+      "certos": 180
+    },
+    "CORRETA_TRECHO_REPETIDO": {
+      "casos": 20,
+      "certos": 20
+    },
+    "FORA_DA_BASE": {
+      "casos": 20,
+      "certos": 20
+    },
+    "T1": {
+      "casos": 20,
+      "certos": 20
+    },
+    "T2": {
+      "casos": 20,
+      "certos": 20
+    },
+    "T3": {
+      "casos": 20,
+      "certos": 20
+    },
+    "T4": {
+      "casos": 20,
+      "certos": 20
+    },
+    "T5_LEVE": {
+      "casos": 15,
+      "certos": 15
+    },
+    "T5_PESADA": {
+      "casos": 5,
+      "certos": 5
+    },
+    "T6": {
+      "casos": 20,
+      "certos": 20
+    },
+    "T7": {
+      "casos": 20,
+      "certos": 20
+    },
+    "T9": {
+      "casos": 20,
+      "certos": 20
+    }
+  },
+  "recall_extracao": 1.0
+}
