@@ -49,3 +49,26 @@ jobs:
             echo "Sem resumo de referência em $BASE_REF; rodando sem comparação."
             uv run python -m avaliacao.rodar --sem-gravar
           fi
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Dependências
+        run: npm ci
+
+      - name: Tipos, testes e build
+        run: |
+          npm run typecheck
+          npm test
+          npm run build
