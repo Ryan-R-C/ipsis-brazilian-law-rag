@@ -64,6 +64,11 @@ def test_rn402_5c_similaridade_baixa_para_alteracao_pesada() -> None:
     assert s.razao < 0.6
 
 
+def test_rn402_5c_palavras_inventadas_baixam_a_similaridade() -> None:
+    s = similaridade("zebra listrada pula o muro trovao distante", OFICIAL)
+    assert s.razao < 0.6
+
+
 def test_rn402_5c_similaridade_identica_e_vazia() -> None:
     assert similaridade("o muro alto", OFICIAL).razao == 1.0
     assert similaridade("", OFICIAL).razao == 0.0

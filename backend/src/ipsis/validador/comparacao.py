@@ -85,10 +85,11 @@ class Semelhanca:
 def similaridade(citado: str, oficial: str) -> Semelhanca:
     """RN-402, passo 5c (métrica registrada na seção 12).
 
-    Razão de Ratcliff/Obershelp (`difflib`) entre as palavras do texto citado e as do trecho do
-    texto oficial que melhor se alinha a elas: 2·M / (palavras do citado + palavras do trecho),
-    em que M é o número de palavras em comum na ordem e o trecho vai da primeira à última
-    palavra casada. As palavras são comparadas depois da normalização da RN-404.
+    O texto citado é alinhado palavra a palavra, na ordem (Ratcliff/Obershelp, `difflib`), ao
+    trecho do texto oficial que melhor se alinha a ele; o trecho vai da primeira à última
+    palavra casada. Similaridade = M / max(palavras do citado, palavras do trecho), em que M é
+    o número de palavras em comum: palavras inventadas e palavras omitidas baixam a nota.
+    As palavras são comparadas depois da normalização da RN-404.
     """
     c = _TOKEN.findall(normalizar_citado(citado))
     texto = unicodedata.normalize("NFC", oficial)
@@ -120,7 +121,7 @@ def similaridade(citado: str, oficial: str) -> Semelhanca:
             continue
         m = sum(b.size for b in blocos)
         primeiro, ultimo = s + blocos[0].b, s + blocos[-1].b + blocos[-1].size - 1
-        razao = 2 * m / (len(c) + ultimo - primeiro + 1)
+        razao = m / max(len(c), ultimo - primeiro + 1)
         if razao > melhor.razao:
             melhor = Semelhanca(razao, tokens[primeiro].start(), tokens[ultimo].end())
     return melhor

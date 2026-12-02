@@ -45,6 +45,8 @@ F_ART3 = "o peixe dourado nada em circulos no aquario redondo da sala de estar"
 F_ART4 = "a tartaruga lenta caminha pela areia morna da praia deserta ao entardecer"
 F_REPETIDA = "a abelha operaria visita as flores amarelas do jardim florido toda manha"
 F_BLOCO = "o pato marrom nada no lago tranquilo do parque municipal durante a tarde"
+F_INC_NOVE = "o urso pardo pesca salmao no rio gelado da montanha alta"
+F_PAR_NOVE = "a foca cinza descansa na pedra lisa do litoral frio do sul"
 F_OUTRO = "a girafa alta come folhas verdes da copa da arvore mais alta da savana"
 
 
@@ -136,6 +138,9 @@ def _repo() -> RepoFalso:
         _disp("CC:art8", None, 12, "outro texto qualquer", A),
         _disp("CC:art8.parunico", "CC:art8", 13, "paragrafo unico sintetico", P),
         _disp("CC:art8.inc1", "CC:art8", 14, "inciso primeiro sintetico", INC),
+        _disp("CC:art9", None, 15, "artigo nove sintetico", A),
+        _disp("CC:art9.inc2", "CC:art9", 16, F_INC_NOVE, INC),
+        _disp("CC:art9.par2", "CC:art9", 17, F_PAR_NOVE, P),
     ]
     cpc = [
         _disp("CPC:art1", None, 1, F_OUTRO, A),
@@ -314,7 +319,7 @@ def test_rn402_3c_texto_so_de_diploma_revogado(indice: IndiceBase) -> None:
 def test_rn402_3d_sem_texto_e_t2_com_vizinhos(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art99"))
     assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T2,), None)
-    assert r.candidatos == ("CC:art8", "CC:art7")  # RN-405: vizinhos, do mais próximo
+    assert r.candidatos == ("CC:art9", "CC:art8")  # RN-405: vizinhos, do mais próximo
 
 
 def test_rn404_trecho_casa_so_palavras_inteiras(indice: IndiceBase) -> None:
@@ -367,6 +372,40 @@ def test_rn304_romano_invalido_e_t2(indice: IndiceBase) -> None:
 
 
 # --- Passos 4 a 7 ----------------------------------------------------------------------------
+
+
+def _duas(texto: str | None = None) -> CitacaoNormalizada:
+    return _cit(
+        "CC", "art9.par2", texto, hierarquia_impossivel=True, caminho_alternativo="art9.inc2"
+    )
+
+
+def test_rn402_duas_leituras_sem_texto_e_t7_divergente(indice: IndiceBase) -> None:
+    r = _r(indice, _duas())
+    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T7,), None)
+    assert r.candidatos == ("CC:art9.par2", "CC:art9.inc2")
+
+
+def test_rn402_duas_leituras_texto_da_leitura_correta_corrige_t7(indice: IndiceBase) -> None:
+    r = _r(indice, _duas(_cinco(F_INC_NOVE)))
+    assert (r.estado, r.erros, r.dispositivo_id) == (C.CORRIGIDA, (T.T7,), "CC:art9.inc2")
+
+
+def test_rn402_duas_leituras_texto_do_escrito_segue_os_passos(indice: IndiceBase) -> None:
+    r = _r(indice, _duas(_cinco(F_PAR_NOVE)))
+    assert (r.estado, r.erros, r.dispositivo_id) == (C.CONFERIDA, (), "CC:art9.par2")
+
+
+def test_rn402_duas_leituras_texto_de_nenhuma_e_t7_divergente(indice: IndiceBase) -> None:
+    r = _r(indice, _duas(F_OUTRO))
+    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T7,), None)
+
+
+def test_rn402_5c_palavras_inventadas_nao_corrigem(indice: IndiceBase) -> None:
+    """Seção 12: três palavras oficiais entre quatro inventadas (M ÷ maior lado = 3/7)."""
+    tres = " ".join(F_ART3.split()[1:4])
+    r = _r(indice, _cit("CC", "art3", f"zebra listrada {tres} trovao distante"))
+    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T5,), None)
 
 
 def test_rn402_4_dispositivo_revogado(indice: IndiceBase) -> None:

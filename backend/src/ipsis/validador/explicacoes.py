@@ -21,6 +21,7 @@ class Motivo(StrEnum):
     ROMANO_INVALIDO = "ROMANO_INVALIDO"  # RN-304
     T7 = "T7"  # 3a
     T7_REVOGADO = "T7_REVOGADO"  # 3a, v1.5
+    T7_AMBIGUO = "T7_AMBIGUO"  # v1.5: as duas leituras existem
     T3 = "T3"  # 3b, 5b
     T4 = "T4"  # 3b, 5b
     BLOQUEIO_BLOCO = "BLOQUEIO_BLOCO"
@@ -53,6 +54,8 @@ _TEMPLATES: dict[Motivo, str] = {
     Motivo.T7: "Nível do dispositivo trocado (parágrafo e inciso). Corrigido para {novo}.",
     Motivo.T7_REVOGADO: "Nível do dispositivo trocado, e no nível correto ({novo}) ele está "
     "revogado ou vetado.",
+    Motivo.T7_AMBIGUO: "O nível escrito (parágrafo ou inciso) não combina com o número, e as "
+    "duas leituras existem, como {novo}. Veja os candidatos.",
     Motivo.T3: "O dispositivo foi identificado pelo texto citado: {novo}. Confira se o "
     "argumento se sustenta com ele.",
     Motivo.T4: "O texto citado é de outro diploma. O dispositivo foi identificado pelo texto "

@@ -116,6 +116,9 @@ class Validador:
         dispositivo_id = canonizar_id(f"{n.diploma_id}:{n.caminho}")
         if dispositivo_id not in self.indice.dispositivos:
             return self._passo_3(n, citado)
+        duas = self._duas_leituras(n, dispositivo_id, citado)
+        if duas is not None:
+            return duas
         nao_vigente = self.indice.primeiro_nao_vigente(dispositivo_id)
         if nao_vigente is not None:  # passo 4
             return Resultado(
@@ -162,6 +165,52 @@ class Validador:
             explicacao=explicar(Motivo.T9, candidatos=bool(candidatos)),
         )
 
+    def _t7(self, c: Citacao, alternativa: str) -> Resultado:
+        """RN-402, passo 3a (v1.5): T7 para a leitura no nível correto."""
+        novo = escrever_id(alternativa)
+        if self.indice.vigente_na_linha(alternativa):
+            return Resultado(
+                c,
+                CORRIGIDA,
+                (TipoErro.T7,),
+                dispositivo_id=alternativa,
+                correcao=Correcao(c.trecho, novo, TipoErro.T7, alternativa),
+                explicacao=explicar(Motivo.T7, novo=novo),
+            )
+        return Resultado(
+            c,
+            DIVERGENTE,
+            (TipoErro.T7, TipoErro.T6),
+            candidatos=(alternativa,),
+            explicacao=explicar(Motivo.T7_REVOGADO, novo=novo),
+        )
+
+    def _duas_leituras(
+        self, n: CitacaoNormalizada, dispositivo_id: str, citado: str
+    ) -> Resultado | None:
+        """RN-402 v1.5, hierarquia impossível com as duas leituras na base (antes do passo 4).
+        None: segue os passos 4 a 6 com o dispositivo escrito."""
+        alternativa = self._leitura_alternativa(n)
+        if alternativa is None:
+            return None
+        c = n.citacao
+        if c.texto_citado:
+            bate_alternativa = (
+                bool(citado) and self.indice.achar_em(alternativa, citado) is not None
+            )
+            bate_escrito = bool(citado) and self.indice.achar_em(dispositivo_id, citado) is not None
+            if bate_alternativa and not bate_escrito:
+                return self._t7(c, alternativa)
+            if bate_escrito and not bate_alternativa:
+                return None
+        return Resultado(
+            c,
+            DIVERGENTE,
+            (TipoErro.T7,),
+            candidatos=(dispositivo_id, alternativa)[: self.config.max_candidatos],
+            explicacao=explicar(Motivo.T7_AMBIGUO, novo=escrever_id(alternativa)),
+        )
+
     def _passo_3(self, n: CitacaoNormalizada, citado: str) -> Resultado:
         """RN-402, passo 3: o dispositivo não existe no diploma."""
         c = n.citacao
@@ -169,22 +218,7 @@ class Validador:
         if alternativa is not None and (
             not c.texto_citado or (citado and self.indice.achar_em(alternativa, citado) is not None)
         ):  # 3a
-            if self.indice.vigente_na_linha(alternativa):
-                return Resultado(
-                    c,
-                    CORRIGIDA,
-                    (TipoErro.T7,),
-                    dispositivo_id=alternativa,
-                    correcao=Correcao(c.trecho, escrever_id(alternativa), TipoErro.T7, alternativa),
-                    explicacao=explicar(Motivo.T7, novo=escrever_id(alternativa)),
-                )
-            return Resultado(
-                c,
-                DIVERGENTE,
-                (TipoErro.T7, TipoErro.T6),
-                candidatos=(alternativa,),
-                explicacao=explicar(Motivo.T7_REVOGADO, novo=escrever_id(alternativa)),
-            )
+            return self._t7(c, alternativa)
         preferidos: tuple[str, ...] = ()
         if self._busca_outro(citado):
             achados = self.indice.achar(citado)

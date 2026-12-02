@@ -242,6 +242,13 @@ Um inciso do caput omite o `cpt` (`CF:art5.inc78`); um inciso de parágrafo fica
 6. **O dispositivo existe, está vigente e não há texto citado** → CONFERIDA. Aqui se confere só existência e vigência; um número trocado sem texto citado só aparece no experimento T8 (RN-408).
 7. **Aviso posterior:** uma citação CONFERIDA ou CORRIGIDA cujo dispositivo tem `data_ultima_alteracao` nos últimos `DIAS_ALTERACAO_RECENTE` dias recebe o aviso ALTERACAO_RECENTE.
 
+**Hierarquia impossível com as duas leituras.** Antes do passo 4, se há hierarquia impossível (RN-305) e tanto o dispositivo escrito quanto a leitura no nível correto existem na base:
+
+- sem texto citado → T7, DIVERGENTE, com as duas leituras como candidatas;
+- com texto citado que bate (RN-404, mesmo curto) só com a leitura no nível correto → como no passo 3a;
+- com texto citado que bate só com o dispositivo escrito → seguem os passos 4 a 6 com ele;
+- nos demais casos → T7, DIVERGENTE, com as duas leituras como candidatas.
+
 **Diploma ainda não ingerido.** Depois do passo 2, se o diploma foi resolvido (RN-301) mas não está na base, o resultado é FORA_DA_BASE com aviso VERIFICACAO_INCOMPLETA. *(Caso dos diplomas da RN-101 cuja ingestão ainda não foi feita; não é erro de quem cita.)*
 
 **Bloqueio por bloco de alteração.** Nos passos 3b e 5b, se o texto citado também bater (RN-404) com um texto de outra norma reproduzido em dispositivo da base (RN-105), não há correção. O resultado é DIVERGENTE, com o tipo de erro que a correção teria (T3 ou T4), e os candidatos incluem o dispositivo achado e o dispositivo que reproduz o texto.
@@ -383,7 +390,7 @@ Os valores iniciais abaixo devem ser calibrados no conjunto de teste e, quando m
 | `MIN_CASOS_POR_TIPO` | 20 | RN-802 |
 | `LIMITE_CORRECAO_INDEVIDA` | 0 | RN-805 |
 
-**Métrica de similaridade do T5 (RN-402, passo 5c).** Depois da normalização da RN-404, o texto citado e o texto integral do dispositivo citado são divididos em palavras. A similaridade é a razão de Ratcliff/Obershelp entre as palavras do texto citado e as do trecho do texto oficial que melhor se alinha a elas: 2·M ÷ (palavras do texto citado + palavras do trecho), em que M é o número de palavras em comum, na ordem, e o trecho vai da primeira à última palavra casada. O texto oficial que substitui o citado na correção é esse trecho. Calibração em 02/12/2026 no conjunto injetado: alterações leves ficaram entre 0,90 e 0,96, e as pesadas entre 0,40 e 0,47.
+**Métrica de similaridade do T5 (RN-402, passo 5c).** Depois da normalização da RN-404, o texto citado e o texto integral do dispositivo citado são divididos em palavras. O texto citado é alinhado, palavra a palavra e na ordem (Ratcliff/Obershelp), ao trecho do texto oficial que melhor se alinha a ele; o trecho vai da primeira à última palavra casada. A similaridade é M ÷ max(palavras do texto citado, palavras do trecho), em que M é o número de palavras em comum. Assim, tanto palavras inventadas no texto citado quanto palavras omitidas do oficial baixam a nota. O texto oficial que substitui o citado na correção é esse trecho, e ele tem de estar inteiro no texto de um só dispositivo; senão não há correção (RN-503). Calibração em 02/12/2026 no conjunto injetado: alterações leves ficaram entre 0,90 e 0,94, e as pesadas entre 0,40 e 0,47.
 
 ## 13. Fora de escopo no MVP
 
@@ -396,4 +403,4 @@ Ficam de fora: jurisprudência e súmulas; Ato das Disposições Constitucionais
 - 1.2 — 01/12/2026 — RN-106 (status do caput vigente prevalece sobre o do artigo), RN-107 (redação restaurada).
 - 1.3 — 01/12/2026 — RN-106 (supressão, deslocamento e MP repetida pela lei de conversão), RN-107 (deslocamento, veto rejeitado, retificação e alteração indireta), seção 13 (ADCT).
 - 1.4 — 01/12/2026 — RN-105 (texto de outra norma em bloco de alteração fica fora da base e guardado à parte), RN-402 (bloqueio da correção quando o texto citado bate com bloco de alteração).
-- 1.5 — 02/12/2026 — RN-402: o passo 3a exige que o texto citado bata com a leitura no nível correto e trata a leitura revogada; o passo 5c exige `MIN_PALAVRAS_TEXTO_CITADO`; diploma resolvido e ainda não ingerido vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA. Seção 12: métrica de similaridade do T5.
+- 1.5 — 02/12/2026 — RN-402: o passo 3a exige que o texto citado bata com a leitura no nível correto e trata a leitura revogada; o passo 5c exige `MIN_PALAVRAS_TEXTO_CITADO`; diploma resolvido e ainda não ingerido vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA; hierarquia impossível com as duas leituras existentes. Seção 12: métrica de similaridade do T5 (M ÷ maior lado), com o trecho oficial num só dispositivo.
