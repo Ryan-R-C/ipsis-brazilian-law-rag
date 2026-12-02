@@ -21,6 +21,9 @@ export interface RespostaBase {
   aviso_resultados: string;
   aviso_privacidade: string;
   limite_caracteres: number;
+  perguntar_disponivel: boolean; // RN-706
+  extracao_llm: boolean; // RN-706
+  aviso_llm: string | null; // RN-706
 }
 
 export interface Linha {
@@ -104,6 +107,62 @@ export async function verificar(texto: string): Promise<RespostaVerificar> {
       body: JSON.stringify({ texto }),
     }),
   );
+}
+
+// --- Modo Perguntar (RN-504, RN-606): eventos em SSE --------------------------------------------
+
+export type EventoPerguntar =
+  | { tipo: "texto"; versao: number; delta: string }
+  | { tipo: "conferindo"; versao: number; trechos: [number, number][] }
+  | { tipo: "resultado"; versao: number; texto: string; resposta: RespostaVerificar }
+  | { tipo: "regenerando"; versao: number }
+  | { tipo: "final"; versao: number }
+  | { tipo: "erro"; detalhe: string };
+
+/** Separa os eventos completos de um trecho de SSE; devolve também o que sobrou (incompleto). */
+export function lerSse(buffer: string): [EventoPerguntar[], string] {
+  const eventos: EventoPerguntar[] = [];
+  const blocos = buffer.split("\n\n");
+  const resto = blocos.pop() ?? "";
+  for (const bloco of blocos) {
+    let tipo = "";
+    let dados = "";
+    for (const linha of bloco.split("\n")) {
+      if (linha.startsWith("event: ")) tipo = linha.slice(7);
+      else if (linha.startsWith("data: ")) dados += linha.slice(6);
+    }
+    if (tipo && dados) eventos.push({ tipo, ...JSON.parse(dados) } as EventoPerguntar);
+  }
+  return [eventos, resto];
+}
+
+export async function perguntar(
+  pergunta: string,
+  aoEvento: (e: EventoPerguntar) => void,
+  sinal?: AbortSignal,
+): Promise<void> {
+  const resposta = await fetch("/api/perguntar", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ pergunta }),
+    signal: sinal,
+  });
+  if (!resposta.ok || !resposta.body) {
+    await ler(resposta);
+    throw new ErroApi("Não foi possível falar com o servidor.");
+  }
+  const leitor = resposta.body.getReader();
+  const decodificador = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await leitor.read();
+    if (done) break;
+    const [eventos, resto] = lerSse(buffer + decodificador.decode(value, { stream: true }));
+    buffer = resto;
+    eventos.forEach(aoEvento);
+  }
+  const [eventos] = lerSse(buffer + "\n\n");
+  eventos.forEach(aoEvento);
 }
 
 export type Acao = "ACEITAR" | "REPORTAR";

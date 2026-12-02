@@ -11,6 +11,9 @@ export const BASE: RespostaBase = {
   aviso_resultados: AVISO_RESULTADOS,
   aviso_privacidade: "Não cole dados pessoais de clientes. O texto pode ser enviado ao provedor de LLM Provedor.",
   limite_caracteres: 60,
+  perguntar_disponivel: false,
+  extracao_llm: false,
+  aviso_llm: "O modo Perguntar está desligado: aviso sintético.",
 };
 
 const disp = (id: string, escrito: string, texto: string): DispositivoDetalhe => ({

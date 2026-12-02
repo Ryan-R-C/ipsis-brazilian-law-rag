@@ -1,17 +1,26 @@
 import { useEffect, useState } from "react";
 import { obterBase, type RespostaBase } from "./api";
+import { Perguntar } from "./componentes/Perguntar";
 import { VerificarTexto } from "./componentes/VerificarTexto";
 import { formatarData, TEXTOS } from "./textos";
+
+type Aba = "perguntar" | "verificar";
 
 export function App() {
   const [base, setBase] = useState<RespostaBase | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [aba, setAba] = useState<Aba>("verificar");
 
   useEffect(() => {
     obterBase()
-      .then(setBase)
+      .then((b) => {
+        setBase(b);
+        if (b.perguntar_disponivel) setAba("perguntar");
+      })
       .catch((e: Error) => setErro(e.message));
   }, []);
+
+  const perguntarLigado = base?.perguntar_disponivel ?? false;
 
   return (
     <div className="pagina">
@@ -25,16 +34,26 @@ export function App() {
         </p>
       </header>
       <nav className="abas" role="tablist">
-        <button type="button" role="tab" aria-selected="false" disabled>
-          {TEXTOS.abaPerguntar} <small>({TEXTOS.emBreve})</small>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={aba === "perguntar"}
+          disabled={!perguntarLigado}
+          onClick={() => setAba("perguntar")}
+        >
+          {TEXTOS.abaPerguntar}
+          {base && !perguntarLigado && <small> ({TEXTOS.indisponivel})</small>}
         </button>
-        <button type="button" role="tab" aria-selected="true">
+        <button type="button" role="tab" aria-selected={aba === "verificar"} onClick={() => setAba("verificar")}>
           {TEXTOS.abaVerificar}
         </button>
       </nav>
+      {/* RN-706: com o teto atingido, a mensagem explica o que continua funcionando. */}
+      {base?.aviso_llm && <p className="aviso-llm" role="note">{base.aviso_llm}</p>}
       <main role="tabpanel">
         {erro && <p role="alert" className="erro">{erro}</p>}
-        {base && <VerificarTexto base={base} />}
+        {base && aba === "perguntar" && <Perguntar base={base} />}
+        {base && aba === "verificar" && <VerificarTexto base={base} />}
       </main>
     </div>
   );
