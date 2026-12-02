@@ -80,7 +80,8 @@ uv run python -m ipsis.ingestao --diploma CC --usar-cache   # reconstrói sem ba
 uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
 uv run python -m avaliacao.gerador              # regenera avaliacao/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
 uv run python -m avaliacao.rodar                # grava avaliacao/relatorios/<data>.md e resumo.json (RN-804); --comparar-com <resumo.json> falha se as indevidas subirem (RN-808)
-IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn --factory ipsis.api.main:criar_app_padrao --reload --no-access-log   # API na porta 8000 (RN-702: não sobe sem o provedor; variáveis em .env.example)
+uv run python -m ipsis.rag                      # pré-calcula os embeddings do RAG em dados/cache/ (senão, a API calcula na primeira subida, ~1,5 min)
+IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn --factory ipsis.api.main:criar_app_padrao --reload --no-access-log   # API na porta 8000 (RN-702: não sobe sem o provedor; RN-706: Perguntar e extração por LLM só com IPSIS_TETO_CUSTO_MENSAL_USD, preços e ANTHROPIC_API_KEY; variáveis em .env.example)
 
 cd ../frontend && npm install && npm run dev    # Vite, com /api apontando para a porta 8000
 npm run typecheck && npm test && npm run build  # o build em frontend/dist é servido pela API em /
