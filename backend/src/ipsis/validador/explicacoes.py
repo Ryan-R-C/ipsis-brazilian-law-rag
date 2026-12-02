@@ -32,6 +32,7 @@ class Motivo(StrEnum):
     T5_DIVERGENTE = "T5_DIVERGENTE"  # 5d
     CONFERIDA = "CONFERIDA"  # 6
     ERRO_INTERNO = "ERRO_INTERNO"  # RN-503
+    CORRECAO_EM_LISTA = "CORRECAO_EM_LISTA"  # RN-503, item de lista
 
 
 _TEMPLATES: dict[Motivo, str] = {
@@ -68,6 +69,8 @@ _TEMPLATES: dict[Motivo, str] = {
     "citado.",
     Motivo.CONFERIDA: "O dispositivo existe e está vigente na data da base.",
     Motivo.ERRO_INTERNO: "Não foi possível conferir a citação.",
+    Motivo.CORRECAO_EM_LISTA: "Pelo nível ou pelo texto, o dispositivo seria {novo}, mas a "
+    "citação faz parte de uma lista. Sem correção automática.",
 }
 
 _COMPLEMENTOS = {

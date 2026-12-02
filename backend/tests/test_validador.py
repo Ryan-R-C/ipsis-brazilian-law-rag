@@ -317,6 +317,29 @@ def test_rn402_3d_sem_texto_e_t2_com_vizinhos(indice: IndiceBase) -> None:
     assert r.candidatos == ("CC:art8", "CC:art7")  # RN-405: vizinhos, do mais próximo
 
 
+def test_rn404_trecho_casa_so_palavras_inteiras(indice: IndiceBase) -> None:
+    """ "aqua" não bate dentro de "aquario": sem isso, o 3b corrigiria para o art. 3º."""
+    cortado = F_ART3[: F_ART3.index("aquario") + len("aqua")]
+    r = _r(indice, _cit("CC", "art99", cortado))
+    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T2,), None)
+    assert _r(indice, _cit("CC", "art3", cortado)).estado is not C.CONFERIDA
+
+
+def test_rn402_3a_texto_citado_vazio_depois_de_normalizar_nao_confirma(
+    indice: IndiceBase,
+) -> None:
+    n = _cit(
+        "CC", "art2.inc1", "§ 1º.", hierarquia_impossivel=True, caminho_alternativo="art2.par1"
+    )
+    assert _r(indice, n).estado is C.DIVERGENTE
+
+
+def test_rn402_3c_so_vale_para_diploma_revogado(indice: IndiceBase) -> None:
+    # F_ART4 está no CC:art4.inc1, que é de diploma vigente mas não está vigente na linha.
+    r = _r(indice, _cit("CC", "art99", F_ART4))
+    assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T2,))
+
+
 def test_rn404_texto_curto_nao_procura_outro_dispositivo(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art99", _cinco(F_OUTRO)), min_palavras_texto_citado=6)
     assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T2,))
@@ -408,6 +431,15 @@ def test_rn402_5c_com_alterado_por_leva_t6_e_redacao_alterada(indice: IndiceBase
         (T.T5, T.T6),
         (Aviso.REDACAO_ALTERADA,),
     )
+
+
+def test_rn402_5c_trecho_que_atravessa_dispositivos_nao_corrige(indice: IndiceBase) -> None:
+    """RN-503: o `novo` emendaria o artigo no inciso, sem o rótulo; isso não é texto oficial."""
+    fim_do_caput = " ".join(F_ART1.split()[-5:])
+    inicio_do_inciso = F_ART1_INC1.split()
+    alterado = " ".join(inicio_do_inciso[:2] + inicio_do_inciso[3:6])
+    r = _r(indice, _cit("CC", "art1", f"{fim_do_caput} {alterado}"))
+    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T5,), None)
 
 
 def test_rn402_5c_exige_minimo_de_palavras(indice: IndiceBase) -> None:

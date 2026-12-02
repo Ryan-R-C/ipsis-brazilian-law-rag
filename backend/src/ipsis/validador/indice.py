@@ -20,6 +20,10 @@ _PALAVRA = re.compile(r"\w{4,}")
 _PRE_SELECAO = 20
 
 
+def _letra(c: str) -> bool:
+    return c.isalnum() or c == "_"
+
+
 @dataclass(slots=True)
 class _Corpus:
     texto: str = ""
@@ -113,6 +117,16 @@ class IndiceBase:
             self._integral[dispositivo_id] = " ".join(p for p in partes if p)
         return self._integral[dispositivo_id]
 
+    def em_um_texto(self, dispositivo_id: str, trecho: str) -> bool:
+        """O trecho está inteiro no texto próprio de um só dispositivo da subárvore."""
+        pilha = [dispositivo_id]
+        while pilha:
+            i = pilha.pop()
+            if trecho in self.dispositivos[i].texto:
+                return True
+            pilha.extend(self.filhos.get(i, []))
+        return False
+
     def _mais_profundo(self, corpus: _Corpus, inicio: int, fim: int) -> str | None:
         k = bisect_right(corpus.inicios, inicio) - 1
         while k >= 0 and fim > corpus.fins[k]:
@@ -122,14 +136,20 @@ class IndiceBase:
     def _ocorrencias(
         self, corpus: _Corpus, citado: str, ini: int = 0, fim: int | None = None
     ) -> list[str]:
-        limite = len(corpus.texto) if fim is None else fim
+        """Ocorrências em fronteira de palavra: "dez" não bate dentro de "dezoito" (RN-404)."""
+        texto = corpus.texto
+        limite = len(texto) if fim is None else fim
         achados: list[str] = []
-        p = corpus.texto.find(citado, ini, limite)
+        p = texto.find(citado, ini, limite)
         while p >= 0:
-            d = self._mais_profundo(corpus, p, p + len(citado))
+            q = p + len(citado)
+            inteira = not (p > 0 and _letra(texto[p - 1]) and _letra(citado[0])) and not (
+                q < len(texto) and _letra(texto[q]) and _letra(citado[-1])
+            )
+            d = self._mais_profundo(corpus, p, q) if inteira else None
             if d is not None and d not in achados:
                 achados.append(d)
-            p = corpus.texto.find(citado, p + 1, limite)
+            p = texto.find(citado, p + 1, limite)
         return achados
 
     def achar(self, citado: str) -> list[str]:
@@ -156,7 +176,11 @@ class IndiceBase:
         """RN-402 v1.4: blocos de alteração em que o texto citado também bate."""
         if not citado:
             return []
-        return [b for b, t in zip(self.blocos, self._blocos_norm, strict=True) if citado in t]
+        return [
+            b
+            for b, t in zip(self.blocos, self._blocos_norm, strict=True)
+            if self._ocorrencias(_Corpus(t, [0], [len(t)], ["bloco"], [-1]), citado)
+        ]
 
     # --- Artigos -------------------------------------------------------------------------------
 

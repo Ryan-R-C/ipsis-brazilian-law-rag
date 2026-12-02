@@ -12,6 +12,7 @@ from ipsis.citacoes.escrita import escrever_id
 from ipsis.citacoes.extracao import extrair_por_regra
 from ipsis.citacoes.normalizacao import normalizar
 from ipsis.config import Config
+from ipsis.dominio import EstadoCitacao, TipoErro
 from ipsis.validador.validador import Validador
 
 
@@ -35,6 +36,15 @@ def test_rn502_novo_da_correcao_volta_ao_mesmo_id(validador: Validador) -> None:
         assert canonizar_id(n.dispositivo_id) == id_, escrito
 
 
+def test_rn503_correcao_em_item_de_lista_vira_divergente(validador: Validador) -> None:
+    """Os itens expandidos dividem o trecho: corrigir um apagaria o outro (RN-403, RN-505)."""
+    resultados = validador.validar_texto("Ver art. 5º, §§ LXXVIII e LXXIX, da CF.")
+    assert len(resultados) == 2
+    for r, alvo in zip(resultados, ("CF:art5.inc78", "CF:art5.inc79"), strict=True):
+        assert (r.estado, r.erros, r.correcao) == (EstadoCitacao.DIVERGENTE, (TipoErro.T7,), None)
+        assert r.candidatos == (alvo,)
+
+
 def test_rn804_conjunto_injetado_igual_ao_ouro(validador: Validador, casos: list[Caso]) -> None:
     r = resumo(avaliar(casos, validador), Config())
     assert r["casos_errados"] == []
@@ -52,6 +62,8 @@ def test_rn805_sem_correcao_indevida(validador: Validador, casos: list[Caso]) ->
 def test_rn808_falha_se_correcoes_indevidas_subirem(tmp_path: Path) -> None:
     ref = tmp_path / "ref.json"
     ref.write_text(json.dumps({"correcoes_indevidas": {"contagem": -1}}), encoding="utf-8")
+    assert main(["--sem-gravar", "--comparar-com", str(ref)]) == 1
+    ref.write_text(json.dumps({"portao_rn808": -1}), encoding="utf-8")
     assert main(["--sem-gravar", "--comparar-com", str(ref)]) == 1
     ref.write_text(json.dumps({"correcoes_indevidas": {"contagem": 0}}), encoding="utf-8")
     assert main(["--sem-gravar", "--comparar-com", str(ref)]) == 0

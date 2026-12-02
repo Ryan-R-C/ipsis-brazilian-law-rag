@@ -174,6 +174,9 @@ def resumo(k: Contagens, config: Config) -> dict[str, Any]:
             "limite_rn805": config.limite_correcao_indevida,
         },
         "corrigida_onde_ouro_e_divergente": k.corrigida_onde_ouro_divergente,
+        # RN-808: o portão do CI soma as indevidas da RN-804 e as CORRIGIDA onde o ouro é
+        # DIVERGENTE, que a fórmula da RN-804 não vê quando o alvo coincide com o ouro.
+        "portao_rn808": indevidas + k.corrigida_onde_ouro_divergente,
         "por_transformacao": {
             t: {"casos": c[True] + c[False], "certos": c[True]}
             for t, c in sorted(k.por_transformacao.items())
@@ -277,21 +280,25 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(r, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
     ind = r["correcoes_indevidas"]["contagem"]
+    portao = r["portao_rn808"]
     print(
         f"citações: {r['citacoes_ouro']} · recall da extração: {_pct(r['recall_extracao'])} · "
         f"estado certo: {_pct(r['acuracia_estado'])} · correções: {r['correcoes']['total']} · "
-        f"indevidas: {ind}"
+        f"indevidas: {ind} · CORRIGIDA onde o ouro é DIVERGENTE: "
+        f"{r['corrigida_onde_ouro_e_divergente']}"
     )
     if a.comparar_com is not None:
         if not a.comparar_com.exists():
             print(f"referência {a.comparar_com} não existe; nada a comparar")
             return 0
         ref = json.loads(a.comparar_com.read_text(encoding="utf-8"))
-        anterior = ref["correcoes_indevidas"]["contagem"]
-        if ind > anterior:
-            print(f"FALHA (RN-808): correções indevidas subiram de {anterior} para {ind}")
+        anterior = (
+            ref["portao_rn808"] if "portao_rn808" in ref else ref["correcoes_indevidas"]["contagem"]
+        )
+        if portao > anterior:
+            print(f"FALHA (RN-808): correções indevidas subiram de {anterior} para {portao}")
             return 1
-        print(f"correções indevidas: {ind} (referência: {anterior})")
+        print(f"correções indevidas (portão RN-808): {portao} (referência: {anterior})")
     return 0
 
 

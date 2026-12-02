@@ -6,6 +6,7 @@ Determinístico (RN-401): nenhuma chamada a LLM, nenhuma aleatoriedade, nenhuma 
 """
 
 import logging
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Protocol
@@ -19,6 +20,7 @@ from ipsis.citacoes.normalizacao import CitacaoNormalizada, normalizar
 from ipsis.config import Config, carregar_config
 from ipsis.dominio import (
     Aviso,
+    Citacao,
     Correcao,
     EstadoCitacao,
     TipoCitacao,
@@ -58,19 +60,25 @@ class Validador:
         """Extração por regras (RN-201), normalização (RN-3xx) e validação de cada citação
         expandida (RN-403)."""
         referencia = hoje or self.indice.data_base
-        return [
-            self.validar(normalizar(c, hoje=referencia))
-            for c in extrair_por_regra(texto, max_intervalo=self.config.max_intervalo)
-        ]
+        citacoes = extrair_por_regra(texto, max_intervalo=self.config.max_intervalo)
+        resultados = []
+        for c in citacoes:
+            try:
+                n = normalizar(c, hoje=referencia)
+            except Exception as e:  # RN-503
+                log.warning("falha na normalização: %s", type(e).__name__)  # sem texto (RN-701)
+                resultados.append(_erro_interno(c))
+                continue
+            resultados.append(self.validar(n))
+        return _sem_correcao_em_trecho_compartilhado(resultados, self.config.max_candidatos)
 
     def validar(self, n: CitacaoNormalizada) -> Resultado:
         """RN-402; RN-503: qualquer exceção resulta em DIVERGENTE."""
         try:
-            r = self._validar(n)
+            return self._aviso_recente(self._validar(n))
         except Exception as e:
             log.warning("falha na validação: %s", type(e).__name__)  # sem texto (RN-701)
-            return Resultado(n.citacao, DIVERGENTE, explicacao=explicar(Motivo.ERRO_INTERNO))
-        return self._aviso_recente(r)
+            return _erro_interno(n.citacao)
 
     # --- RN-402 --------------------------------------------------------------------------------
 
@@ -159,7 +167,7 @@ class Validador:
         c = n.citacao
         alternativa = self._leitura_alternativa(n)
         if alternativa is not None and (
-            not citado or self.indice.achar_em(alternativa, citado) is not None
+            not c.texto_citado or (citado and self.indice.achar_em(alternativa, citado) is not None)
         ):  # 3a
             if self.indice.vigente_na_linha(alternativa):
                 return Resultado(
@@ -184,7 +192,7 @@ class Validador:
             if len(vigentes) == 1:  # 3b (RN-406: exatamente um)
                 return self._corrigir_por_texto(n, vigentes[0], citado)
             de_revogado = [a for a in achados if self.indice.diploma_revogado(a)]
-            if not vigentes and de_revogado:  # 3c
+            if not vigentes and achados and len(de_revogado) == len(achados):  # 3c
                 diploma = self.indice.dispositivos[de_revogado[0]].diploma_id
                 return Resultado(
                     c,
@@ -224,7 +232,9 @@ class Validador:
             if not outros:  # 5c: nenhum outro dispositivo bate
                 oficial = self.indice.texto_integral(dispositivo_id)
                 s = similaridade(citado, oficial)
-                if s.razao >= self.config.limiar_similaridade_t5:
+                if s.razao >= self.config.limiar_similaridade_t5 and self.indice.em_um_texto(
+                    dispositivo_id, oficial[s.inicio : s.fim]
+                ):  # RN-503: o novo tem de ser texto oficial de um só dispositivo
                     alterado_por = self.indice.dispositivos[dispositivo_id].alterado_por
                     erros = (TipoErro.T5, TipoErro.T6) if alterado_por else (TipoErro.T5,)
                     avisos = (Aviso.REDACAO_ALTERADA,) if alterado_por else ()
@@ -406,3 +416,36 @@ def _escrever_norma(norma: NormaEscrita) -> str:
     numero = f"{norma.numero:,}".replace(",", ".")
     ano = f"/{norma.ano}" if norma.ano else ""
     return f"{_NOMES_TIPO[norma.tipo]} nº {numero}{ano}"
+
+
+def _erro_interno(c: Citacao) -> Resultado:
+    return Resultado(c, DIVERGENTE, explicacao=explicar(Motivo.ERRO_INTERNO))
+
+
+def _sem_correcao_em_trecho_compartilhado(
+    resultados: list[Resultado], max_candidatos: int
+) -> list[Resultado]:
+    """RN-503 e RN-505: itens de uma lista ou intervalo expandido (RN-403) dividem o mesmo
+    trecho. Trocar o trecho pelo `novo` de um item apagaria os outros; na dúvida, DIVERGENTE,
+    com o alvo da correção como candidato."""
+    por_trecho = Counter((r.citacao.inicio, r.citacao.fim) for r in resultados)
+    saida = []
+    for r in resultados:
+        if (
+            r.correcao is not None
+            and r.correcao.original == r.citacao.trecho
+            and por_trecho[(r.citacao.inicio, r.citacao.fim)] > 1
+        ):
+            novo = r.correcao.novo
+            r = replace(
+                r,
+                estado=DIVERGENTE,
+                dispositivo_id=None,
+                dispositivo_trecho_id=None,
+                correcao=None,
+                candidatos=(r.correcao.dispositivo_id,)[:max_candidatos],
+                avisos=tuple(a for a in r.avisos if a is not Aviso.ALTERACAO_RECENTE),
+                explicacao=explicar(Motivo.CORRECAO_EM_LISTA, novo=novo),
+            )
+        saida.append(r)
+    return saida
