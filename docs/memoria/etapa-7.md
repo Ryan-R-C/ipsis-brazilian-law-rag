@@ -31,6 +31,7 @@ Data: 02/12/2026. RN vigentes: v1.5 (sem mudança nesta etapa).
   - Aviso quando a resposta foi regenerada ou quando ficou a versão anterior.
   - Histórico em `localStorage` (`ipsis.historico.v1`, até 20 itens) com botão para apagar.
   - `PainelResultado` é compartilhado pelas duas abas.
+- **Testes:** 585 no backend e 23 no frontend.
 - **Avaliação:** 440/440, 75 correções e 0 indevidas. O conjunto não mudou, e a avaliação roda o validador sem a busca.
 
 ## Decisões do usuário
@@ -40,6 +41,9 @@ Data: 02/12/2026. RN vigentes: v1.5 (sem mudança nesta etapa).
 3. **RN-706:** sem `IPSIS_TETO_CUSTO_MENSAL_USD`, o Perguntar fica desligado e o Verificar texto roda só por regras. O custo é calculado pelo preço por milhão de tokens, dado no ambiente.
 4. **RN-705:** o histórico guarda só o Perguntar. Um texto colado no Verificar texto pode ter dados de clientes (RN-702).
 5. **RN-405:** entra nos dois modos. A "frase da afirmação" é a frase que contém a citação, sem o trecho da citação.
+6. **Citação extraída por LLM (achado do revisor-rn), com duas travas:**
+   - Os números do `dispositivo_escrito` devolvido pelo LLM têm de aparecer no trecho (algarismos, romanos ou por extenso), assim como "único", a letra da alínea e o sufixo "-A". Se não aparecerem, a citação é ignorada (RN-208): o LLM não pode inventar o dispositivo.
+   - Uma citação extraída pelo LLM nunca vira CORRIGIDA. O que seria correção vira DIVERGENTE com o alvo como candidato (Motivo `CORRECAO_LLM`), coerente com a RN-503.
 
 ## Regras de implementação (fora das RN)
 
@@ -60,6 +64,16 @@ Data: 02/12/2026. RN vigentes: v1.5 (sem mudança nesta etapa).
   - Cada artigo vem com o cabeçalho na forma escrita (`escrever_id`), para o LLM citar numa forma que a extração lê.
 - **Correções no Perguntar:** são aplicadas como no Verificar texto (`verificar_texto`). A interface mostra o original riscado (RN-502).
 - **SSE:** as posições vêm em code points. O frontend converte para UTF-16, como na etapa 6.
+
+## Ajustes da revisão (revisor-rn)
+
+- Achado 1: as duas travas da decisão 6.
+- Achado 2: streaming interrompido (aba fechada ou erro) registra o uso. Sem o uso final, conta a entrada do snapshot e o limite de tokens de saída como pior caso (RN-706).
+- Achado 3: falta de preço para o modelo de geração ou de extração desliga o LLM já na construção do `ControleDeCusto`, e não só depois da primeira chamada.
+- Achado 4: se a regeneração falha, a tela diz que a regeneração não foi concluída, e não que a regenerada tinha mais divergentes.
+- Achado 5: o pedido longo demais (413) não gasta a cota diária do IP (RN-704).
+- Achado 6: fluxo SSE cortado sem `final` nem `erro` vira alerta, sem resultado nem histórico.
+- Sugestões não aplicadas: mínimo de palavras da frase antes da busca, logar o modo da busca (só lexical ou híbrida) e marcar revogados no contexto do RAG.
 
 ## Armadilhas
 

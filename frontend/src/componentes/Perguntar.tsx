@@ -19,6 +19,8 @@ interface Concluida {
   resposta: RespostaVerificar;
   versao: number;
   ultima: number;
+  // A versão regenerada chegou a ser validada? Se não, a regeneração falhou (RN-504).
+  regeneradaValidada: boolean;
 }
 
 // Modo Perguntar. RN-606: texto em streaming, citações como "Conferindo…" até o resultado, e a
@@ -55,6 +57,7 @@ export function Perguntar({ base }: { base: RespostaBase }) {
     setApagado(false);
     setOcupado(true);
     let ultima = 1;
+    let terminou = false;
     const aoEvento = (e: EventoPerguntar) => {
       switch (e.tipo) {
         case "texto":
@@ -71,9 +74,11 @@ export function Perguntar({ base }: { base: RespostaBase }) {
           setAtual(e.versao);
           break;
         case "final": {
+          terminou = true;
           const v = versoesRef.current[e.versao];
           if (v?.resultado) {
-            const fim = { pergunta: feita, texto: v.texto, resposta: v.resultado, versao: e.versao, ultima };
+            const regeneradaValidada = !!versoesRef.current[ultima]?.resultado;
+            const fim = { pergunta: feita, texto: v.texto, resposta: v.resultado, versao: e.versao, ultima, regeneradaValidada };
             setConcluida(fim);
             setRodada((n) => n + 1);
             setHistorico(
@@ -83,12 +88,15 @@ export function Perguntar({ base }: { base: RespostaBase }) {
           break;
         }
         case "erro":
+          terminou = true;
           setErro(e.detalhe);
           break;
       }
     };
     try {
       await perguntar(feita, aoEvento);
+      // O fluxo acabou sem "final" nem "erro" (conexão cortada): a resposta não foi conferida.
+      if (!terminou) setErro(TEXTOS.fluxoInterrompido);
     } catch (e) {
       setErro((e as Error).message);
     } finally {
@@ -98,7 +106,7 @@ export function Perguntar({ base }: { base: RespostaBase }) {
 
   const abrir = (item: ItemHistorico) => {
     setPergunta(item.pergunta);
-    setConcluida({ pergunta: item.pergunta, texto: item.texto, resposta: item.resposta, versao: 1, ultima: 1 });
+    setConcluida({ pergunta: item.pergunta, texto: item.texto, resposta: item.resposta, versao: 1, ultima: 1, regeneradaValidada: false });
     setRodada((n) => n + 1);
     setErro(null);
   };
@@ -150,7 +158,11 @@ export function Perguntar({ base }: { base: RespostaBase }) {
           <h2>{TEXTOS.respostaGerada}</h2>
           {concluida.ultima > 1 && (
             <p className="aviso-versao" role="note">
-              {concluida.versao < concluida.ultima ? TEXTOS.ficouAnterior(concluida.versao) : TEXTOS.versaoRegenerada}
+              {!concluida.regeneradaValidada
+                ? TEXTOS.regeneracaoFalhou(concluida.versao)
+                : concluida.versao < concluida.ultima
+                  ? TEXTOS.ficouAnterior(concluida.versao)
+                  : TEXTOS.versaoRegenerada}
             </p>
           )}
           <PainelResultado key={rodada} base={base} texto={concluida.texto} resultado={concluida.resposta} />

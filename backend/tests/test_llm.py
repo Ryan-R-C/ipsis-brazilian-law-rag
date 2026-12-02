@@ -14,7 +14,7 @@ import pytest
 
 from ipsis.citacoes.extracao import CitacaoLLM, extrair
 from ipsis.llm import ClienteAnthropic, ExtratorPorLLM, Precos, RecusaDoModelo, Uso
-from ipsis.llm.cliente import RespostaIncompleta
+from ipsis.llm.cliente import MAX_TOKENS_GERACAO, RespostaIncompleta
 
 
 def _uso(entrada: int = 100, saida: int = 50) -> SimpleNamespace:
@@ -31,6 +31,7 @@ class _Fluxo:
     partes: list[str]
     parada: str = "end_turn"
     pedidos: list[dict[str, Any]] = field(default_factory=list)
+    erro: Exception | None = None
 
     def __enter__(self) -> "_Fluxo":
         return self
@@ -40,7 +41,13 @@ class _Fluxo:
 
     @property
     def text_stream(self) -> Iterator[str]:
+        if self.erro is not None:
+            raise self.erro
         yield from self.partes
+
+    @property
+    def current_message_snapshot(self) -> SimpleNamespace:
+        return SimpleNamespace(usage=_uso(100, 1))
 
     def get_final_message(self) -> SimpleNamespace:
         return SimpleNamespace(stop_reason=self.parada, usage=_uso(), model="m")
@@ -52,6 +59,7 @@ class _SdkFalso:
     ) -> None:
         self.pedidos: list[dict[str, Any]] = []
         fluxo = _Fluxo(partes or [], parada)
+        self.fluxo = fluxo
 
         def stream(**kw: Any) -> _Fluxo:
             self.pedidos.append(kw)
@@ -89,6 +97,25 @@ def test_gerar_recusa_do_modelo_vira_erro_e_registra_o_uso() -> None:
     with pytest.raises(RecusaDoModelo):
         list(_cliente(_SdkFalso(["x"], parada="refusal"), usos).gerar("s", [("user", "p")]))
     assert len(usos) == 1
+
+
+def test_rn706_resposta_interrompida_registra_estimativa_conservadora() -> None:
+    """O usuário fechou a aba no meio do streaming: o uso real não chega, então conta o pior
+    caso de saída (o limite de tokens), que é o lado seguro do teto."""
+    usos: list[tuple[str, Uso]] = []
+    g = _cliente(_SdkFalso(["a", "b", "c"]), usos).gerar("s", [("user", "p")])
+    assert next(g) == "a"
+    g.close()
+    assert usos == [("modelo-x", Uso(100, MAX_TOKENS_GERACAO))]
+
+
+def test_rn706_erro_antes_do_primeiro_pedaco_registra_o_uso_parcial() -> None:
+    usos: list[tuple[str, Uso]] = []
+    sdk = _SdkFalso(["a"])
+    sdk.fluxo.erro = RuntimeError("conexão caiu")
+    with pytest.raises(RuntimeError):
+        list(_cliente(sdk, usos).gerar("s", [("user", "p")]))
+    assert usos == [("modelo-x", Uso(100, 1))]
 
 
 def test_gerar_resposta_cortada_vira_erro() -> None:

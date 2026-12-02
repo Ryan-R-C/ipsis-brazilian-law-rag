@@ -27,7 +27,7 @@ from ipsis.citacoes.dispositivos import (
     escrever,
 )
 from ipsis.citacoes.normalizacao import ler_dispositivo
-from ipsis.citacoes.numeros import numero_legal
+from ipsis.citacoes.numeros import numero_legal, numeros_escritos
 from ipsis.citacoes.texto import dobrar, frases, paragrafos, regioes_entre_aspas, termina_frase
 from ipsis.config import carregar_config
 from ipsis.dominio import Citacao, MetodoExtracao, TipoCitacao
@@ -429,11 +429,12 @@ def _citacoes_do_llm(
         p = texto.find(item.trecho, a, b)
         if p < 0:
             raise _FormatoInvalido("trecho fora da frase")
-        if (
-            item.dispositivo_escrito is not None
-            and ler_dispositivo(item.dispositivo_escrito) is None
-        ):
-            raise _FormatoInvalido("dispositivo ilegível")
+        if item.dispositivo_escrito is not None:
+            lido = ler_dispositivo(item.dispositivo_escrito)
+            if lido is None or lido[0] is None:
+                raise _FormatoInvalido("dispositivo ilegível")
+            if not _dispositivo_no_trecho(lido[0], item.trecho):
+                raise _FormatoInvalido("dispositivo fora do trecho")
         if item.diploma_escrito is None and item.dispositivo_escrito is None:
             raise _FormatoInvalido("citação vazia")
         if item.diploma_escrito is not None and item.diploma_escrito not in item.trecho:
@@ -462,6 +463,36 @@ def _citacoes_do_llm(
             )
         )
     return citacoes
+
+
+_SEGMENTO = re.compile(r"(art|par|inc|ali|item)(\d+|unico|[a-z])([A-Z]?)$")
+
+
+def _dispositivo_no_trecho(caminho: str, trecho: str) -> bool:
+    """Trava da extração por LLM (decisão do usuário, etapa 7): cada número do dispositivo que o
+    LLM leu tem de estar escrito no trecho (em algarismos, romanos ou por extenso), assim como
+    o "único" do parágrafo único, a letra da alínea e o sufixo do artigo. Senão, o LLM pode ter
+    trocado o número, e a frase é ignorada (RN-208)."""
+    f = dobrar(trecho)
+    numeros = numeros_escritos(trecho, f)
+    for seg in caminho.split("."):
+        if seg == "cpt":
+            continue
+        m = _SEGMENTO.match(seg)
+        if m is None:
+            return False
+        nivel, valor, sufixo = m[1], m[2], m[3]
+        if valor == "unico":
+            if "unico" not in f:
+                return False
+        elif nivel == "ali":
+            if not re.search(rf"\balinea\s+{valor}\b|\b{valor}\)", f):
+                return False
+        elif int(valor) not in numeros:
+            return False
+        if sufixo and not re.search(rf"[\d.]+\D?\s*[-–]\s*{sufixo.lower()}\b", f):
+            return False
+    return True
 
 
 def _herdar(texto: str, por_regra: list[Citacao], novas: list[Citacao]) -> list[Citacao]:

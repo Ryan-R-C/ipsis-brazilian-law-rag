@@ -179,6 +179,16 @@ def test_rn704_x_forwarded_for_so_com_proxy_confiavel(tmp_path: Path, relogio: R
     assert cliente.post("/api/verificar", json={"texto": "a"}, headers=um).status_code == 429
 
 
+def test_rn704_entrada_longa_nao_gasta_a_cota(tmp_path: Path, relogio: Relogio) -> None:
+    ctx = _contexto(
+        tmp_path, relogio, limite_caracteres_entrada=20, limite_requisicoes_por_ip_dia=1
+    )
+    cliente = TestClient(criar_app(ctx))
+    assert cliente.post("/api/verificar", json={"texto": "x" * 21}).status_code == 413
+    assert cliente.post("/api/verificar", json={"texto": "x"}).status_code == 200
+    assert cliente.post("/api/verificar", json={"texto": "x"}).status_code == 429
+
+
 def test_rn704_entrada_acima_do_limite(tmp_path: Path, relogio: Relogio) -> None:
     ctx = _contexto(tmp_path, relogio, limite_caracteres_entrada=20)
     cliente = TestClient(criar_app(ctx))

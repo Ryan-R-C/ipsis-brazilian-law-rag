@@ -17,6 +17,8 @@ export const TEXTOS = {
   ficouAnterior: (v: number) =>
     `Ficou a versão ${v}, que tinha menos citações divergentes que a regenerada.`,
   versaoRegenerada: "Esta é a versão regenerada da resposta.",
+  regeneracaoFalhou: (v: number) => `A regeneração não foi concluída. Ficou a versão ${v}.`,
+  fluxoInterrompido: "A resposta foi interrompida antes de ser conferida. Tente de novo.",
   respostaGerada: "Resposta",
   historico: "Histórico (só neste navegador)",
   semHistorico: "Nenhuma pergunta guardada.",

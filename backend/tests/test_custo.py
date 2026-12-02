@@ -42,6 +42,17 @@ def test_rn706_modelo_sem_preco_desliga(tmp_path: Path) -> None:
     assert not c.disponivel()
 
 
+def test_rn706_modelo_usado_sem_preco_desliga_desde_o_inicio(tmp_path: Path) -> None:
+    c = ControleDeCusto(
+        10.0, tmp_path / "c.sqlite", PRECOS, lambda: date(2026, 12, 2), modelos=["m", "outro"]
+    )
+    assert not c.disponivel()
+    c = ControleDeCusto(
+        10.0, tmp_path / "c.sqlite", PRECOS, lambda: date(2026, 12, 2), modelos=["m"]
+    )
+    assert c.disponivel()
+
+
 def test_rn701_tabela_so_tem_mes_e_valor(tmp_path: Path) -> None:
     c = _controle(tmp_path, 10.0, [date(2026, 12, 2)])
     c.registrar("m", Uso(10, 10))

@@ -190,6 +190,7 @@ def criar_app_padrao() -> FastAPI:
         ambiente.caminho_custo,
         precos_por_modelo(ambiente),
         hoje_no_brasil,
+        modelos=(ambiente.llm_modelo, ambiente.llm_modelo_extracao),
     )
     gerador = ClienteAnthropic(
         modelo=ambiente.llm_modelo, esforco=ambiente.llm_esforco, medidor=custo.registrar
@@ -326,13 +327,14 @@ def criar_app(ctx: Contexto) -> FastAPI:
         )
 
     def recusar(request: Request, tamanho: int) -> JSONResponse | None:
-        """RN-704: o limite diário por IP vale para as duas abas, e o de caracteres também."""
-        if not ctx.limite.registrar(_ip(request, ctx.ambiente.confiar_proxy)):
-            mensagem = LIMITE_DIARIO.format(limite=ctx.limite.limite)
-            return JSONResponse({"detalhe": mensagem}, status_code=429)
+        """RN-704: o limite diário por IP vale para as duas abas, e o de caracteres também. Uma
+        entrada longa demais é recusada antes de contar no limite diário."""
         if tamanho > config.limite_caracteres_entrada:
             mensagem = ENTRADA_LONGA.format(limite=config.limite_caracteres_entrada)
             return JSONResponse({"detalhe": mensagem}, status_code=413)
+        if not ctx.limite.registrar(_ip(request, ctx.ambiente.confiar_proxy)):
+            mensagem = LIMITE_DIARIO.format(limite=ctx.limite.limite)
+            return JSONResponse({"detalhe": mensagem}, status_code=429)
         return None
 
     def perguntar_disponivel() -> bool:

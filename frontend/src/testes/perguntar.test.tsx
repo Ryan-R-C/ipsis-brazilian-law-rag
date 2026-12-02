@@ -107,6 +107,23 @@ describe("Perguntar", () => {
     expect(screen.getByRole("note")).toHaveTextContent(TEXTOS.ficouAnterior(1));
   });
 
+  it("rn504: se a regeneração falha, o aviso não diz que a regenerada tinha mais divergentes", async () => {
+    partes = [...partes.slice(0, 5), sse("final", { versao: 1 })];
+    liberar();
+    await fazerPergunta();
+    await screen.findByLabelText(TEXTOS.resumo);
+    expect(screen.getByRole("note")).toHaveTextContent(TEXTOS.regeneracaoFalhou(1));
+  });
+
+  it("fluxo cortado sem final nem erro vira alerta, sem resultado", async () => {
+    partes = partes.slice(0, 4);
+    liberar();
+    await fazerPergunta();
+    expect(await screen.findByRole("alert")).toHaveTextContent(TEXTOS.fluxoInterrompido);
+    expect(screen.queryByLabelText(TEXTOS.resumo)).not.toBeInTheDocument();
+    expect(localStorage.getItem("ipsis.historico.v1")).toBeNull();
+  });
+
   it("rn705: a resposta concluída vai para o histórico do navegador, que pode ser apagado", async () => {
     liberar();
     const user = await fazerPergunta("pergunta guardada?");

@@ -24,6 +24,7 @@ from ipsis.dominio import (
     Citacao,
     Correcao,
     EstadoCitacao,
+    MetodoExtracao,
     TipoCitacao,
     TipoDiploma,
     TipoErro,
@@ -110,7 +111,10 @@ class Validador:
         """RN-402; RN-503: qualquer exceção resulta em DIVERGENTE. `frase` é a frase da
         afirmação, sem a citação, para a busca de candidatos (RN-405)."""
         try:
-            return self._aviso_recente(self._validar(n, frase))
+            r = self._validar(n, frase)
+            if r.estado is CORRIGIDA and n.citacao.metodo_extracao is MetodoExtracao.LLM:
+                r = _sem_correcao_do_llm(r, self.config.max_candidatos)
+            return self._aviso_recente(r)
         except Exception as e:
             log.warning("falha na validação: %s", type(e).__name__)  # sem texto (RN-701)
             return _erro_interno(n.citacao)
@@ -488,6 +492,24 @@ class Validador:
 
 
 ORDEM_RN_101 = ("CF", "CC", "CPC", "CP", "CPP", "CLT", "CDC", "CTN", "ECA", "LGPD")
+
+
+def _sem_correcao_do_llm(r: Resultado, max_candidatos: int) -> Resultado:
+    """RN-503 (decisão do usuário, etapa 7): o dispositivo de uma citação extraída por LLM foi
+    escrito pelo próprio LLM. Ela nunca vira CORRIGIDA: fica DIVERGENTE, com o alvo da correção
+    como candidato e os mesmos tipos de erro."""
+    assert r.correcao is not None
+    alvo = r.correcao.dispositivo_id
+    return replace(
+        r,
+        estado=DIVERGENTE,
+        dispositivo_id=None,
+        dispositivo_trecho_id=None,
+        correcao=None,
+        candidatos=(alvo,)[:max_candidatos],
+        avisos=tuple(a for a in r.avisos if a is not Aviso.ALTERACAO_RECENTE),
+        explicacao=explicar(Motivo.CORRECAO_LLM, novo=escrever_id(alvo)),
+    )
 
 
 def _frase_da_afirmacao(texto: str, c: Citacao) -> str:

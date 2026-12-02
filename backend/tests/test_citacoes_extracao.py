@@ -440,3 +440,65 @@ def test_rn203_numero_solto_com_milhar_ou_sufixo_e_ano_nao() -> None:
     assert ids("Ver arts. 5º, § 2º e 6º-A da CF.") == ["CF:art5.par2", "CF:art6A"]
     # Número de quatro dígitos sem ponto é ano, não artigo.
     assert "CF:art1988" not in ids("Ver arts. 5º, § 2º, 1988 da CF.")
+
+
+# --- RN-208: o dispositivo lido pelo LLM tem de estar no trecho (decisão do usuário, etapa 7) ---
+
+
+@pytest.mark.parametrize(
+    ("frase", "trecho", "dispositivo"),
+    [
+        ("Conforme o terceiro artigo do CC, vale.", "terceiro artigo do CC", "art. 3"),
+        ("Pelo artigo mil e quinze do CPC, vale.", "artigo mil e quinze do CPC", "art. 1015"),
+        (
+            "Pelo inciso segundo do artigo mil e quinze do CPC, vale.",
+            "inciso segundo do artigo mil e quinze do CPC",
+            "art. 1015, inciso II",
+        ),
+        (
+            "Veja o inciso III do artigo quinto da CF.",
+            "inciso III do artigo quinto da CF",
+            "art. 5, inciso III",
+        ),
+        (
+            "Veja o parágrafo único do artigo vigésimo primeiro do CC.",
+            "parágrafo único do artigo vigésimo primeiro do CC",
+            "art. 21, parágrafo único",
+        ),
+        (
+            "Veja a alínea b do inciso I do artigo sétimo da LGPD.",
+            "alínea b do inciso I do artigo sétimo da LGPD",
+            "art. 7, inciso I, alínea b",
+        ),
+    ],
+)
+def test_rn208_dispositivo_do_llm_com_os_numeros_do_trecho_e_aceito(
+    frase: str, trecho: str, dispositivo: str
+) -> None:
+    llm = ExtratorFalso(resposta=[CitacaoLLM(trecho, None, dispositivo, None)])
+    r = extrair(frase, extrator_llm=llm)
+    assert r.falhas_llm == 0
+    assert [
+        c.dispositivo_escrito for c in r.citacoes if c.metodo_extracao is MetodoExtracao.LLM
+    ] == [dispositivo]
+
+
+@pytest.mark.parametrize(
+    ("trecho", "dispositivo"),
+    [
+        ("terceiro artigo do CC", "art. 1"),  # número trocado pelo LLM
+        ("terceiro artigo do CC", "art. 3, inciso II"),  # inciso que não está no trecho
+        ("terceiro artigo do CC", "art. 3, parágrafo único"),
+        ("terceiro artigo do CC", "art. 3-A"),  # sufixo que não está no trecho
+        ("inciso segundo do terceiro artigo do CC", "art. 3, inciso II, alínea c"),
+    ],
+)
+def test_rn208_dispositivo_do_llm_fora_do_trecho_ignora_a_frase(
+    trecho: str, dispositivo: str
+) -> None:
+    frase = f"Antes. Conforme o {trecho}, vale. Depois."
+    r = extrair(
+        frase, extrator_llm=ExtratorFalso(resposta=[CitacaoLLM(trecho, "CC", dispositivo, None)])
+    )
+    assert r.falhas_llm == 1
+    assert all(c.metodo_extracao is MetodoExtracao.REGRA for c in r.citacoes)

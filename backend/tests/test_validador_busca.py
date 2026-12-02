@@ -112,3 +112,38 @@ def test_rn201_validar_texto_usa_o_extrator_llm(indice: IndiceBase) -> None:
     assert r.citacao.metodo_extracao is MetodoExtracao.LLM
     assert (r.estado, r.dispositivo_id) == (C.CONFERIDA, "CC:art1")
     assert v.verificar_texto(texto, extrator_llm=llm).resultados[0].estado is C.CONFERIDA
+
+
+# --- Citação extraída por LLM nunca vira CORRIGIDA (decisão do usuário, etapa 7; RN-503) ------
+
+
+def test_rn503_citacao_do_llm_que_seria_corrigida_vira_divergente(indice: IndiceBase) -> None:
+    from tests.test_validador import F_ART2
+
+    texto = f"Conforme o primeiro artigo do CC, “{F_ART2}”."
+    llm = ExtratorFalso([CitacaoLLM("primeiro artigo do CC", "CC", "art. 1", F_ART2)])
+    v = _validador(indice, None).verificar_texto(texto, extrator_llm=llm)
+    (r,) = v.resultados
+    assert (r.estado, r.correcao, r.dispositivo_id) == (C.DIVERGENTE, None, None)
+    assert r.erros == (TipoErro.T3,) and r.candidatos == ("CC:art2",)
+    assert "LLM" in r.explicacao and len(r.explicacao) <= 200
+    assert v.texto_corrigido == texto
+
+
+def test_rn503_t5_do_llm_tambem_nao_corrige(indice: IndiceBase) -> None:
+    from tests.test_validador import F_ART1
+
+    palavras = F_ART1.split()
+    alterado = " ".join(palavras[:5] + palavras[6:])
+    texto = f"Conforme o primeiro artigo do CC, “{alterado}”."
+    llm = ExtratorFalso([CitacaoLLM("primeiro artigo do CC", "CC", "art. 1", alterado)])
+    (r,) = _validador(indice, None).validar_texto(texto, extrator_llm=llm)
+    assert (r.estado, r.correcao) == (C.DIVERGENTE, None)
+    assert TipoErro.T5 in r.erros and r.candidatos == ("CC:art1",)
+
+
+def test_rn503_a_mesma_citacao_por_regra_continua_corrigida(indice: IndiceBase) -> None:
+    from tests.test_validador import F_ART2
+
+    (r,) = _validador(indice, None).validar_texto(f"Conforme o art. 1º do CC, “{F_ART2}”.")
+    assert r.estado is C.CORRIGIDA

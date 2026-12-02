@@ -7,7 +7,7 @@ então o gasto pode passar do teto pelo custo de uma resposta.
 
 import sqlite3
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date
 from pathlib import Path
 
@@ -21,11 +21,14 @@ class ControleDeCusto:
         caminho: Path | str,
         precos: Mapping[str, Precos],
         hoje: Callable[[], date],
+        *,
+        modelos: Iterable[str] = (),
     ) -> None:
         self.teto_usd = teto_usd
         self._precos = dict(precos)
         self._hoje = hoje
-        self._sem_preco = False
+        # Um modelo que será usado e não tem preço desliga o LLM desde o início.
+        self._sem_preco = any(m not in self._precos for m in modelos)
         if isinstance(caminho, Path):
             caminho.parent.mkdir(parents=True, exist_ok=True)
         self._con = sqlite3.connect(caminho, check_same_thread=False)

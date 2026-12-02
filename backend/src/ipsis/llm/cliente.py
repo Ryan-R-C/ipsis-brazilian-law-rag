@@ -115,6 +115,9 @@ class ClienteAnthropic:
             raise RespostaIncompleta
 
     def gerar(self, sistema: str, mensagens: Sequence[Mensagem]) -> Iterator[str]:
+        """Streaming. RN-706: se a resposta for interrompida depois do primeiro pedaço (o
+        usuário fechou a página, a conexão caiu), o uso real não chega; conta o pior caso de
+        saída. Antes do primeiro pedaço, conta o uso parcial que o fluxo informou."""
         extra: dict[str, Any] = {}
         if self.modelo in _COM_FALLBACK:
             extra = {"betas": [_BETA_FALLBACK], "fallbacks": "default"}
@@ -126,8 +129,29 @@ class ClienteAnthropic:
             output_config={"effort": self.esforco},
             **extra,
         ) as fluxo:
-            yield from fluxo.text_stream
-            self._medir(fluxo.get_final_message())
+            recebeu = medido = False
+            try:
+                for pedaco in fluxo.text_stream:
+                    recebeu = True
+                    yield pedaco
+                final = fluxo.get_final_message()
+                medido = True
+                self._medir(final)
+            finally:
+                if not medido:
+                    self._medir_interrompido(fluxo, recebeu)
+
+    def _medir_interrompido(self, fluxo: Any, recebeu: bool) -> None:
+        try:
+            parcial = _uso(fluxo.current_message_snapshot.usage)
+        except Exception:
+            parcial = Uso(0, 0)
+        if recebeu:
+            parcial = Uso(
+                parcial.entrada, MAX_TOKENS_GERACAO, parcial.cache_leitura, parcial.cache_escrita
+            )
+        if parcial != Uso(0, 0):
+            self._medidor(self.modelo, parcial)
 
     def gerar_json(self, sistema: str, texto: str, esquema: dict[str, Any]) -> Any:
         resposta = self.sdk.messages.create(
