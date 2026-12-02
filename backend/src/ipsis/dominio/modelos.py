@@ -79,6 +79,10 @@ class Citacao:
     dispositivo_escrito: str | None
     texto_citado: str | None
     metodo_extracao: MetodoExtracao
+    # Posição do texto citado no texto analisado (fora do contrato mínimo): a correção do T5
+    # troca só esse intervalo (RN-505).
+    inicio_texto_citado: int | None = None
+    fim_texto_citado: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -17,8 +17,17 @@ from dataclasses import dataclass, field, replace
 from typing import Protocol
 
 from ipsis.citacoes.diplomas import LeitorDeDiploma, Mencao
-from ipsis.citacoes.dispositivos import INICIO_DE_CADEIA, Cadeia, LeitorDeDispositivo, escrever
+from ipsis.citacoes.dispositivos import (
+    INICIO_DE_CADEIA,
+    Cadeia,
+    LeitorDeDispositivo,
+    Nivel,
+    Unidade,
+    Valor,
+    escrever,
+)
 from ipsis.citacoes.normalizacao import ler_dispositivo
+from ipsis.citacoes.numeros import numero_legal
 from ipsis.citacoes.texto import dobrar, frases, paragrafos, regioes_entre_aspas, termina_frase
 from ipsis.config import carregar_config
 from ipsis.dominio import Citacao, MetodoExtracao, TipoCitacao
@@ -37,6 +46,10 @@ _ANAFORA = re.compile(
 )
 _JUNCAO_DE_LISTA = re.compile(r"\s*(?:,\s*(?:(?:e|ou)\s+)?|(?:e|ou)\s+)")
 _DIPLOMA_PRIMEIRO = re.compile(r"\s*,?\s*")
+# Artigo sem rótulo, sem sufixo e sem continuar em outra palavra ("6º", não "6 meses").
+_VAL_ARTIGO_SOLTO = re.compile(
+    r"(?P<num>\d{1,4})\s?[º°ª](?![a-z0-9])|(?P<n2>\d{1,4})(?=\s+d[oa]s?\s)"
+)
 _INICIO_DE_PALAVRA = re.compile(r"(?<![\w/])\w")
 # RN-201: indícios de citação.
 _INDICIO = re.compile(
@@ -55,6 +68,7 @@ class _Achado:
     anafora: bool = False
     grupo: int = -1  # achados da mesma lista ("art. 186 e art. 187 do CC") dividem o grupo
     aspas: list[tuple[int, int]] = field(default_factory=list)
+    solto: bool = False  # artigo sem rótulo numa lista ("arts. 5º, § 2º e 6º"): escrito por extenso
 
 
 @dataclass(slots=True)
@@ -108,6 +122,18 @@ def _extrair_paragrafo(texto: str, f: str, ini: int, fim: int, maximo: int) -> l
             m_larga = _diploma_depois(f, larga, fim, aspas, diplomas) if larga else None
             if larga is not None and m_larga is not None:
                 cadeia, mencao = larga, m_larga
+        if mencao is None:
+            soltos = _artigos_soltos(f, texto, cadeia, fim)
+            m_soltos = _diploma_depois(f, soltos[-1], fim, aspas, diplomas) if soltos else None
+            if m_soltos is not None:
+                # "arts. 5º, § 2º e 6º da CF": o 6º é outro artigo da lista (etapa 6).
+                achados.append(_Achado(cadeia, cadeia.inicio, cadeia.fim))
+                for s in soltos[:-1]:
+                    achados.append(_Achado(s, s.inicio, s.fim, solto=True))
+                ultimo = soltos[-1]
+                achados.append(_Achado(ultimo, ultimo.inicio, m_soltos.fim, m_soltos, solto=True))
+                cursor = m_soltos.fim
+                continue
         achado = _Achado(cadeia, cadeia.inicio, cadeia.fim)
         if mencao is not None:
             achado.diploma, achado.fim = mencao, mencao.fim
@@ -195,6 +221,33 @@ def _diploma_depois(
     )
 
 
+_ARTIGOS_NO_PLURAL = re.compile(r"(?:arts\.?|artigos)(?![a-z])")
+
+
+def _artigos_soltos(f: str, texto: str, cadeia: Cadeia, fim: int) -> list[Cadeia]:
+    """Números soltos depois de uma cadeia que começa por "arts." no plural com um só artigo
+    lido e tem desdobramento ("arts. 5º, § 2º e 6º"): cada número é mais um artigo da lista.
+    Quem chama só aceita se o diploma vier logo depois do último."""
+    primeira = cadeia.unidades[0]
+    if (
+        primeira.nivel is not Nivel.ARTIGO
+        or len(primeira.valores) != 1
+        or len(cadeia.unidades) < 2
+        or not _ARTIGOS_NO_PLURAL.match(f, primeira.inicio)
+    ):
+        return []
+    soltos: list[Cadeia] = []
+    p = cadeia.fim
+    while (s := _JUNCAO_DE_LISTA.match(f, p, fim)) and s.end() > p:
+        m = _VAL_ARTIGO_SOLTO.match(f, s.end(), fim)
+        if m is None:
+            break
+        v = Valor(texto[m.start() : m.end()], numero=numero_legal(m["num"] or m["n2"]))
+        soltos.append(Cadeia([Unidade(Nivel.ARTIGO, [v], m.start(), m.end())], m.start(), m.end()))
+        p = m.end()
+    return soltos
+
+
 def _unidades(achados: list[_Achado], soltas: list[Mencao]) -> list[_Unidade]:
     unidades: list[_Unidade] = []
     grupos: dict[int, _Unidade] = {}
@@ -241,13 +294,15 @@ def _citacoes_do_achado(
     inicio, fim = u.inicio, u.fim
     diploma = texto[x.diploma.inicio : x.diploma.fim] if x.diploma else None
     texto_citado = None
+    posicao: tuple[int | None, int | None] = (None, None)
     if u.simples and len(x.aspas) == 1:
         a, b = x.aspas[0]
         texto_citado = texto[a + 1 : b - 1]
+        posicao = (a + 1, b - 1)
     caminhos = x.cadeia.caminhos(maximo)
     resultado = []
     for caminho in caminhos:
-        if len(caminhos) == 1 and not x.cadeia.multipla:
+        if len(caminhos) == 1 and not x.cadeia.multipla and not x.solto:
             escrito = texto[x.cadeia.inicio : x.cadeia.fim]
         else:
             escrito = escrever(caminho)
@@ -263,6 +318,7 @@ def _citacoes_do_achado(
                     escrito,
                     texto_citado,
                     MetodoExtracao.REGRA,
+                    *posicao,
                 ),
             )
         )
@@ -366,10 +422,16 @@ def _citacoes_do_llm(
             raise _FormatoInvalido("citação vazia")
         if item.diploma_escrito is not None and item.diploma_escrito not in item.trecho:
             raise _FormatoInvalido("diploma fora do trecho")
-        if item.texto_citado is not None and not any(
-            texto[x + 1 : y - 1] == item.texto_citado for x, y in aspas if a <= x and y <= b
-        ):
-            raise _FormatoInvalido("texto citado não está entre aspas na frase")  # RN-206
+        posicao: tuple[int | None, int | None] = (None, None)
+        if item.texto_citado is not None:
+            entre = [
+                (x + 1, y - 1)
+                for x, y in aspas
+                if a <= x and y <= b and texto[x + 1 : y - 1] == item.texto_citado
+            ]
+            if not entre:
+                raise _FormatoInvalido("texto citado não está entre aspas na frase")  # RN-206
+            posicao = entre[0]
         citacoes.append(
             Citacao(
                 p,
@@ -380,6 +442,7 @@ def _citacoes_do_llm(
                 item.dispositivo_escrito,
                 item.texto_citado,
                 MetodoExtracao.LLM,
+                *posicao,
             )
         )
     return citacoes
