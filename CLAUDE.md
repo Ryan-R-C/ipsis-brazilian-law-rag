@@ -80,9 +80,10 @@ uv run python -m ipsis.ingestao --diploma CC --usar-cache   # reconstrói sem ba
 uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
 uv run python -m avaliacao.gerador              # regenera avaliacao/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
 uv run python -m avaliacao.rodar                # grava avaliacao/relatorios/<data>.md e resumo.json (RN-804); --comparar-com <resumo.json> falha se as indevidas subirem (RN-808)
-uv run fastapi dev src/ipsis/api/main.py        # (previsto)
+IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn --factory ipsis.api.main:criar_app_padrao --reload --no-access-log   # API na porta 8000 (RN-702: não sobe sem o provedor; variáveis em .env.example)
 
-cd ../frontend && npm install && npm run dev    # (previsto)
+cd ../frontend && npm install && npm run dev    # Vite, com /api apontando para a porta 8000
+npm run typecheck && npm test && npm run build  # o build em frontend/dist é servido pela API em /
 ```
 
 ## Convenções
@@ -156,6 +157,13 @@ cd ../frontend && npm install && npm run dev    # (previsto)
   - Avaliação: 440/440 iguais ao ouro, 75 correções e 0 indevidas. Isso mede a coerência com as RN, porque o conjunto vem do gerador. O CI compara o `portao_rn808` com o branch de destino.
   - Pendentes: aplicar as correções ao texto (etapa 6); regeneração e busca semântica nos candidatos (etapa 7); LexML para LC e DL; o "6º da CF" em lista mista vira genérica (extração).
   - Próximo passo: etapa 6 (API e aba Verificar texto).
+- 02/12/2026: **Etapa 6 concluída** (API e aba Verificar texto; RN-502, RN-505, RN-601 a RN-605, RN-607, RN-701 a RN-704). Detalhes em `docs/memoria/etapa-6.md`.
+  - `ipsis.api` (FastAPI): `/api/base`, `/api/verificar` (resumo, detalhe com texto oficial e candidatos, correção com posição, texto corrigido) e `/api/reportes` (RN-703, SQLite fora do git). Limite por IP e por dia em memória; nenhum texto em log nem em resposta de erro.
+  - `validador.aplicacao.aplicar_correcoes`: o texto só muda nas correções; no T5, só o miolo das aspas. A `Citacao` guarda a posição do texto citado.
+  - `frontend/` (React + Vite + TypeScript): aba Verificar texto; Perguntar desativada até a etapa 7. CI ganhou o job do frontend.
+  - Decisões do usuário: o aviso da RN-702 usa `IPSIS_LLM_PROVEDOR` (a API não sobe sem ele); lista mista "arts. 5º, § 2º e 6º da CF" lê o número solto como artigo (o plural decide).
+  - Pendentes: histórico no navegador (RN-705), teto de custo (RN-706) e streaming (RN-606) com o LLM na etapa 7; limite por IP é por processo.
+  - Próximo passo: etapa 7 (RAG, aba Perguntar e regeneração, RN-504).
 
 ## Fora de escopo agora
 
