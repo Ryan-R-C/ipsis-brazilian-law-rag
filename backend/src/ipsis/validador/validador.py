@@ -15,8 +15,9 @@ from ipsis.base.diplomas_rn import DIPLOMAS_REVOGADOS
 from ipsis.base.ids import canonizar_id
 from ipsis.citacoes.diplomas import NormaEscrita
 from ipsis.citacoes.escrita import escrever_id
-from ipsis.citacoes.extracao import extrair_por_regra
+from ipsis.citacoes.extracao import ExtratorLLM, extrair
 from ipsis.citacoes.normalizacao import CitacaoNormalizada, normalizar
+from ipsis.citacoes.texto import frases, paragrafos, regioes_entre_aspas
 from ipsis.config import Config, carregar_config
 from ipsis.dominio import (
     Aviso,
@@ -47,6 +48,14 @@ class ConsultaNormas(Protocol):
     def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None: ...
 
 
+class BuscaAfirmacao(Protocol):
+    """RN-405: busca lexical e semântica da frase da afirmação no diploma. Devolve IDs de
+    dispositivos, do mais para o menos parecido. Implementada no RAG (`ipsis.rag`); só ordena
+    candidatos, nunca decide estado (RN-401)."""
+
+    def buscar(self, frase: str, diploma_id: str) -> list[str]: ...
+
+
 @dataclass(frozen=True, slots=True)
 class Validador:
     """RN-402. `validar` aplica os passos em ordem; a primeira condição atendida decide."""
@@ -54,43 +63,61 @@ class Validador:
     indice: IndiceBase
     consulta: ConsultaNormas
     config: Config = field(default_factory=carregar_config)
+    busca: BuscaAfirmacao | None = None  # RN-405; sem ela, só similaridade e vizinhos
 
     # --- Entrada -------------------------------------------------------------------------------
 
-    def verificar_texto(self, texto: str, *, hoje: date | None = None) -> TextoVerificado:
+    def verificar_texto(
+        self,
+        texto: str,
+        *,
+        hoje: date | None = None,
+        extrator_llm: ExtratorLLM | None = None,
+    ) -> TextoVerificado:
         """RN-505: modo Verificar texto. Valida e aplica as correções; sem regeneração."""
         resultados, corrigido = aplicar_correcoes(
-            texto, self.validar_texto(texto, hoje=hoje), max_candidatos=self.config.max_candidatos
+            texto,
+            self.validar_texto(texto, hoje=hoje, extrator_llm=extrator_llm),
+            max_candidatos=self.config.max_candidatos,
         )
         return TextoVerificado(tuple(resultados), corrigido)
 
-    def validar_texto(self, texto: str, *, hoje: date | None = None) -> list[Resultado]:
-        """Extração por regras (RN-201), normalização (RN-3xx) e validação de cada citação
-        expandida (RN-403)."""
+    def validar_texto(
+        self,
+        texto: str,
+        *,
+        hoje: date | None = None,
+        extrator_llm: ExtratorLLM | None = None,
+    ) -> list[Resultado]:
+        """Extração (RN-201: regras primeiro; o LLM, se houver, só no que elas não reconheceram),
+        normalização (RN-3xx) e validação de cada citação expandida (RN-403)."""
         referencia = hoje or self.indice.data_base
-        citacoes = extrair_por_regra(texto, max_intervalo=self.config.max_intervalo)
+        extracao = extrair(
+            texto, extrator_llm=extrator_llm, max_intervalo=self.config.max_intervalo
+        )
         resultados = []
-        for c in citacoes:
+        for c in extracao.citacoes:
             try:
                 n = normalizar(c, hoje=referencia)
             except Exception as e:  # RN-503
                 log.warning("falha na normalização: %s", type(e).__name__)  # sem texto (RN-701)
                 resultados.append(_erro_interno(c))
                 continue
-            resultados.append(self.validar(n))
+            resultados.append(self.validar(n, frase=_frase_da_afirmacao(texto, c)))
         return _sem_correcao_em_trecho_compartilhado(resultados, self.config.max_candidatos)
 
-    def validar(self, n: CitacaoNormalizada) -> Resultado:
-        """RN-402; RN-503: qualquer exceção resulta em DIVERGENTE."""
+    def validar(self, n: CitacaoNormalizada, *, frase: str = "") -> Resultado:
+        """RN-402; RN-503: qualquer exceção resulta em DIVERGENTE. `frase` é a frase da
+        afirmação, sem a citação, para a busca de candidatos (RN-405)."""
         try:
-            return self._aviso_recente(self._validar(n))
+            return self._aviso_recente(self._validar(n, frase))
         except Exception as e:
             log.warning("falha na validação: %s", type(e).__name__)  # sem texto (RN-701)
             return _erro_interno(n.citacao)
 
     # --- RN-402 --------------------------------------------------------------------------------
 
-    def _validar(self, n: CitacaoNormalizada) -> Resultado:
+    def _validar(self, n: CitacaoNormalizada, frase: str) -> Resultado:
         c = n.citacao
         if c.tipo is TipoCitacao.GENERICA:
             return Resultado(
@@ -117,13 +144,13 @@ class Validador:
         citado = normalizar_citado(c.texto_citado) if c.texto_citado else ""
         if n.romano_invalido:  # RN-304
             return self._divergente(
-                n, (TipoErro.T2,), Motivo.ROMANO_INVALIDO, citado, dispositivo_id=None
+                n, (TipoErro.T2,), Motivo.ROMANO_INVALIDO, citado, frase, dispositivo_id=None
             )
         if n.dispositivo_ilegivel or n.caminho is None:  # RN-503
             return Resultado(c, DIVERGENTE, explicacao=explicar(Motivo.ILEGIVEL))
         dispositivo_id = canonizar_id(f"{n.diploma_id}:{n.caminho}")
         if dispositivo_id not in self.indice.dispositivos:
-            return self._passo_3(n, citado)
+            return self._passo_3(n, citado, frase)
         duas = self._duas_leituras(n, dispositivo_id, citado)
         if duas is not None:
             return duas
@@ -137,7 +164,7 @@ class Validador:
                 explicacao=explicar(Motivo.T6, revogado_por=nao_vigente.revogado_por),
             )
         if citado:
-            return self._passo_5(n, dispositivo_id, citado)
+            return self._passo_5(n, dispositivo_id, citado, frase)
         return Resultado(  # passo 6
             c, CONFERIDA, dispositivo_id=dispositivo_id, explicacao=explicar(Motivo.CONFERIDA)
         )
@@ -219,7 +246,7 @@ class Validador:
             explicacao=explicar(Motivo.T7_AMBIGUO, novo=escrever_id(alternativa)),
         )
 
-    def _passo_3(self, n: CitacaoNormalizada, citado: str) -> Resultado:
+    def _passo_3(self, n: CitacaoNormalizada, citado: str, frase: str) -> Resultado:
         """RN-402, passo 3: o dispositivo não existe no diploma."""
         c = n.citacao
         alternativa = self._leitura_alternativa(n)
@@ -245,10 +272,18 @@ class Validador:
                 )
             preferidos = tuple(vigentes)
         return self._divergente(  # 3d
-            n, (TipoErro.T2,), Motivo.T2, citado, dispositivo_id=None, preferidos=preferidos
+            n,
+            (TipoErro.T2,),
+            Motivo.T2,
+            citado,
+            frase,
+            dispositivo_id=None,
+            preferidos=preferidos,
         )
 
-    def _passo_5(self, n: CitacaoNormalizada, dispositivo_id: str, citado: str) -> Resultado:
+    def _passo_5(
+        self, n: CitacaoNormalizada, dispositivo_id: str, citado: str, frase: str
+    ) -> Resultado:
         """RN-402, passo 5: o dispositivo existe, está vigente e há texto citado."""
         c = n.citacao
         trecho_id = self.indice.achar_em(dispositivo_id, citado)
@@ -298,6 +333,7 @@ class Validador:
             (TipoErro.T5,),
             Motivo.T5_DIVERGENTE,
             citado,
+            frase,
             dispositivo_id=dispositivo_id,
             preferidos=preferidos,
         )
@@ -369,11 +405,12 @@ class Validador:
         erros: tuple[TipoErro, ...],
         motivo: Motivo,
         citado: str,
+        frase: str,
         *,
         dispositivo_id: str | None,
         preferidos: tuple[str, ...] = (),
     ) -> Resultado:
-        candidatos = self._candidatos(n, citado, dispositivo_id, preferidos)
+        candidatos = self._candidatos(n, citado, frase, dispositivo_id, preferidos)
         return Resultado(
             n.citacao,
             DIVERGENTE,
@@ -387,20 +424,36 @@ class Validador:
         self,
         n: CitacaoNormalizada,
         citado: str,
+        frase: str,
         dispositivo_id: str | None,
         preferidos: tuple[str, ...],
     ) -> tuple[str, ...]:
-        """RN-405: maior similaridade com o texto citado, depois os artigos vizinhos.
-
-        A busca lexical e semântica da frase da afirmação depende do RAG (etapa 7).
-        """
+        """RN-405: maior similaridade com o texto citado; busca lexical e semântica da frase da
+        afirmação no mesmo diploma; artigos vizinhos. Um candidato nunca vira correção."""
         lista: list[str] = list(preferidos)
         if citado and self._busca_outro(citado):
             lista += self.indice.parecidos(citado, self.config.limiar_similaridade_t5)
+        if self.busca is not None and n.diploma_id is not None and frase.strip():
+            lista += self._buscar(frase, n.diploma_id)
         if n.diploma_id is not None and n.caminho is not None:
             lista += self.indice.vizinhos(n.diploma_id, n.caminho)
         saida = [i for i in _sem_repetir(lista) if i != dispositivo_id]
         return tuple(saida[: self.config.max_candidatos])
+
+    def _buscar(self, frase: str, diploma_id: str) -> list[str]:
+        """RN-405. Falha da busca só tira os candidatos dela (o estado já é DIVERGENTE)."""
+        assert self.busca is not None
+        try:
+            achados = self.busca.buscar(frase, diploma_id)
+        except Exception as e:
+            log.warning("busca de candidatos falhou: %s", type(e).__name__)  # sem texto (RN-701)
+            return []
+        return [
+            a
+            for a in achados
+            if a in self.indice.dispositivos
+            and self.indice.dispositivos[a].diploma_id == diploma_id
+        ]
 
     def _candidatos_t9(self, n: CitacaoNormalizada) -> tuple[str, ...]:
         """RN-402, passo 1e: o dispositivo citado em cada diploma possível da base."""
@@ -435,6 +488,17 @@ class Validador:
 
 
 ORDEM_RN_101 = ("CF", "CC", "CPC", "CP", "CPP", "CLT", "CDC", "CTN", "ECA", "LGPD")
+
+
+def _frase_da_afirmacao(texto: str, c: Citacao) -> str:
+    """RN-405: a frase do texto que contém a citação, sem o trecho da citação."""
+    for ini, fim in paragrafos(texto):
+        if not ini <= c.inicio < fim:
+            continue
+        for a, b in frases(texto, ini, fim, regioes_entre_aspas(texto, ini, fim)):
+            if a <= c.inicio < b:
+                return texto[a : c.inicio] + texto[min(c.fim, b) : b]
+    return ""
 
 
 def _sem_repetir(ids: list[str]) -> list[str]:

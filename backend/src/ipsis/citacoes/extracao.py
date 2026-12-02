@@ -370,11 +370,16 @@ def _cobre(spans: list[tuple[int, int]], p: int) -> bool:
     return any(a <= p < b for a, b in spans)
 
 
-def extrair(texto: str, *, extrator_llm: ExtratorLLM | None = None) -> ResultadoExtracao:
+def extrair(
+    texto: str,
+    *,
+    extrator_llm: ExtratorLLM | None = None,
+    max_intervalo: int | None = None,
+) -> ResultadoExtracao:
     """RN-201: regras primeiro; o LLM só nas frases com indício de citação fora do que as regras
     reconheceram. RN-208: falha ou formato inválido do LLM ignora a frase, sem bloquear o resto.
     """
-    por_regra = extrair_por_regra(texto)
+    por_regra = extrair_por_regra(texto, max_intervalo=max_intervalo)
     especificas = [(c.inicio, c.fim) for c in por_regra if c.tipo is TipoCitacao.ESPECIFICA]
     cobertos = [(c.inicio, c.fim) for c in por_regra]
     f = dobrar(texto)

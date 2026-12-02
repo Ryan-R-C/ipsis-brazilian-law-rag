@@ -4,8 +4,11 @@ version = "0.1.0"
 description = "Ipsis: toda citação, ipsis litteris. RAG jurídico com validação determinística de citações."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "anthropic>=2.16.0",
     "fastapi>=0.165.0",
+    "fastembed>=0.9.1",
     "httpx>=0.27",
+    "numpy>=2.5.5",
     "uvicorn>=0.55.0",
 ]
 
