@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { verificar, type RespostaBase, type RespostaVerificar } from "../api";
+import { contarCaracteres } from "../marcas";
 import { TEXTOS } from "../textos";
 import { Detalhe } from "./Detalhe";
 import { Resumo } from "./Resumo";
@@ -16,7 +17,8 @@ export function VerificarTexto({ base }: { base: RespostaBase }) {
   const [conferindo, setConferindo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
-  const longo = texto.length > base.limite_caracteres;
+  const tamanho = contarCaracteres(texto); // como o backend conta (RN-704)
+  const longo = tamanho > base.limite_caracteres;
 
   const enviar = async (ev: FormEvent) => {
     ev.preventDefault();
@@ -60,7 +62,7 @@ export function VerificarTexto({ base }: { base: RespostaBase }) {
         />
         <div className="entrada-rodape">
           <span className={longo ? "contador excedido" : "contador"} aria-live="polite">
-            {TEXTOS.caracteres(texto.length, base.limite_caracteres)}
+            {TEXTOS.caracteres(tamanho, base.limite_caracteres)}
           </span>
           <button type="submit" disabled={conferindo || !texto.trim() || longo}>
             {conferindo ? TEXTOS.verificando : TEXTOS.botaoVerificar}

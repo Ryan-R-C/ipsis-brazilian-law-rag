@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Citacao } from "../api";
 import { VISUAL } from "../estados";
-import { estadoDoGrupo, marcas } from "../marcas";
+import { estadoDoGrupo, marcas, paraUtf16 } from "../marcas";
 import { TEXTOS } from "../textos";
 
 interface Props {
@@ -25,7 +25,8 @@ export function Troca({ original, novo }: { original: string; novo: string }) {
   );
 }
 
-export function TextoMarcado({ texto, citacoes, selecionada, aoSelecionar }: Props) {
+export function TextoMarcado({ texto, citacoes: originais, selecionada, aoSelecionar }: Props) {
+  const citacoes = paraUtf16(texto, originais);
   const partes: ReactNode[] = [];
   let pos = 0;
   for (const m of marcas(citacoes)) {

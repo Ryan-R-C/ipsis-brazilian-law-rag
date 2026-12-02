@@ -46,3 +46,29 @@ export function marcas(citacoes: Citacao[]): Marca[] {
   }
   return saida;
 }
+
+/** Quantos caracteres o backend conta (code points, como `len()` no Python). */
+export function contarCaracteres(texto: string): number {
+  let n = 0;
+  for (const _ of texto) n++;
+  return n;
+}
+
+/** As posições da API são em code points; `String.slice` usa unidades UTF-16. Um emoji antes
+ * de uma citação deslocaria as marcas sem esta conversão. */
+export function paraUtf16(texto: string, citacoes: Citacao[]): Citacao[] {
+  const mapa: number[] = [];
+  let u = 0;
+  for (const ch of texto) {
+    mapa.push(u);
+    u += ch.length;
+  }
+  mapa.push(u);
+  const conv = (p: number) => mapa[Math.min(p, mapa.length - 1)];
+  return citacoes.map((c) => ({
+    ...c,
+    inicio: conv(c.inicio),
+    fim: conv(c.fim),
+    correcao: c.correcao ? { ...c.correcao, inicio: conv(c.correcao.inicio), fim: conv(c.correcao.fim) } : null,
+  }));
+}

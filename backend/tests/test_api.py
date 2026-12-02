@@ -202,6 +202,8 @@ def test_rn701_texto_nao_vai_para_log(
         raise ValueError(SENTINELA)
 
     monkeypatch.setattr(Validador, "verificar_texto", falhar)
+    # Cliente que relança o que escapar da aplicação, como o servidor (uvicorn) registraria.
+    cliente = TestClient(cliente.app, raise_server_exceptions=True)
     r = cliente.post("/api/verificar", json={"texto": SENTINELA})
     assert r.status_code == 500 and SENTINELA not in r.text
     assert caplog.records, "o erro deve ser registrado (só o tipo)"
@@ -255,3 +257,48 @@ def test_rn605_textos_da_api_sem_vocabulario_proibido() -> None:
     for t in fixos:
         for proibido in textos.VOCABULARIO_PROIBIDO:
             assert proibido not in t.lower(), t
+
+
+def test_rn704_corpo_chunked_tambem_tem_limite(tmp_path: Path, relogio: Relogio) -> None:
+    ctx = _contexto(tmp_path, relogio, limite_caracteres_entrada=20)
+    cliente = TestClient(criar_app(ctx))
+
+    def pedacos() -> Any:
+        yield b'{"texto": "'
+        for _ in range(100):
+            yield b"x" * 50
+        yield b'"}'
+
+    r = cliente.post(
+        "/api/verificar", content=pedacos(), headers={"content-type": "application/json"}
+    )
+    assert r.status_code == 413
+
+
+def test_rn704_ipv6_conta_por_bloco_64(tmp_path: Path, relogio: Relogio) -> None:
+    ctx = _contexto(tmp_path, relogio, limite_requisicoes_por_ip_dia=1)
+    ctx.ambiente = AmbienteApi(PROVEDOR, confiar_proxy=True, dir_frontend=tmp_path / "sem")
+    cliente = TestClient(criar_app(ctx))
+
+    def post(ip: str) -> int:
+        h = {"X-Forwarded-For": ip}
+        return cliente.post("/api/verificar", json={"texto": "a"}, headers=h).status_code
+
+    assert post("2001:db8:1:2::1") == 200
+    assert post("2001:db8:1:2::ffff") == 429  # mesmo /64
+    assert post("2001:db8:1:3::1") == 200
+
+
+def test_rn703_reportes_tem_limite_por_ip(tmp_path: Path, relogio: Relogio) -> None:
+    ctx = _contexto(tmp_path, relogio)
+    ctx.limite_reportes = LimitePorIP(1, relogio)
+    cliente = TestClient(criar_app(ctx))
+    pedido = {
+        "dispositivo_id": "CC:art2",
+        "estado": "CORRIGIDA",
+        "erros": ["T3"],
+        "acao": "ACEITAR",
+    }
+    assert cliente.post("/api/reportes", json=pedido).status_code == 204
+    assert cliente.post("/api/reportes", json=pedido).status_code == 429
+    assert len(ctx.reportes.listar()) == 1

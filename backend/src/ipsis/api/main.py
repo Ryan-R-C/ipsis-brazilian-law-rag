@@ -6,6 +6,7 @@ RN-701: nenhum texto do usuário vai para log. Os handlers de erro respondem com
 e registram só o tipo da exceção; os erros de validação da entrada não devolvem o texto.
 """
 
+import ipaddress
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -14,9 +15,9 @@ from datetime import date
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ipsis.api import esquemas as e
 from ipsis.api.ambiente import AmbienteApi, carregar_ambiente
@@ -43,6 +44,9 @@ from ipsis.validador.validador import ConsultaNormas, Validador
 
 log = logging.getLogger(__name__)
 
+# Reportes por IP e por dia, à parte das verificações (não é parâmetro das RN: só evita que
+# a tabela da RN-703 cresça sem limite).
+REPORTES_POR_VERIFICACAO = 10
 MAX_LINHAS_DETALHE = 300  # RN-602: texto oficial no detalhe (artigos longos são cortados)
 BYTES_POR_CARACTERE = 12  # pior caso em JSON ("😀" para um caractere)
 
@@ -54,23 +58,70 @@ class Contexto:
     limite: LimitePorIP
     reportes: Reportes
     hoje: Callable[[], date] = hoje_no_brasil
+    limite_reportes: LimitePorIP | None = None
 
 
 class _LimiteDeCorpo:
-    """RN-704: recusa corpo muito maior que o limite de caracteres antes de ler o JSON."""
+    """RN-704: recusa corpo muito maior que o limite de caracteres antes de ler o JSON. Conta os
+    bytes recebidos, para valer também sem Content-Length (corpo chunked)."""
 
     def __init__(self, app: ASGIApp, maximo: int) -> None:
         self.app, self.maximo = app, maximo
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http":
-            cabecalhos = dict(scope.get("headers") or [])
-            tamanho = cabecalhos.get(b"content-length")
-            if tamanho is not None and tamanho.isdigit() and int(tamanho) > self.maximo:
+        if scope["type"] != "http" or scope["method"] not in {"POST", "PUT", "PATCH"}:
+            await self.app(scope, receive, send)
+            return
+        partes: list[bytes] = []
+        total = 0
+        while True:
+            msg = await receive()
+            if msg["type"] == "http.disconnect":
+                return
+            corpo = msg.get("body", b"")
+            total += len(corpo)
+            if total > self.maximo:
                 resposta = JSONResponse({"detalhe": "Texto grande demais."}, status_code=413)
                 await resposta(scope, receive, send)
                 return
-        await self.app(scope, receive, send)
+            partes.append(corpo)
+            if not msg.get("more_body", False):
+                break
+        entregue = False
+
+        async def reler() -> Message:
+            nonlocal entregue
+            if not entregue:
+                entregue = True
+                return {"type": "http.request", "body": b"".join(partes), "more_body": False}
+            return await receive()
+
+        await self.app(scope, reler, send)
+
+
+class _ErroSemTexto:
+    """RN-701: captura a exceção antes do Starlette, que a relançaria para o servidor (o
+    uvicorn registra o traceback com a mensagem, que pode conter texto do usuário). Aqui só o
+    tipo vai para o log."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        iniciada = False
+
+        async def enviar(msg: Message) -> None:
+            nonlocal iniciada
+            if msg["type"] == "http.response.start":
+                iniciada = True
+            await send(msg)
+
+        try:
+            await self.app(scope, receive, enviar)
+        except Exception as exc:
+            log.error("erro na API: %s", type(exc).__name__)  # sem texto (RN-701)
+            if scope["type"] == "http" and not iniciada:
+                await JSONResponse({"detalhe": ERRO_INTERNO}, status_code=500)(scope, receive, send)
 
 
 class _ConsultaComMemoria:
@@ -119,27 +170,32 @@ def criar_app_padrao() -> FastAPI:
 def _ip(request: Request, confiar_proxy: bool) -> str:
     """RN-704. Atrás de proxy confiável, o último endereço do X-Forwarded-For é o que o proxy
     viu; os anteriores podem ter sido escritos pelo cliente."""
+    ip = request.client.host if request.client else "desconhecido"
     if confiar_proxy:
         encaminhado = request.headers.get("x-forwarded-for")
         if encaminhado:
-            return encaminhado.split(",")[-1].strip()
-    return request.client.host if request.client else "desconhecido"
+            ip = encaminhado.split(",")[-1].strip()
+    try:
+        endereco = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if endereco.version == 6:  # um /64 costuma ser de um só cliente
+        return str(ipaddress.ip_network(f"{endereco}/64", strict=False))
+    return str(endereco)
 
 
 def criar_app(ctx: Contexto) -> FastAPI:
     config = ctx.validador.config
     indice = ctx.validador.indice
+    limite_reportes = ctx.limite_reportes or LimitePorIP(
+        ctx.limite.limite * REPORTES_POR_VERIFICACAO, ctx.hoje
+    )
     app = FastAPI(title="Ipsis", docs_url="/api/docs", openapi_url="/api/openapi.json")
 
     @app.exception_handler(RequestValidationError)
     async def _entrada_invalida(_: Request, exc: RequestValidationError) -> JSONResponse:
         # RN-701: a resposta padrão do FastAPI repete a entrada; aqui, nada dela volta.
         return JSONResponse({"detalhe": ENTRADA_INVALIDA}, status_code=422)
-
-    @app.exception_handler(Exception)
-    async def _erro(_: Request, exc: Exception) -> JSONResponse:
-        log.error("erro na API: %s", type(exc).__name__)  # sem texto (RN-701)
-        return JSONResponse({"detalhe": ERRO_INTERNO}, status_code=500)
 
     def detalhe(dispositivo_id: str) -> e.DispositivoDetalhe | None:
         d = indice.dispositivos.get(dispositivo_id)
@@ -234,9 +290,12 @@ def criar_app(ctx: Contexto) -> FastAPI:
             texto_corrigido=v.texto_corrigido,
         )
 
-    @app.post("/api/reportes", status_code=204)
-    def reportar(pedido: e.PedidoReporte) -> None:
+    @app.post("/api/reportes", status_code=204, response_class=Response)
+    def reportar(pedido: e.PedidoReporte, request: Request) -> Response:
         """RN-703."""
+        if not limite_reportes.registrar(_ip(request, ctx.ambiente.confiar_proxy)):
+            mensagem = LIMITE_DIARIO.format(limite=limite_reportes.limite)
+            return JSONResponse({"detalhe": mensagem}, status_code=429)
         if pedido.dispositivo_id not in indice.dispositivos:
             raise RequestValidationError([])
         ctx.reportes.guardar(
@@ -248,10 +307,12 @@ def criar_app(ctx: Contexto) -> FastAPI:
                 ctx.hoje(),
             )
         )
+        return Response(status_code=204)
 
     if ctx.ambiente.dir_frontend.is_dir():
         app.mount("/", StaticFiles(directory=ctx.ambiente.dir_frontend, html=True), name="web")
 
     maximo = config.limite_caracteres_entrada * BYTES_POR_CARACTERE + 1024
     app.add_middleware(_LimiteDeCorpo, maximo=maximo)
+    app.add_middleware(_ErroSemTexto)  # o mais externo dos nossos
     return app

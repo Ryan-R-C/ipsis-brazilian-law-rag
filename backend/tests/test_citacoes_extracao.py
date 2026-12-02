@@ -422,3 +422,21 @@ def test_rn206_llm_texto_citado_com_posicao() -> None:
     ]
     assert c.inicio_texto_citado is not None and c.fim_texto_citado is not None
     assert texto[c.inicio_texto_citado : c.fim_texto_citado] == "frase qualquer"
+
+
+def test_rn206_lista_mista_com_diploma_antes_nao_recebe_texto_citado() -> None:
+    """Achado da revisão da etapa 6: o item solto virava citação simples e levava as aspas."""
+    cs = extrair_por_regra(
+        "Na forma do CC, arts. 5º, parágrafo único e 6º do CC, “frase qualquer”."
+    )
+    especificas = [c for c in cs if c.tipo is TipoCitacao.ESPECIFICA]
+    assert len(especificas) == 2
+    assert [c.texto_citado for c in especificas] == [None, None]
+    assert len({(c.inicio, c.fim) for c in especificas}) == 1
+
+
+def test_rn203_numero_solto_com_milhar_ou_sufixo_e_ano_nao() -> None:
+    assert ids("Ver arts. 1.009, § 1º e 1.015 do CPC.") == ["CPC:art1009.par1", "CPC:art1015"]
+    assert ids("Ver arts. 5º, § 2º e 6º-A da CF.") == ["CF:art5.par2", "CF:art6A"]
+    # Número de quatro dígitos sem ponto é ano, não artigo.
+    assert "CF:art1988" not in ids("Ver arts. 5º, § 2º, 1988 da CF.")

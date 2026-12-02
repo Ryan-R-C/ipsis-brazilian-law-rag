@@ -46,10 +46,13 @@ _ANAFORA = re.compile(
 )
 _JUNCAO_DE_LISTA = re.compile(r"\s*(?:,\s*(?:(?:e|ou)\s+)?|(?:e|ou)\s+)")
 _DIPLOMA_PRIMEIRO = re.compile(r"\s*,?\s*")
-# Artigo sem rótulo, sem sufixo e sem continuar em outra palavra ("6º", não "6 meses").
+# Artigo sem rótulo ("6º", "1.015 do", "6º-A"); não "6 meses" nem um ano ("1988 da").
 _VAL_ARTIGO_SOLTO = re.compile(
-    r"(?P<num>\d{1,4})\s?[º°ª](?![a-z0-9])|(?P<n2>\d{1,4})(?=\s+d[oa]s?\s)"
+    r"(?P<num>\d{1,3}(?:\.\d{3})*)(?:\s?[º°ª])?(?:-(?P<suf>[a-z]))?"
+    r"(?:(?<=[º°ª])|(?<=-[a-z])|(?=\s+d[oa]s?\s))(?![a-z0-9])"
 )
+# Grupos da lista mista ficam longe dos índices que o passo 3 usa como grupo.
+_GRUPO_DE_LISTA_MISTA = 1_000_000
 _INICIO_DE_PALAVRA = re.compile(r"(?<![\w/])\w")
 # RN-201: indícios de citação.
 _INDICIO = re.compile(
@@ -126,12 +129,16 @@ def _extrair_paragrafo(texto: str, f: str, ini: int, fim: int, maximo: int) -> l
             soltos = _artigos_soltos(f, texto, cadeia, fim)
             m_soltos = _diploma_depois(f, soltos[-1], fim, aspas, diplomas) if soltos else None
             if m_soltos is not None:
-                # "arts. 5º, § 2º e 6º da CF": o 6º é outro artigo da lista (etapa 6).
-                achados.append(_Achado(cadeia, cadeia.inicio, cadeia.fim))
+                # "arts. 5º, § 2º e 6º da CF": o 6º é outro artigo da lista (etapa 6). O grupo
+                # nasce aqui, para nenhum item virar citação simples e levar aspas (RN-206).
+                grupo = _GRUPO_DE_LISTA_MISTA + len(achados)
+                achados.append(_Achado(cadeia, cadeia.inicio, cadeia.fim, grupo=grupo))
                 for s in soltos[:-1]:
-                    achados.append(_Achado(s, s.inicio, s.fim, solto=True))
+                    achados.append(_Achado(s, s.inicio, s.fim, grupo=grupo, solto=True))
                 ultimo = soltos[-1]
-                achados.append(_Achado(ultimo, ultimo.inicio, m_soltos.fim, m_soltos, solto=True))
+                achados.append(
+                    _Achado(ultimo, ultimo.inicio, m_soltos.fim, m_soltos, grupo=grupo, solto=True)
+                )
                 cursor = m_soltos.fim
                 continue
         achado = _Achado(cadeia, cadeia.inicio, cadeia.fim)
@@ -242,7 +249,11 @@ def _artigos_soltos(f: str, texto: str, cadeia: Cadeia, fim: int) -> list[Cadeia
         m = _VAL_ARTIGO_SOLTO.match(f, s.end(), fim)
         if m is None:
             break
-        v = Valor(texto[m.start() : m.end()], numero=numero_legal(m["num"] or m["n2"]))
+        v = Valor(
+            texto[m.start() : m.end()],
+            numero=numero_legal(m["num"]),
+            sufixo=(m["suf"] or "").upper(),
+        )
         soltos.append(Cadeia([Unidade(Nivel.ARTIGO, [v], m.start(), m.end())], m.start(), m.end()))
         p = m.end()
     return soltos
