@@ -101,3 +101,23 @@ def explicar(motivo: Motivo, **campos: object) -> str:
 def templates() -> list[str]:
     """Todos os templates e complementos (para os testes da RN-605)."""
     return [*_TEMPLATES.values(), *_COMPLEMENTOS.values()]
+
+
+# RN-602: erros e avisos em linguagem simples (nomes da seção 2 das RN).
+NOMES_DE_ERRO = {
+    "T1": "Diploma inexistente",
+    "T2": "Dispositivo inexistente",
+    "T3": "Número trocado",
+    "T4": "Diploma trocado",
+    "T5": "Texto citado divergente",
+    "T6": "Revogado ou alterado",
+    "T7": "Hierarquia errada",
+    "T8": "Afirmação sem suporte",
+    "T9": "Referência ambígua",
+}
+
+NOMES_DE_AVISO = {
+    "ALTERACAO_RECENTE": "Alterado recentemente",
+    "VERIFICACAO_INCOMPLETA": "Verificação incompleta",
+    "REDACAO_ALTERADA": "Redação alterada",
+}
