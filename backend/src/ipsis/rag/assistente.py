@@ -187,10 +187,21 @@ class Assistente:
             versao, texto, self.validador.verificar_texto(texto, extrator_llm=extrator)
         )
 
-    def responder(self, pergunta: str) -> Iterator[Evento]:
+    def _pedido(self, pergunta: str) -> list[Mensagem]:
         artigos = self.recuperador.recuperar(pergunta, K_ARTIGOS)
-        pedido = PEDIDO.format(contexto=self._contexto(artigos), pergunta=pergunta)
-        mensagens: list[Mensagem] = [("user", pedido)]
+        return [("user", PEDIDO.format(contexto=self._contexto(artigos), pergunta=pergunta))]
+
+    def rascunho(self, pergunta: str) -> str:
+        """RN-807, versão "RAG sem validador": a mesma recuperação e o mesmo pedido de
+        `responder`, sem validação nem regeneração."""
+        return "".join(
+            self.modelo.gerar(
+                SISTEMA.format(data_base=self._indice.data_base), self._pedido(pergunta)
+            )
+        )
+
+    def responder(self, pergunta: str) -> Iterator[Evento]:
+        mensagens = self._pedido(pergunta)
         texto = ""
         for item in self._gerar(1, mensagens):
             if isinstance(item, str):

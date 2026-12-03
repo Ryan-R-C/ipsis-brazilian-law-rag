@@ -104,7 +104,7 @@ class Validador:
                 log.warning("falha na normalização: %s", type(e).__name__)  # sem texto (RN-701)
                 resultados.append(_erro_interno(c))
                 continue
-            resultados.append(self.validar(n, frase=_frase_da_afirmacao(texto, c)))
+            resultados.append(self.validar(n, frase=frase_da_afirmacao(texto, c)))
         return _sem_correcao_em_trecho_compartilhado(resultados, self.config.max_candidatos)
 
     def validar(self, n: CitacaoNormalizada, *, frase: str = "") -> Resultado:
@@ -512,7 +512,7 @@ def _sem_correcao_do_llm(r: Resultado, max_candidatos: int) -> Resultado:
     )
 
 
-def _frase_da_afirmacao(texto: str, c: Citacao) -> str:
+def frase_da_afirmacao(texto: str, c: Citacao) -> str:
     """RN-405: a frase do texto que contém a citação, sem o trecho da citação."""
     for ini, fim in paragrafos(texto):
         if not ini <= c.inicio < fim:
