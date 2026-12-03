@@ -84,7 +84,7 @@ class RepoFalso:
     diplomas: list[Diploma]
     dispositivos: list[Dispositivo]
     blocos: list[BlocoAlteracao] = field(default_factory=list)
-    estrutura: frozenset[str] = frozenset()
+    estrutura: dict[str, str] = field(default_factory=dict)
 
     def listar_diplomas(self) -> list[Diploma]:
         return self.diplomas
@@ -107,7 +107,7 @@ class RepoFalso:
     def blocos_alteracao(self) -> list[BlocoAlteracao]:
         return self.blocos
 
-    def estrutura_fora_do_padrao(self) -> frozenset[str]:
+    def estrutura_fora_do_padrao(self) -> dict[str, str]:
         return self.estrutura
 
 
@@ -394,7 +394,7 @@ def test_rn402_dispositivo_sem_id_canonico_fora_da_base(indice: IndiceBase) -> N
 
 def test_rn402_bloqueio_por_estrutura_fora_do_padrao() -> None:
     """RN-402 v1.6: o achado é de estrutura fora do padrão (RN-105): sem correção."""
-    indice = IndiceBase(replace(_repo(), estrutura=frozenset({"CC:art3"})))
+    indice = IndiceBase(replace(_repo(), estrutura={"CC:art3": "CC:art2.alia"}))
     r = _r(indice, _cit("CC", "art99", F_ART3))  # passo 3b
     assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T3,), None)
     assert r.candidatos == ("CC:art3",)
@@ -406,6 +406,44 @@ def test_rn402_bloqueio_por_estrutura_fora_do_padrao() -> None:
     # Sem a lista, o mesmo caso corrige (controle).
     r = _r(IndiceBase(_repo()), _cit("CC", "art99", F_ART3))
     assert r.estado is C.CORRIGIDA
+
+
+def test_rn402_v17_bloqueio_do_ancestral_de_dispositivo_listado() -> None:
+    indice = IndiceBase(replace(_repo(), estrutura={"CC:art1.inc1": "CC:art1.alia.inc1"}))
+    citado = F_ART1 + " " + F_ART1_INC1  # o achado é o art. 1º, pai do listado
+    for caminho in ("art99", "art2"):  # passos 3b e 5b
+        r = _r(indice, _cit("CC", caminho, citado))
+        assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T3,), None), caminho
+        assert r.candidatos == ("CC:art1",)
+    r = _r(IndiceBase(_repo()), _cit("CC", "art99", citado))  # controle
+    assert r.estado is C.CORRIGIDA
+
+
+def test_rn402_v17_citacao_de_estrutura_fora_do_padrao_fora_da_base() -> None:
+    indice = IndiceBase(replace(_repo(), estrutura={"CC:art1.inc1": "CC:art1.alia.inc1"}))
+    for caminho, texto in (
+        ("art1.inc1", None),  # o listado
+        ("art1.inc1", F_ART1_INC1),
+        ("art1.alia.inc1", None),  # a posição na fonte
+        ("art1.alia.inc1", F_ART3),
+    ):
+        r = _r(indice, _cit("CC", caminho, texto))
+        assert (r.estado, r.erros, r.avisos, r.correcao) == (
+            C.FORA_DA_BASE,
+            (),
+            (Aviso.VERIFICACAO_INCOMPLETA,),
+            None,
+        ), caminho
+    assert _r(indice, _cit("CC", "art1.inc2")).estado is C.CONFERIDA  # vizinho não listado
+
+
+def test_rn402_v17_passo_3a_nao_corrige_para_listado() -> None:
+    indice = IndiceBase(replace(_repo(), estrutura={"CC:art1.inc2": "CC:art1.alia.inc2"}))
+    n = _cit("CC", "art1.par2", hierarquia_impossivel=True, caminho_alternativo="art1.inc2")
+    r = _r(indice, n)
+    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T7,), None)
+    assert r.candidatos == ("CC:art1.inc2",)
+    assert _r(IndiceBase(_repo()), n).estado is C.CORRIGIDA  # controle
 
 
 def test_rn304_romano_invalido_e_t2(indice: IndiceBase) -> None:
@@ -634,10 +672,23 @@ def test_rn402_v16_casos_da_revisao_na_base_real(indice_real: IndiceBase) -> Non
         (c,) = extrair_por_regra(f"O CP, art. {escrito}, diz “{vizinho}”.")
         r = v.validar(normalizar(c, hoje=BASE))
         assert (r.estado, r.correcao) == (C.FORA_DA_BASE, None), escrito
-    assert indice_real.estrutura_fora_do_padrao == {f"CLT:art652.inc{i}" for i in range(1, 6)}
-    texto = indice_real.dispositivos["CLT:art652.inc1"].texto
-    for escrito in ("art. 652, alínea a, inciso I", "art. 652, alínea a"):
-        (c,) = extrair_por_regra(f"O {escrito} da CLT diz “{texto}”.")
+    assert set(indice_real.estrutura_fora_do_padrao) == {f"CLT:art652.inc{i}" for i in range(1, 6)}
+    d = indice_real.dispositivos
+    inc1, inc2 = d["CLT:art652.inc1"].texto, d["CLT:art652.inc2"].texto
+    alia = d["CLT:art652.alia"].texto
+    casos = [  # (escrito, texto citado, estado, erros, candidatos)
+        ("art. 652, alínea a", inc1, C.DIVERGENTE, (T.T3,), ("CLT:art652.inc1",)),
+        ("art. 652, alínea a", f"{alia} {inc1}", C.DIVERGENTE, (T.T3,), ("CLT:art652",)),
+        ("art. 652, alínea a", f"{inc1} {inc2}", C.DIVERGENTE, (T.T3,), ("CLT:art652",)),
+        ("art. 652, § II", None, C.DIVERGENTE, (T.T7,), ("CLT:art652.inc2",)),
+        ("art. 652, alínea a, inciso I", None, C.FORA_DA_BASE, (), ()),
+        ("art. 652, alínea a, inciso I", f"{alia} {inc1}", C.FORA_DA_BASE, (), ()),
+        ("art. 652, I", None, C.FORA_DA_BASE, (), ()),
+        ("inciso I da alínea a do art. 652", None, C.FORA_DA_BASE, (), ()),
+    ]
+    for escrito, texto, estado, erros, candidatos in casos:
+        aspas = f" “{texto}”" if texto else ""
+        (c,) = extrair_por_regra(f"O {escrito}, da CLT diz{aspas}.")
         r = v.validar(normalizar(c, hoje=BASE))
-        assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T3,), None), escrito
-        assert r.candidatos == ("CLT:art652.inc1",)
+        assert (r.estado, r.erros, r.correcao) == (estado, erros, None), (escrito, texto)
+        assert r.candidatos[: len(candidatos)] == candidatos, (escrito, texto)

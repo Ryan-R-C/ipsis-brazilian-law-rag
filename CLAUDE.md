@@ -200,9 +200,9 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
   - 2c: 440 casos sobre os 12 diplomas; o gerador passou a respeitar a RN-406 (só vigentes fora de diploma revogado contam como ambiguidade). Avaliação: 440/440, 75 correções e 0 indevidas. Testes: 727 no backend.
   - Pendentes: data pelo LexML quando a anotação só traz o ano; linhas sem rótulo (tabelas, fórmulas) ficam fora e são contadas; CPP arts. 194 e 611 ausentes da fonte; conferência humana por amostragem.
   - Próximo passo: o que falta depende de chave do provedor (linhas de base, T8) ou de rotulagem humana (RN-802).
-- 03/12/2026: RN v1.6 (decisões do usuário sobre os casos da segunda revisão). Detalhes em `docs/memoria/etapa-2b.md`.
+- 03/12/2026: RN v1.6 e v1.7 (decisões do usuário sobre os casos da segunda e da terceira revisão). Detalhes em `docs/memoria/etapa-2b.md`.
   - Sufixo encadeado ("art. 359-M-A"): a extração não corta; a citação vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA.
-  - Estrutura fora do padrão (CLT, art. 652, incisos da alínea a): listada no relatório da ingestão; nos passos 3b e 5b não há correção para esses dispositivos (DIVERGENTE).
+  - Estrutura fora do padrão (CLT, art. 652, incisos da alínea a): listada no relatório da ingestão com a posição na fonte. RN v1.7: citá-los vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA, e nenhum passo corrige para eles nem para o artigo que os contém (DIVERGENTE).
   - Avaliação: 440/440, 75 correções e 0 indevidas.
 
 ## Fora de escopo agora

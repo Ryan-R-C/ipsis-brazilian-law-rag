@@ -46,7 +46,7 @@ class RepositorioBase(Protocol):
 
     def blocos_alteracao(self) -> list[BlocoAlteracao]: ...
 
-    def estrutura_fora_do_padrao(self) -> frozenset[str]: ...
+    def estrutura_fora_do_padrao(self) -> dict[str, str]: ...
 
 
 _ESQUEMA = """
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS bloco_alteracao (
     dados TEXT NOT NULL,
     PRIMARY KEY (diploma_id, ordem)
 );
-CREATE TABLE IF NOT EXISTS estrutura_fora_do_padrao (id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS estrutura_fora_do_padrao (id TEXT PRIMARY KEY, na_fonte TEXT NOT NULL);
 """
 
 
@@ -105,8 +105,8 @@ class SqliteRepositorio:
                     ),
                 )
             con.executemany(
-                "INSERT INTO estrutura_fora_do_padrao VALUES (?)",
-                ((id_,) for id_ in ler_estrutura_fora_do_padrao(dir_base)),
+                "INSERT INTO estrutura_fora_do_padrao VALUES (?, ?)",
+                ler_estrutura_fora_do_padrao(dir_base).items(),
             )
         return cls(con)
 
@@ -156,7 +156,8 @@ class SqliteRepositorio:
         linhas = self._con.execute("SELECT dados FROM bloco_alteracao ORDER BY diploma_id, ordem")
         return [BlocoAlteracao(**json.loads(dados)) for (dados,) in linhas]
 
-    def estrutura_fora_do_padrao(self) -> frozenset[str]:
-        """RN-105 v1.6: dispositivos que a fonte põe numa hierarquia fora da RN-303."""
-        linhas = self._con.execute("SELECT id FROM estrutura_fora_do_padrao")
-        return frozenset(id_ for (id_,) in linhas)
+    def estrutura_fora_do_padrao(self) -> dict[str, str]:
+        """RN-105 v1.7: dispositivos que a fonte põe numa hierarquia fora da RN-303 (ID na base
+        → posição na fonte)."""
+        linhas = self._con.execute("SELECT id, na_fonte FROM estrutura_fora_do_padrao")
+        return dict(linhas.fetchall())

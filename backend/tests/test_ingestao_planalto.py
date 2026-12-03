@@ -546,18 +546,22 @@ def test_rn303_planalto_alinea_continua_a_lista_depois_de_incisos() -> None:
     d = _por_id(r)
     assert d["TESTE:art1.alib"].texto == "texto E." and not r.relatorio.erros
     # RN-105 v1.6: os incisos da alínea a ficam no artigo e vão para a lista do relatório.
-    assert r.relatorio.estrutura_fora_do_padrao == ["TESTE:art1.inc1", "TESTE:art1.inc2"]
+    # RN-105 v1.7: com a posição de cada um na fonte.
+    assert r.relatorio.estrutura_fora_do_padrao == {
+        "TESTE:art1.inc1": "TESTE:art1.alia.inc1",
+        "TESTE:art1.inc2": "TESTE:art1.alia.inc2",
+    }
 
 
 def test_rn105_planalto_estrutura_fora_do_padrao_na_base() -> None:
     """CLT, art. 652: os cinco incisos da alínea a ficam no artigo e são listados."""
     relatorio = json.loads((DIR_BASE / "relatorio_ingestao.json").read_text("utf-8"))
-    assert relatorio["CLT"]["estrutura_fora_do_padrao"] == [
-        f"CLT:art652.inc{i}" for i in range(1, 6)
-    ]
+    assert relatorio["CLT"]["estrutura_fora_do_padrao"] == {
+        f"CLT:art652.inc{i}": f"CLT:art652.alia.inc{i}" for i in range(1, 6)
+    }
     for diploma_id in PLANALTO:
         if diploma_id != "CLT":
-            assert relatorio[diploma_id]["estrutura_fora_do_padrao"] == [], diploma_id
+            assert relatorio[diploma_id]["estrutura_fora_do_padrao"] == {}, diploma_id
 
 
 def test_rn303_planalto_alinea_que_saltaria_outro_pai_vira_erro() -> None:

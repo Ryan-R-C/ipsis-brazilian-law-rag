@@ -46,8 +46,18 @@ class IndiceBase:
         for diploma_id in sorted(self.diplomas):
             self._indexar(diploma_id, repo.listar_dispositivos(diploma_id))
         self.blocos: list[BlocoAlteracao] = repo.blocos_alteracao()
-        # RN-105 v1.6: destinos sem correção nos passos 3b e 5b.
-        self.estrutura_fora_do_padrao: frozenset[str] = frozenset(repo.estrutura_fora_do_padrao())
+        # RN-105 v1.7: ID na base → posição na fonte (RN-402: citação fora da base e bloqueios).
+        self.estrutura_fora_do_padrao: dict[str, str] = repo.estrutura_fora_do_padrao()
+        # A extração ordena os níveis pela RN-303 ("alínea a, inciso I" vira `inc1.alia`), então a
+        # posição na fonte é comparada pelos segmentos, sem a ordem.
+        self.posicoes_na_fonte: frozenset[tuple[str, ...]] = frozenset(
+            segmentos_sem_ordem(f) for f in self.estrutura_fora_do_padrao.values()
+        )
+        self.ancestrais_de_estrutura: frozenset[str] = frozenset(
+            id_.rsplit(".", k)[0]
+            for id_ in self.estrutura_fora_do_padrao
+            for k in range(1, id_.count(".") + 1)
+        )
         self._blocos_norm = [normalizar_peca(b.texto) for b in self.blocos]
         self.data_base: date | None = data_da_base(self.diplomas.values())
         self._integral: dict[str, str] = {}
@@ -228,3 +238,9 @@ class IndiceBase:
         pre = sorted(contagem, key=lambda i: (-contagem[i], ordem[i]))[:_PRE_SELECAO]
         notas = [(similaridade(citado, self.dispositivos[i].texto).razao, i) for i in pre]
         return [i for r, i in sorted(notas, key=lambda x: (-x[0], ordem[x[1]])) if r >= minimo]
+
+
+def segmentos_sem_ordem(dispositivo_id: str) -> tuple[str, ...]:
+    """RN-402 v1.7: chave da posição na fonte (o artigo e os demais segmentos, em ordem fixa)."""
+    artigo, *resto = dispositivo_id.split(".")
+    return (artigo, *sorted(resto))

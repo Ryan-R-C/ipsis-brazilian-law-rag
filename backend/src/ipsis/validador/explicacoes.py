@@ -18,6 +18,7 @@ class Motivo(StrEnum):
     DIPLOMA_REVOGADO = "DIPLOMA_REVOGADO"  # 2
     FORA_NAO_INGERIDO = "FORA_NAO_INGERIDO"  # v1.5
     FORA_SEM_ID = "FORA_SEM_ID"  # v1.6: sufixo encadeado (RN-302)
+    FORA_ESTRUTURA = "FORA_ESTRUTURA"  # v1.7: estrutura fora do padrão (RN-105)
     ILEGIVEL = "ILEGIVEL"  # RN-503
     ROMANO_INVALIDO = "ROMANO_INVALIDO"  # RN-304
     T7 = "T7"  # 3a
@@ -27,6 +28,7 @@ class Motivo(StrEnum):
     T4 = "T4"  # 3b, 5b
     BLOQUEIO_BLOCO = "BLOQUEIO_BLOCO"
     BLOQUEIO_ESTRUTURA = "BLOQUEIO_ESTRUTURA"  # v1.6 (RN-105)
+    T7_ESTRUTURA = "T7_ESTRUTURA"  # v1.7: 3a para dispositivo listado (RN-105)
     T4_DIPLOMA_REVOGADO = "T4_DIPLOMA_REVOGADO"  # 3c
     T2 = "T2"  # 3d
     T6 = "T6"  # 4
@@ -55,6 +57,10 @@ _TEMPLATES: dict[Motivo, str] = {
     "não foi conferida.",
     Motivo.FORA_SEM_ID: "O dispositivo citado tem uma numeração que a base do Ipsis não "
     "representa; a citação não foi conferida.",
+    Motivo.FORA_ESTRUTURA: "Na fonte oficial, a estrutura deste dispositivo não segue o padrão "
+    "da base do Ipsis; a citação não foi conferida.",
+    Motivo.T7_ESTRUTURA: "O dispositivo citado não existe; a leitura em outro nível seria {novo}, "
+    "mas a estrutura dele na fonte oficial não segue o padrão da base. Sem correção.",
     Motivo.ILEGIVEL: "Não foi possível ler o dispositivo citado; a citação não foi conferida.",
     Motivo.ROMANO_INVALIDO: "O número romano do dispositivo citado é inválido.",
     Motivo.T7: "Nível do dispositivo trocado (parágrafo e inciso). Corrigido para {novo}.",

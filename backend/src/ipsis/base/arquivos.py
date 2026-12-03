@@ -148,11 +148,11 @@ def ler_blocos(dir_base: Path, diploma_id: str) -> list[BlocoAlteracao]:
         return [BlocoAlteracao(**json.loads(linha)) for linha in f if linha.strip()]
 
 
-def ler_estrutura_fora_do_padrao(dir_base: Path) -> list[str]:
-    """RN-105 v1.6: dispositivos de estrutura fora do padrão, listados no relatório da
-    ingestão de cada diploma da base (lista vazia se o relatório não os tiver)."""
+def ler_estrutura_fora_do_padrao(dir_base: Path) -> dict[str, str]:
+    """RN-105 v1.7: dispositivos de estrutura fora do padrão (ID na base → posição na fonte),
+    listados no relatório da ingestão de cada diploma da base."""
     relatorios = _ler_json(dir_base / ARQ_RELATORIO)
-    ids: list[str] = []
+    ids: dict[str, str] = {}
     for diploma in ler_diplomas(dir_base):
-        ids.extend(relatorios.get(diploma.id, {}).get("estrutura_fora_do_padrao", []))
+        ids.update(relatorios.get(diploma.id, {}).get("estrutura_fora_do_padrao", {}))
     return ids

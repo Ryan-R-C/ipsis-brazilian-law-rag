@@ -174,3 +174,12 @@ Decisões do usuário sobre os dois casos que voltaram da segunda revisão, impl
   - o passo 3a (T7) corrige "§ II" para o inciso II, que está na lista;
   - sem texto citado, "art. 652, alínea a, inciso I" vira T2 ("não existe") e "art. 652, I" vira CONFERIDA.
 - **Detalhe:** a lista é lida do relatório com padrão vazio; os relatórios dos quatro diplomas do normas.leg.br não têm a chave.
+
+## RN v1.7: CLT, art. 652, sem correção e fora da base (03/12/2026)
+
+Decisões do usuário sobre as três lacunas da v1.6 (todas na opção recomendada):
+
+- **Achado com descendente listado** (3b/5b): o texto citado que junta a alínea a com um inciso cai no próprio art. 652, que não corrige. Resultado: DIVERGENTE com o achado como candidato. O `IndiceBase.ancestrais_de_estrutura` guarda os ancestrais dos listados.
+- **Passo 3a** (e as duas leituras): leitura alternativa listada → T7 DIVERGENTE (`Motivo.T7_ESTRUTURA`).
+- **Citação de dispositivo listado ou da posição na fonte** → FORA_DA_BASE com VERIFICACAO_INCOMPLETA (`Motivo.FORA_ESTRUTURA`), com ou sem texto citado. O relatório passou a guardar `{id na base: posição na fonte}`. A extração lê "alínea a, inciso I" como `inc1.alia` (ordem da RN-303), por isso a posição é comparada pelos segmentos sem ordem (`segmentos_sem_ordem`).
+- A edição das RN v1.7 passou pela confirmação do usuário (Edit).
