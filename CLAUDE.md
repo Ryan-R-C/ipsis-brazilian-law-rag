@@ -180,7 +180,7 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
 
 - 03/12/2026: **Etapa 8 implementada** (linhas de base, RN-807, e T8 experimental, RN-408), sem nenhuma rodada real (sem chave na sessão). Detalhes em `docs/memoria/etapa-8.md`.
   - `validador/t8.py` (`aplicar_t8`: só CONFERIDA, só com `T8_EXPERIMENTAL`; o veredito vai só para `experimental_t8`) e `llm/juiz.py` (`JuizPorLLM`). A API não chama o juiz nem expõe o campo.
-  - `avaliacao/linhas_de_base.py`: LLM sozinho, RAG sem validador e RAG com validador em `avaliacao/dados/perguntas.jsonl` (60 perguntas sobre CC, CF, CPC e LGPD, sem texto de lei, conferido por teste). O texto exibido é medido pelo próprio validador (circular; medida independente depende da RN-802). Teto obrigatório e preços exigidos.
+  - `avaliacao/linhas_de_base.py`: LLM sozinho, RAG sem validador e RAG com validador em `avaliacao/dados/perguntas.jsonl` (60 perguntas sobre CC, CF, CPC e LGPD, ampliadas depois para 150 nos 10 diplomas vigentes, sem texto de lei, conferido por teste). O texto exibido é medido pelo próprio validador (circular; medida independente depende da RN-802). Teto obrigatório e preços exigidos.
   - `avaliacao/t8.py`: precisão, recall (INCERTO e falha sobre NAO_SUSTENTA contam como falso negativo), cobertura, latência e custo do juiz, só nas linhas rotuladas à mão.
   - Testes: 613 no backend. Avaliação: 440/440, 75 correções e 0 indevidas.
   - Pendentes: rodar as linhas de base e rotular a amostra do T8 (precisa de chave e de uma pessoa); RN-701 × RN-802: a amostra guarda frases geradas pelo LLM, por ora fora do git, e a exceção da avaliação ainda não está nas RN.
@@ -204,6 +204,8 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
   - Sufixo encadeado ("art. 359-M-A"): a extração não corta; a citação vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA.
   - Estrutura fora do padrão (CLT, art. 652, incisos da alínea a): listada no relatório da ingestão com a posição na fonte. RN v1.7: citá-los vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA, e nenhum passo corrige para eles nem para o artigo que os contém (DIVERGENTE).
   - Avaliação: 440/440, 75 correções e 0 indevidas.
+- 03/12/2026: perguntas das linhas de base (RN-807) ampliadas para os 10 diplomas vigentes: 150, 15 por diploma, sem texto de lei (teste da RN-806). Detalhes em `docs/memoria/etapa-8.md`.
+  - Próximo passo: rodar as linhas de base e o T8 (precisa de chave do provedor); RN-802 (rotulagem humana); pendências da 2b; casos em aberto da revisão da v1.7 (decisão de produto).
 
 ## Fora de escopo agora
 
