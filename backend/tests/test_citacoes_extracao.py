@@ -352,6 +352,31 @@ def test_rn302_sufixo_so_colado_ao_hifen() -> None:
     assert normalizar(c, hoje=HOJE).caminho == "art5"
 
 
+@pytest.mark.parametrize(
+    ("texto", "escrito"),
+    [
+        ("O art. 359-M-A do CP diz.", "art. 359-M-A"),
+        ("O CP, art. 359-M-A, diz.", "art. 359-M-A"),
+        ("O art. 359-M-A, § 1º, do CP diz.", "art. 359-M-A, § 1º"),
+        ("O inciso II-A-B do art. 5º da CF diz.", "inciso II-A-B do art. 5º"),
+    ],
+)
+def test_rn302_sufixo_encadeado_nao_e_cortado(texto: str, escrito: str) -> None:
+    """RN-302 v1.6: "-M-A" não tem ID na RN-303; a citação fica inteira e sem ID canônico."""
+    (c,) = extrair_por_regra(texto)
+    assert c.dispositivo_escrito == escrito
+    n = normalizar(c, hoje=HOJE)
+    assert n.sufixo_encadeado and n.caminho is None and n.dispositivo_id is None
+    assert n.diploma_id in {"CP", "CF"}
+
+
+def test_rn302_sufixo_encadeado_em_lista_marca_so_o_item() -> None:
+    cs = extrair_por_regra("Os arts. 359-M-A e 359-L do CP dizem.")
+    ns = [normalizar(c, hoje=HOJE) for c in cs]
+    assert [n.sufixo_encadeado for n in ns] == [True, False]
+    assert ns[1].dispositivo_id == "CP:art359L"
+
+
 def test_rn206_texto_citado_do_llm_tem_de_estar_entre_aspas_na_frase() -> None:
     texto = "O artigo quinto da CF diz “frase entre aspas”."
     ok = ExtratorFalso(

@@ -46,6 +46,8 @@ class IndiceBase:
         for diploma_id in sorted(self.diplomas):
             self._indexar(diploma_id, repo.listar_dispositivos(diploma_id))
         self.blocos: list[BlocoAlteracao] = repo.blocos_alteracao()
+        # RN-105 v1.6: destinos sem correção nos passos 3b e 5b.
+        self.estrutura_fora_do_padrao: frozenset[str] = frozenset(repo.estrutura_fora_do_padrao())
         self._blocos_norm = [normalizar_peca(b.texto) for b in self.blocos]
         self.data_base: date | None = data_da_base(self.diplomas.values())
         self._integral: dict[str, str] = {}

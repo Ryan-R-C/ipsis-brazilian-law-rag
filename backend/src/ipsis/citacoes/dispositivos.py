@@ -43,7 +43,7 @@ class Valor:
     numero: int | None = None  # arábico
     romano: str | None = None  # letras romanas, como escritas (podem ser inválidas, RN-304)
     letra: str | None = None  # alínea
-    sufixo: str = ""  # artigo/parágrafo/inciso acrescido ("-A"), RN-302
+    sufixo: str = ""  # artigo/parágrafo/inciso acrescido ("-A"; encadeado: "M-A"), RN-302
     unico: bool = False  # parágrafo único
 
 
@@ -80,7 +80,8 @@ class Cadeia:
 # --- Expressões sobre o texto dobrado ---------------------------------------------------------
 
 _NUM = r"(?P<num>\d{1,3}(?:\.\d{3})+(?!\d)|\d+)(?P<ord>\s?[º°ª]|o(?![a-z0-9]))?"
-_SUF = r"(?:-(?P<suf>[a-z])(?![a-z0-9]))?"
+# RN-302 v1.6: o sufixo encadeado ("-M-A") é lido inteiro, para não ser cortado.
+_SUF = r"(?:-(?P<suf>[a-z](?:-[a-z])*)(?![a-z0-9]))?"
 _ROM = r"(?P<rom>[ivxlcdm]+)(?![a-z0-9])"
 _VAL_ARTIGO = re.compile(_NUM + _SUF)
 _VAL_PARAGRAFO = re.compile(rf"(?:{_NUM}|{_ROM}){_SUF}")
@@ -283,6 +284,7 @@ class Segmentos:
     hierarquia_impossivel: bool = False
     romano_invalido: bool = False
     partes: list[str] = field(default_factory=list)
+    sufixo_encadeado: bool = False  # RN-302 v1.6: sem ID canônico
 
 
 def segmentos(caminho: list[tuple[Nivel, Valor]]) -> Segmentos:
@@ -292,6 +294,8 @@ def segmentos(caminho: list[tuple[Nivel, Valor]]) -> Segmentos:
     impossivel = False
     invalido = False
     profundo = max(_PROFUNDIDADE[n] for n, _ in caminho)
+    if any("-" in v.sufixo for _, v in caminho):
+        return Segmentos(None, sufixo_encadeado=True)  # RN-302 v1.6
     for nivel, v in caminho:
         if nivel is Nivel.CAPUT:
             if _PROFUNDIDADE[nivel] == profundo:  # RN-303: cpt só quando é o mais profundo

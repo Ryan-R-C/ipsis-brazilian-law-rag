@@ -1,6 +1,6 @@
 # Regras de negócio — Ipsis (RAG jurídico com autovalidação de citações)
 
-Versão 1.5 · 02/12/2026 · Origem: [documento de questões de produto](questoes-de-produto.md) (nove decisões fechadas em 30/11/2026).
+Versão 1.6 · 03/12/2026 · Origem: [documento de questões de produto](questoes-de-produto.md) (nove decisões fechadas em 30/11/2026).
 
 Este arquivo é a especificação do comportamento do sistema. Cada regra tem um ID estável (`RN-xxx`), e o código e os testes que a implementam citam esse ID. Mudar uma regra é uma decisão de produto: primeiro se atualiza este arquivo, depois o código.
 
@@ -65,7 +65,7 @@ Este arquivo é a especificação do comportamento do sistema. Cada regra tem um
 
 **RN-104 — Fonte oficial.** Cada diploma DEVE ter uma única fonte canônica registrada (`fonte`, `url`, `data_coleta`). Só valem fontes oficiais: Planalto, Senado (normas.leg.br e dados abertos), LexML e Câmara. NÃO DEVE usar sites privados.
 
-**RN-105 — Granularidade.** Cada dispositivo DEVE ser armazenado separadamente, até o nível de item, com sua posição na hierarquia (pai e filhos) e sua ordem. Texto de outra norma reproduzido dentro do dispositivo que a altera (ex.: "… passa a vigorar com a seguinte redação: …") não vira dispositivo do diploma nem entra no texto dele. Ele fica guardado à parte, ligado ao dispositivo que contém a alteração, e é contado no relatório da ingestão.
+**RN-105 — Granularidade.** Cada dispositivo DEVE ser armazenado separadamente, até o nível de item, com sua posição na hierarquia (pai e filhos) e sua ordem. Texto de outra norma reproduzido dentro do dispositivo que a altera (ex.: "… passa a vigorar com a seguinte redação: …") não vira dispositivo do diploma nem entra no texto dele. Ele fica guardado à parte, ligado ao dispositivo que contém a alteração, e é contado no relatório da ingestão. Quando a fonte põe um dispositivo numa hierarquia que a RN-303 não representa (ex.: incisos dentro de uma alínea), ele fica no nível mais próximo que a RN-303 aceita, e o relatório da ingestão lista esse dispositivo como de **estrutura fora do padrão** (ver o bloqueio na RN-402).
 
 **RN-106 — Status do dispositivo.** Cada dispositivo DEVE ter `status` ∈ {`VIGENTE`, `REVOGADO`, `VETADO`}. A ingestão DEVE reconhecer as marcações do texto oficial, como "(Revogado)", "(Revogada pela Lei …)" e "(VETADO)". Quando a fonte indicar a norma revogadora, ela vai em `revogado_por`. Decisões judiciais não alteram texto nem status na base: versões da fonte geradas por decisão judicial são ignoradas (jurisprudência está fora de escopo, seção 13). Quando a fonte marcar o artigo e o seu caput com status diferentes (ex.: artigo revogado e caput reincluído), vale o status do caput vigente, com o texto, a norma e as anotações dele; o caso é listado no relatório da ingestão. Supressão de dispositivo por norma posterior equivale a revogação, e essa norma vai em `revogado_por`. A supressão só da aplicabilidade (ex.: suspensão temporária da eficácia) não muda o status. Um dispositivo deslocado para outra posição (ex.: por emenda constitucional que reorganiza seções) fica só na posição nova, com o histórico da anterior. Um dispositivo incluído por medida provisória e depois incluído com o mesmo texto pela lei de conversão fica uma só vez, como incluído pela lei; se os textos diferirem, a ingestão registra erro no relatório. Os dois casos são contados no relatório da ingestão.
 
@@ -194,7 +194,7 @@ Estados de validação: CONFERIDA, CORRIGIDA, DIVERGENTE e FORA_DA_BASE. REFEREN
 
 **RN-301 — Resolução do diploma.** O diploma é resolvido pelo dicionário (RN-110) ou por tipo + número + ano. Um apelido que não está no dicionário não é resolvido (ver RN-402, passo 1).
 
-**RN-302 — Números.** "1º" a "9º" equivalem a "1" a "9". O ponto de milhar é removido ("1.015" → 1015). Sufixos de artigo acrescido ("-A", "-B") são preservados em maiúscula. Isso segue a técnica legislativa da LC 95/1998: numeração ordinal até o nono e cardinal a partir do décimo, e acréscimos identificados pelo mesmo número seguido de letra maiúscula após hífen.
+**RN-302 — Números.** "1º" a "9º" equivalem a "1" a "9". O ponto de milhar é removido ("1.015" → 1015). Sufixos de artigo acrescido ("-A", "-B") são preservados em maiúscula. Isso segue a técnica legislativa da LC 95/1998: numeração ordinal até o nono e cardinal a partir do décimo, e acréscimos identificados pelo mesmo número seguido de letra maiúscula após hífen. Um sufixo encadeado (ex.: "-M-A") não tem ID na RN-303: a extração NÃO DEVE descartar parte dele, e a citação segue para a RN-402 como dispositivo sem ID canônico.
 
 **RN-303 — ID canônico do dispositivo.** Formato `{diploma}:{segmento}[.{segmento}…]`:
 
@@ -250,6 +250,10 @@ Um inciso do caput omite o `cpt` (`CF:art5.inc78`); um inciso de parágrafo fica
 - nos demais casos → T7, DIVERGENTE, com as duas leituras como candidatas.
 
 **Diploma ainda não ingerido.** Depois do passo 2, se o diploma foi resolvido (RN-301) mas não está na base, o resultado é FORA_DA_BASE com aviso VERIFICACAO_INCOMPLETA. *(Caso dos diplomas da RN-101 cuja ingestão ainda não foi feita; não é erro de quem cita.)*
+
+**Dispositivo sem ID canônico.** Depois do passo 2, se o dispositivo escrito tem sufixo encadeado (RN-302), o resultado é FORA_DA_BASE com aviso VERIFICACAO_INCOMPLETA. Esse caso nunca produz CONFERIDA nem CORRIGIDA.
+
+**Bloqueio por estrutura fora do padrão.** Nos passos 3b e 5b, se o dispositivo achado está listado como de estrutura fora do padrão (RN-105), não há correção. O resultado é DIVERGENTE, com o tipo de erro que a correção teria (T3 ou T4), e o dispositivo achado como candidato.
 
 **Bloqueio por bloco de alteração.** Nos passos 3b e 5b, se o texto citado também bater (RN-404) com um texto de outra norma reproduzido em dispositivo da base (RN-105), não há correção. O resultado é DIVERGENTE, com o tipo de erro que a correção teria (T3 ou T4), e os candidatos incluem o dispositivo achado e o dispositivo que reproduz o texto.
 
@@ -404,3 +408,4 @@ Ficam de fora: jurisprudência e súmulas; Ato das Disposições Constitucionais
 - 1.3 — 01/12/2026 — RN-106 (supressão, deslocamento e MP repetida pela lei de conversão), RN-107 (deslocamento, veto rejeitado, retificação e alteração indireta), seção 13 (ADCT).
 - 1.4 — 01/12/2026 — RN-105 (texto de outra norma em bloco de alteração fica fora da base e guardado à parte), RN-402 (bloqueio da correção quando o texto citado bate com bloco de alteração).
 - 1.5 — 02/12/2026 — RN-402: o passo 3a exige que o texto citado bata com a leitura no nível correto e trata a leitura revogada; o passo 5c exige `MIN_PALAVRAS_TEXTO_CITADO`; diploma resolvido e ainda não ingerido vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA; hierarquia impossível com as duas leituras existentes. Seção 12: métrica de similaridade do T5 (M ÷ maior lado), com o trecho oficial num só dispositivo.
+- 1.6 — 03/12/2026 — RN-105 (dispositivo de estrutura fora do padrão listado no relatório), RN-302 (sufixo encadeado não é cortado), RN-402 (dispositivo sem ID canônico vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA; bloqueio da correção para dispositivo de estrutura fora do padrão).

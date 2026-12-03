@@ -145,6 +145,13 @@ class Validador:
                 avisos=(Aviso.VERIFICACAO_INCOMPLETA,),
                 explicacao=explicar(Motivo.FORA_NAO_INGERIDO, diploma=n.diploma_id),
             )
+        if n.sufixo_encadeado:  # v1.6: dispositivo sem ID canônico (RN-302)
+            return Resultado(
+                c,
+                FORA_DA_BASE,
+                avisos=(Aviso.VERIFICACAO_INCOMPLETA,),
+                explicacao=explicar(Motivo.FORA_SEM_ID),
+            )
         citado = normalizar_citado(c.texto_citado) if c.texto_citado else ""
         if n.romano_invalido:  # RN-304
             return self._divergente(
@@ -374,7 +381,8 @@ class Validador:
         return alternativa
 
     def _corrigir_por_texto(self, n: CitacaoNormalizada, achado: str, citado: str) -> Resultado:
-        """RN-402, passos 3b e 5b, com o bloqueio por bloco de alteração (v1.4)."""
+        """RN-402, passos 3b e 5b, com o bloqueio por bloco de alteração (v1.4) e por estrutura
+        fora do padrão (v1.6)."""
         c = n.citacao
         erro = (
             TipoErro.T3
@@ -391,6 +399,14 @@ class Validador:
                 (erro,),
                 candidatos=tuple(candidatos[: self.config.max_candidatos]),
                 explicacao=explicar(Motivo.BLOQUEIO_BLOCO, novo=novo),
+            )
+        if achado in self.indice.estrutura_fora_do_padrao:
+            return Resultado(
+                c,
+                DIVERGENTE,
+                (erro,),
+                candidatos=(achado,),
+                explicacao=explicar(Motivo.BLOQUEIO_ESTRUTURA, novo=novo),
             )
         motivo = Motivo.T3 if erro is TipoErro.T3 else Motivo.T4
         return Resultado(

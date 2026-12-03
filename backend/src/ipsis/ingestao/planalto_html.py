@@ -909,6 +909,8 @@ class _Conversor:
             depois = [x for x in e.sequencia[e.sequencia.index(irma) + 1 :] if not x.removido]
             if all(x.nivel is NivelDispositivo.INCISO and x.pai_id == dono.id for x in depois):
                 e.pilha = e.pilha[: i + 1]
+                # RN-105 v1.6: os incisos eram da alínea; ficam no dono e vão para a lista.
+                self.relatorio.estrutura_fora_do_padrao.extend(x.id for x in depois)
                 return True
             self._erro(n, f"alínea {rot.rotulo!r} sem a anterior no pai atual ({e.pilha[-1].id})")
             return False
@@ -1228,4 +1230,8 @@ def converter_planalto(
     # Artigo que a página simplesmente não traz (nem como revogado): fica fora da base.
     r.artigos_ausentes = [i for i in range(1, max(numeros, default=0)) if i not in numeros]
     r.lacunas_de_sequencia = _lacunas(dispositivos)
+    ids = {d.id for d in dispositivos}
+    r.estrutura_fora_do_padrao = sorted(
+        {i for i in r.estrutura_fora_do_padrao if i in ids}, key=r.estrutura_fora_do_padrao.index
+    )
     return ResultadoConversao(metadados, dispositivos, r, conv.blocos)

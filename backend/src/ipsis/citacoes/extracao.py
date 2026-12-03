@@ -48,7 +48,7 @@ _JUNCAO_DE_LISTA = re.compile(r"\s*(?:,\s*(?:(?:e|ou)\s+)?|(?:e|ou)\s+)")
 _DIPLOMA_PRIMEIRO = re.compile(r"\s*,?\s*")
 # Artigo sem rótulo ("6º", "1.015 do", "6º-A"); não "6 meses" nem um ano ("1988 da").
 _VAL_ARTIGO_SOLTO = re.compile(
-    r"(?P<num>\d{1,3}(?:\.\d{3})*)(?:\s?[º°ª])?(?:-(?P<suf>[a-z]))?"
+    r"(?P<num>\d{1,3}(?:\.\d{3})*)(?:\s?[º°ª])?(?:-(?P<suf>[a-z](?:-[a-z])*))?"
     r"(?:(?<=[º°ª])|(?<=-[a-z])|(?=\s+d[oa]s?\s))(?![a-z0-9])"
 )
 # Grupos da lista mista ficam longe dos índices que o passo 3 usa como grupo.

@@ -84,6 +84,7 @@ class RepoFalso:
     diplomas: list[Diploma]
     dispositivos: list[Dispositivo]
     blocos: list[BlocoAlteracao] = field(default_factory=list)
+    estrutura: frozenset[str] = frozenset()
 
     def listar_diplomas(self) -> list[Diploma]:
         return self.diplomas
@@ -105,6 +106,9 @@ class RepoFalso:
 
     def blocos_alteracao(self) -> list[BlocoAlteracao]:
         return self.blocos
+
+    def estrutura_fora_do_padrao(self) -> frozenset[str]:
+        return self.estrutura
 
 
 def _repo() -> RepoFalso:
@@ -178,7 +182,12 @@ def _cit(
     texto_citado: str | None = None,
     **kw: object,
 ) -> CitacaoNormalizada:
-    especifica = caminho or kw.get("romano_invalido") or kw.get("dispositivo_ilegivel")
+    especifica = (
+        caminho
+        or kw.get("romano_invalido")
+        or kw.get("dispositivo_ilegivel")
+        or kw.get("sufixo_encadeado")
+    )
     tipo = TipoCitacao.ESPECIFICA if especifica else TipoCitacao.GENERICA
     c = Citacao(0, 10, "art. X do Y", tipo, "Y", "art. X", texto_citado, MetodoExtracao.REGRA)
     return CitacaoNormalizada(c, diploma_id=diploma_id, caminho=caminho, **kw)  # type: ignore[arg-type]
@@ -364,6 +373,39 @@ def test_rn402_bloqueio_por_bloco_de_alteracao(indice: IndiceBase) -> None:
     assert r.candidatos == ("CC:art6", "CPC:art2")
     r = _r(indice, _cit("CC", "art1", F_BLOCO))  # passo 5b
     assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T3,), None)
+
+
+def test_rn402_dispositivo_sem_id_canonico_fora_da_base(indice: IndiceBase) -> None:
+    """RN-402 v1.6: sufixo encadeado (RN-302) vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA,
+    mesmo com texto citado que existe na base (nunca CONFERIDA nem CORRIGIDA)."""
+    for texto in (None, F_ART3):
+        r = _r(indice, _cit("CC", None, texto, sufixo_encadeado=True))
+        assert (r.estado, r.erros, r.avisos, r.correcao) == (
+            C.FORA_DA_BASE,
+            (),
+            (Aviso.VERIFICACAO_INCOMPLETA,),
+            None,
+        )
+        assert r.dispositivo_id is None and r.explicacao
+    # O passo 2 vem antes: diploma revogado continua T6.
+    r = _r(indice, _cit("CC_1916", None, sufixo_encadeado=True))
+    assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T6,))
+
+
+def test_rn402_bloqueio_por_estrutura_fora_do_padrao() -> None:
+    """RN-402 v1.6: o achado é de estrutura fora do padrão (RN-105): sem correção."""
+    indice = IndiceBase(replace(_repo(), estrutura=frozenset({"CC:art3"})))
+    r = _r(indice, _cit("CC", "art99", F_ART3))  # passo 3b
+    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T3,), None)
+    assert r.candidatos == ("CC:art3",)
+    r = _r(indice, _cit("CC", "art1", F_ART3))  # passo 5b
+    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T3,), None)
+    assert r.candidatos == ("CC:art3",)
+    r = _r(indice, _cit("CPC", "art1", F_ART3))  # T4
+    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T4,), None)
+    # Sem a lista, o mesmo caso corrige (controle).
+    r = _r(IndiceBase(_repo()), _cit("CC", "art99", F_ART3))
+    assert r.estado is C.CORRIGIDA
 
 
 def test_rn304_romano_invalido_e_t2(indice: IndiceBase) -> None:
@@ -564,3 +606,33 @@ def test_rn608_explicacao_tem_ate_200_caracteres(indice: IndiceBase) -> None:
     finally:
         indice.dispositivos["CC:art4"] = replace(d, revogado_por="Lei nº 2/2010")
     assert len(r.explicacao) <= LIMITE
+
+
+# --- v1.6 na base real ------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def indice_real() -> IndiceBase:
+    from ipsis.base.repositorio import SqliteRepositorio
+    from tests.conftest import DIR_BASE
+
+    return IndiceBase(SqliteRepositorio.construir(DIR_BASE))
+
+
+def test_rn402_v16_casos_da_revisao_na_base_real(indice_real: IndiceBase) -> None:
+    """CP, art. 359-M-A (sufixo encadeado) e CLT, art. 652 (incisos da alínea a). O texto citado
+    vem da base, nunca digitado (RN-806)."""
+    from ipsis.citacoes.extracao import extrair_por_regra
+    from ipsis.citacoes.normalizacao import normalizar
+
+    v = _validador(indice_real, consulta=None)
+    (c,) = extrair_por_regra("O art. 359-M-A do CP diz.")
+    r = v.validar(normalizar(c, hoje=BASE))
+    assert (r.estado, r.avisos) == (C.FORA_DA_BASE, (Aviso.VERIFICACAO_INCOMPLETA,))
+    assert indice_real.estrutura_fora_do_padrao == {f"CLT:art652.inc{i}" for i in range(1, 6)}
+    texto = indice_real.dispositivos["CLT:art652.inc1"].texto
+    for escrito in ("art. 652, alínea a, inciso I", "art. 652, alínea a"):
+        (c,) = extrair_por_regra(f"O {escrito} da CLT diz “{texto}”.")
+        r = v.validar(normalizar(c, hoje=BASE))
+        assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T3,), None), escrito
+        assert r.candidatos == ("CLT:art652.inc1",)

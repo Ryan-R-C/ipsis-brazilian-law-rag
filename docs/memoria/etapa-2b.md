@@ -155,3 +155,13 @@ Os cinco achados da primeira revisão foram conferidos como corrigidos. Avaliaç
   - testes sintéticos para ANEXO, "Medida Administrativa", fim do sufixo duplo num título e os dois lados das heurísticas.
 - **Voltaram ao usuário** (bloqueantes, fora da ingestão): a citação ao 359-M-A e a citação da alínea a da CLT, art. 652 (ver acima).
 - **Só diagnóstico, não tratado:** no CC/1916, art. 9º, o parágrafo único e o § 1º têm o mesmo texto (renumeração), e o § 2º começa com texto de errata.
+
+## RN v1.6: sufixo encadeado e estrutura fora do padrão (03/12/2026)
+
+Decisões do usuário sobre os dois casos que voltaram da segunda revisão, implementadas com teste primeiro:
+
+- **CP, art. 359-M-A (sufixo encadeado).** RN-302: a extração não corta o sufixo (`_SUF` de `citacoes/dispositivos.py` e o artigo solto da lista mista leem `-M-A` inteiro). A normalização marca `sufixo_encadeado` e não dá ID canônico. RN-402: logo depois do passo 2 e do "diploma não ingerido", o resultado é FORA_DA_BASE com VERIFICACAO_INCOMPLETA (`Motivo.FORA_SEM_ID`), com ou sem texto citado. A extração por LLM continua recusando o dispositivo sem ID (RN-208).
+- **CLT, art. 652 (incisos dentro da alínea a).** Ficam como `CLT:art652.inc1` a `inc5` (decisão anterior). RN-105: `_continuar_alineas` registra esses incisos em `estrutura_fora_do_padrao`, no relatório da ingestão. O repositório lê a lista do relatório (tabela própria no SQLite), e o `IndiceBase` a expõe. RN-402: nos passos 3b e 5b, achado nessa lista não corrige; o resultado é DIVERGENTE com T3 ou T4, o achado como candidato e `Motivo.BLOQUEIO_ESTRUTURA`. O bloqueio por bloco de alteração é conferido antes.
+- **Antes:** "art. 359-M-A do CP" virava "art. 359-M" sem diploma mais uma referência genérica ao CP; "CP, art. 359-M-A" virava CONFERIDA sobre o 359-M; "inciso II-A-B do art. 5º" perdia o inciso.
+- **A edição das RN (v1.6)** foi feita por script, porque as opções escolhidas pelo usuário diziam que a mudança exigia uma linha nas RN.
+- Avaliação: 440/440, 75 correções e 0 indevidas (o conjunto injetado não passa por esses casos; há teste na base real em `test_validador.py`).
