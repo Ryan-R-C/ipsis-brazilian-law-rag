@@ -202,4 +202,7 @@ Decisões do usuário sobre as três lacunas da v1.6 (todas na opção recomenda
 - **Números:** 3.728 datas preenchidas; os dispositivos com `alterado_por` e sem data caíram de 3.751 para 23. O relatório ganhou `datas_pelo_lexml` (norma → data).
 - **Única data existente que mudou:** CPC_1973:art232.par1, de 10/09/1985 para 01/10/1973. A anotação traz a redação dada em 1973 e a renumeração em 1985; antes, o "1º." impedia ler a primeira data, e o adaptador pegava a da renumeração, que não conta como alteração (RN-107).
 - A data só alimenta o aviso ALTERACAO_RECENTE (RN-402, passo 7); o estado não muda. Avaliação: 440/440, 75 correções e 0 indevidas.
-- **Restam sem data:** a Lei 9.528 com o ano de 1998 na anotação ("urn não encontrada" no LexML), a Lei 15.555/2026 (ainda não indexada) e as formas que não são consultadas.
+- **Revisão do revisor-rn:** sem bloqueante; a data nunca é de outra norma, e a reconstrução sem rede sai idêntica, com o relatório inteiro.
+  - Corrigido: "urn não encontrada" ficava guardada, e a Lei 15.555/2026 nunca seria consultada de novo. Agora só a resposta que confirma a data é guardada; o resto é consultado de novo na próxima ingestão com rede. O 429 também ganha nova tentativa.
+  - Risco residual, só no aviso: decreto-lei tem duas numerações (1937–46 e 1965–88); uma anotação com ano errado que caísse num DL de mesmo número naquele ano daria a data errada. Não há caso na base.
+- **Restam sem data (23):** a Lei 9.528 com o ano de 1998 na anotação ("urn não encontrada" no LexML), a Lei 15.555/2026 (ainda não indexada) e as formas que não são consultadas.

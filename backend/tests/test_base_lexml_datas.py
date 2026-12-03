@@ -100,3 +100,24 @@ def test_rn107_datas_lexml_indisponivel_nao_guarda_nada(tmp_path: Path) -> None:
     assert datas.falhas == 1
     datas.gravar()
     assert DatasGuardadas(caminho, None).respostas == {}
+
+
+def test_rn107_resposta_que_nao_confirma_a_norma_nao_e_guardada(tmp_path: Path) -> None:
+    """ "urn não encontrada" (ou outra página 200 sem a data) não vira resposta definitiva: a
+    próxima ingestão com rede consulta de novo (RN-109), por exemplo uma lei recém-indexada."""
+    caminho = tmp_path / "datas.json"
+    rede, pedidos = _resolver([(200, "Resolver de URN :: urn não encontrada")])
+    datas = DatasGuardadas(caminho, rede)
+    assert datas("lei", "3333", 2020) is None
+    assert datas("lei", "3333", 2020) is None
+    assert len(pedidos) == 1 and datas.inconclusivas == 1
+    datas.gravar()
+    assert DatasGuardadas(caminho, None).respostas == {}
+    rede2, _ = _resolver([(200, "Lei nº 3.333 de 04/03/2020 - x")])
+    assert DatasGuardadas(caminho, rede2)("lei", "3333", 2020) == date(2020, 3, 4)
+
+
+def test_rn107_limite_de_requisicoes_tenta_de_novo(tmp_path: Path) -> None:
+    rede, pedidos = _resolver([(429, ""), (200, "Lei nº 3.333 de 04/03/2020 - x")])
+    assert DatasGuardadas(tmp_path / "d.json", rede)("lei", "3333", 2020) == date(2020, 3, 4)
+    assert len(pedidos) == 2

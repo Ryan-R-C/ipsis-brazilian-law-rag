@@ -80,7 +80,7 @@ class ResolverLexml:
         pausa: float = 0.0,
     ) -> None:
         self._cliente = cliente or httpx.Client(timeout=60.0, follow_redirects=True)
-        self._esperas = esperas  # novas tentativas depois de 5xx ou falha de conexão
+        self._esperas = esperas  # novas tentativas depois de 5xx, 429 ou falha de conexão
         self._pausa = pausa  # entre consultas, para não sobrecarregar o resolvedor
 
     def titulo(self, urn: str) -> str | None:
@@ -94,7 +94,7 @@ class ResolverLexml:
                 resposta = self._cliente.get(url)
             except httpx.TransportError:
                 resposta = None
-            if resposta is not None and resposta.status_code < 500:
+            if resposta is not None and resposta.status_code < 500 and resposta.status_code != 429:
                 if resposta.status_code != 200:
                     return None
                 m = _TITULO.search(resposta.text)
@@ -222,7 +222,9 @@ def data_no_titulo(titulo: str, tipo_urn: str, numero: str, ano: int) -> date | 
 class DatasGuardadas:
     """RN-107: data da norma alteradora pelo LexML, com as respostas guardadas em JSON
     versionado, para a base sair igual sem rede. Sem rede ou sem resposta, devolve None, e o
-    adaptador conta o caso. Falta de resposta não é guardada."""
+    adaptador conta o caso. Só se guarda a resposta que confirma a data: "urn não encontrada" ou
+    outra página inconclusiva é consultada de novo na próxima ingestão com rede (ex.: lei ainda
+    não indexada), e sem rede dá o mesmo None."""
 
     def __init__(self, caminho: Path, rede: ResolverLexml | None) -> None:
         self._caminho = caminho
@@ -232,7 +234,8 @@ class DatasGuardadas:
         )
         self._sem_resposta: set[str] = set()
         self.novas = 0
-        self.falhas = 0
+        self.falhas = 0  # sem resposta do resolvedor
+        self.inconclusivas = 0  # respondeu, mas sem confirmar a norma
 
     def __call__(self, tipo_urn: str, numero: str, ano: int) -> date | None:
         urn = urn_norma(tipo_urn, numero, ano)
@@ -243,6 +246,10 @@ class DatasGuardadas:
             if titulo is None:
                 self._sem_resposta.add(urn)
                 self.falhas += 1
+                return None
+            if data_no_titulo(titulo, tipo_urn, numero, ano) is None:
+                self._sem_resposta.add(urn)
+                self.inconclusivas += 1
                 return None
             self.respostas[urn] = {
                 "titulo": titulo[:200],

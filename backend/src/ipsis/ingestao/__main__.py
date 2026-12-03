@@ -82,8 +82,11 @@ def main(argv: list[str] | None = None) -> int:
             codigo = 2
         if datas.novas:
             datas.gravar()
-    if datas.novas or datas.falhas:
-        print(f"LexML: {datas.novas} datas consultadas, {datas.falhas} sem resposta")
+    if datas.novas or datas.falhas or datas.inconclusivas:
+        print(
+            f"LexML: {datas.novas} datas consultadas, {datas.falhas} sem resposta, "
+            f"{datas.inconclusivas} sem confirmar a norma"
+        )
     return codigo
 
 
