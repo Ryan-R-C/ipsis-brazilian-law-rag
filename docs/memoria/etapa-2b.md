@@ -165,3 +165,12 @@ Decisões do usuário sobre os dois casos que voltaram da segunda revisão, impl
 - **Antes:** "art. 359-M-A do CP" virava "art. 359-M" sem diploma mais uma referência genérica ao CP; "CP, art. 359-M-A" virava CONFERIDA sobre o 359-M; "inciso II-A-B do art. 5º" perdia o inciso.
 - **A edição das RN (v1.6)** foi feita por script, porque as opções escolhidas pelo usuário diziam que a mudança exigia uma linha nas RN.
 - Avaliação: 440/440, 75 correções e 0 indevidas (o conjunto injetado não passa por esses casos; há teste na base real em `test_validador.py`).
+
+**Revisão do revisor-rn sobre a v1.6:**
+
+- **Corrigido:** o sufixo encadeado com travessão, com espaço antes de letra maiúscula ou número, ou com várias letras ("-M–A", "-M -A", "-M-AB", "-M-1") era cortado. Virava CONFERIDA sobre o 359-M e, com texto do vizinho, CORRIGIDA para o 359-N, com o texto quebrado. Agora `fim_do_sufixo` lê o resto no texto original. O travessão também vale no sufixo simples ("359–M").
+- **Voltaram ao usuário** (lacunas da v1.6):
+  - o achado é o próprio art. 652, porque o texto citado junta a alínea a com um inciso, ou dois incisos; o artigo não está na lista, e a citação vira CORRIGIDA que tira a alínea;
+  - o passo 3a (T7) corrige "§ II" para o inciso II, que está na lista;
+  - sem texto citado, "art. 652, alínea a, inciso I" vira T2 ("não existe") e "art. 652, I" vira CONFERIDA.
+- **Detalhe:** a lista é lida do relatório com padrão vazio; os relatórios dos quatro diplomas do normas.leg.br não têm a chave.

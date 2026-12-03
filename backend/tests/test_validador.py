@@ -629,6 +629,11 @@ def test_rn402_v16_casos_da_revisao_na_base_real(indice_real: IndiceBase) -> Non
     (c,) = extrair_por_regra("O art. 359-M-A do CP diz.")
     r = v.validar(normalizar(c, hoje=BASE))
     assert (r.estado, r.avisos) == (C.FORA_DA_BASE, (Aviso.VERIFICACAO_INCOMPLETA,))
+    vizinho = indice_real.dispositivos["CP:art359N"].texto
+    for escrito in ("359-M–A", "359-M -A", "359-M-AB"):  # nunca CORRIGIDA para o vizinho
+        (c,) = extrair_por_regra(f"O CP, art. {escrito}, diz “{vizinho}”.")
+        r = v.validar(normalizar(c, hoje=BASE))
+        assert (r.estado, r.correcao) == (C.FORA_DA_BASE, None), escrito
     assert indice_real.estrutura_fora_do_padrao == {f"CLT:art652.inc{i}" for i in range(1, 6)}
     texto = indice_real.dispositivos["CLT:art652.inc1"].texto
     for escrito in ("art. 652, alínea a, inciso I", "art. 652, alínea a"):

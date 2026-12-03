@@ -25,6 +25,8 @@ from ipsis.citacoes.dispositivos import (
     Unidade,
     Valor,
     escrever,
+    fim_do_sufixo,
+    sufixo_lido,
 )
 from ipsis.citacoes.normalizacao import ler_dispositivo
 from ipsis.citacoes.numeros import numero_legal, numeros_escritos
@@ -48,8 +50,8 @@ _JUNCAO_DE_LISTA = re.compile(r"\s*(?:,\s*(?:(?:e|ou)\s+)?|(?:e|ou)\s+)")
 _DIPLOMA_PRIMEIRO = re.compile(r"\s*,?\s*")
 # Artigo sem rótulo ("6º", "1.015 do", "6º-A"); não "6 meses" nem um ano ("1988 da").
 _VAL_ARTIGO_SOLTO = re.compile(
-    r"(?P<num>\d{1,3}(?:\.\d{3})*)(?:\s?[º°ª])?(?:-(?P<suf>[a-z](?:-[a-z])*))?"
-    r"(?:(?<=[º°ª])|(?<=-[a-z])|(?=\s+d[oa]s?\s))(?![a-z0-9])"
+    r"(?P<num>\d{1,3}(?:\.\d{3})*)(?:\s?[º°ª])?(?:[-–](?P<suf>[a-z](?:[-–][a-z])*))?"
+    r"(?:(?<=[º°ª])|(?<=[-–][a-z])|(?=\s+d[oa]s?\s))(?![a-z0-9])"
 )
 # Grupos da lista mista ficam longe dos índices que o passo 3 usa como grupo.
 _GRUPO_DE_LISTA_MISTA = 1_000_000
@@ -249,13 +251,14 @@ def _artigos_soltos(f: str, texto: str, cadeia: Cadeia, fim: int) -> list[Cadeia
         m = _VAL_ARTIGO_SOLTO.match(f, s.end(), fim)
         if m is None:
             break
+        q = fim_do_sufixo(m, texto, fim)  # RN-302 v1.6
         v = Valor(
-            texto[m.start() : m.end()],
+            texto[m.start() : q],
             numero=numero_legal(m["num"]),
-            sufixo=(m["suf"] or "").upper(),
+            sufixo=sufixo_lido(m, texto, q),
         )
-        soltos.append(Cadeia([Unidade(Nivel.ARTIGO, [v], m.start(), m.end())], m.start(), m.end()))
-        p = m.end()
+        soltos.append(Cadeia([Unidade(Nivel.ARTIGO, [v], m.start(), q)], m.start(), q))
+        p = q
     return soltos
 
 

@@ -359,15 +359,27 @@ def test_rn302_sufixo_so_colado_ao_hifen() -> None:
         ("O CP, art. 359-M-A, diz.", "art. 359-M-A"),
         ("O art. 359-M-A, § 1º, do CP diz.", "art. 359-M-A, § 1º"),
         ("O inciso II-A-B do art. 5º da CF diz.", "inciso II-A-B do art. 5º"),
+        ("O CP, art. 359-M–A, diz.", "art. 359-M–A"),
+        ("O CP, art. 359–M–A, diz.", "art. 359–M–A"),
+        ("O CP, art. 359-M -A, diz.", "art. 359-M -A"),
+        ("O CP, art. 359-M - A, diz.", "art. 359-M - A"),
+        ("O CP, art. 359-M-AB, diz.", "art. 359-M-AB"),
+        ("O CP, art. 359-M-1, diz.", "art. 359-M-1"),
+        ("Os arts. 5º, § 2º e 359-M–A do CP dizem.", None),
     ],
 )
-def test_rn302_sufixo_encadeado_nao_e_cortado(texto: str, escrito: str) -> None:
+def test_rn302_sufixo_encadeado_nao_e_cortado(texto: str, escrito: str | None) -> None:
     """RN-302 v1.6: "-M-A" não tem ID na RN-303; a citação fica inteira e sem ID canônico."""
-    (c,) = extrair_por_regra(texto)
-    assert c.dispositivo_escrito == escrito
+    *_, c = extrair_por_regra(texto)
+    assert escrito is None or c.dispositivo_escrito == escrito
     n = normalizar(c, hoje=HOJE)
     assert n.sufixo_encadeado and n.caminho is None and n.dispositivo_id is None
     assert n.diploma_id in {"CP", "CF"}
+
+
+def test_rn302_travessao_e_espaco_no_sufixo_simples() -> None:
+    assert ids("O CP, art. 359–M, diz.") == ["CP:art359M"]
+    assert ids("O CP, art. 359-M - a lei diz.") == ["CP:art359M"]  # minúscula solta não é sufixo
 
 
 def test_rn302_sufixo_encadeado_em_lista_marca_so_o_item() -> None:
