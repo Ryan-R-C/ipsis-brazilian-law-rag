@@ -161,6 +161,8 @@ class RelatorioIngestao:
     excluidos_mp: list[str] = field(default_factory=list)
     supressoes_fora_de_mp: list[str] = field(default_factory=list)
     sem_data_alteracao: list[str] = field(default_factory=list)
+    # RN-107: norma alteradora (como na fonte) → data lida no LexML, quando a fonte só traz o ano.
+    datas_pelo_lexml: dict[str, str] = field(default_factory=dict)
     rotulos_ausentes: list[str] = field(default_factory=list)
     revogados_com_filhos_vigentes: list[str] = field(default_factory=list)
     conflitos_artigo_caput: list[str] = field(default_factory=list)

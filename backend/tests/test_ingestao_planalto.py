@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from ipsis.base.arquivos import ler_blocos, ler_diplomas, ler_dispositivos
+from ipsis.base.lexml import DatasGuardadas
 from ipsis.dominio import NivelDispositivo, StatusDispositivo, TipoDiploma
 from ipsis.ingestao.arvore_normas import MetadadosDivergentes, MetadadosFonte
 from ipsis.ingestao.catalogo import CATALOGO, Adaptador, EntradaCatalogo
@@ -29,6 +30,7 @@ from ipsis.ingestao.planalto_html import (
 from .conftest import DIR_BASE, RAIZ
 
 DIR_FONTES = RAIZ / "dados" / "fontes" / "planalto"
+DATAS_LEXML = RAIZ / "dados" / "fontes" / "lexml" / "datas_normas.json"
 PLANALTO = sorted(i for i, e in CATALOGO.items() if e.adaptador is Adaptador.HTML_PLANALTO)
 
 ENTRADA = EntradaCatalogo(
@@ -152,6 +154,98 @@ def test_rn107_planalto_redacao_dada_mais_recente() -> None:
     # Só o ano: a data fica vazia e o caso é contado (RN-107).
     assert d["TESTE:art2"].data_ultima_alteracao is None
     assert r.relatorio.sem_data_alteracao == ["TESTE:art2"]
+
+
+def _converter_com_datas(datas, *corpo: str):  # type: ignore[no-untyped-def]
+    return converter_planalto(_pagina(*corpo), ENTRADA, META, datas_lexml=datas)
+
+
+@pytest.mark.parametrize(
+    ("norma", "esperada"),
+    [
+        ("Lei nº 1.111, de 1º.10.1973", date(1973, 10, 1)),  # ordinal no primeiro dia
+        ("Decreto-lei nº 1.111, 11.10.1945", date(1945, 10, 11)),  # sem o "de"
+    ],
+)
+def test_rn107_planalto_data_completa_na_fonte(norma: str, esperada: date) -> None:
+    """A fonte traz a data completa: ela vale, sem consulta ao LexML."""
+    r = _converter_com_datas(lambda *_: None, f"Art. 1º Texto A. (Redação dada pela {norma})")
+    assert _por_id(r)["TESTE:art1"].data_ultima_alteracao == esperada
+    assert not r.relatorio.sem_data_alteracao and not r.relatorio.datas_pelo_lexml
+
+
+def test_rn107_planalto_data_so_com_ano_vem_do_lexml() -> None:
+    """RN-107: sem data completa na fonte, a data vem dos metadados do LexML."""
+    pedidas: list[tuple[str, str, int]] = []
+
+    def datas(tipo: str, numero: str, ano: int) -> date | None:
+        pedidas.append((tipo, numero, ano))
+        return date(2020, 3, 4)
+
+    r = _converter_com_datas(
+        datas,
+        "Art. 1º Texto A. (Redação dada pela Lei nº 3.333, de 2020)",
+        "Art. 2º Texto B. (Incluído pela Lei Complementar nº 44, de 2020)",
+        "Art. 3º Texto C. (Incluído pelo Decreto-lei nº 5.555, de 2020)",
+        "Art. 4º Texto D. (Incluído pela Medida Provisória nº 2.180-35, de 2020)",
+        "Art. 5º Texto E. (Redação dada pela Lei nº 6.666, de 7.8.2015)",
+    )
+    d = _por_id(r)
+    assert {d[f"TESTE:art{i}"].data_ultima_alteracao for i in range(1, 5)} == {date(2020, 3, 4)}
+    assert d["TESTE:art1"].alterado_por == "Lei nº 3.333, de 2020"  # como na fonte
+    assert pedidas == [  # a data completa da fonte não é consultada
+        ("lei", "3333", 2020),
+        ("lei.complementar", "44", 2020),
+        ("decreto.lei", "5555", 2020),
+        ("medida.provisoria", "2180-35", 2020),
+    ]
+    assert not r.relatorio.sem_data_alteracao
+    assert r.relatorio.datas_pelo_lexml["Lei nº 3.333, de 2020"] == "2020-03-04"
+
+
+@pytest.mark.parametrize(
+    ("resposta", "anotacao"),
+    [
+        (None, "(Redação dada pela Lei nº 3.333, de 2020)"),  # LexML sem resposta conclusiva
+        (date(2019, 3, 4), "(Redação dada pela Lei nº 3.333, de 2020)"),  # ano diferente
+        (date(2020, 3, 4), "(Redação dada pelo Ato Complementar nº 7, de 2020)"),  # tipo sem URN
+        (date(2020, 3, 4), "(Redação dada pelo Decreto nº 7, de 2020)"),  # decreto: fora
+        (date(2020, 3, 4), "(Redação dada pela Lei nº 3.333, de 15 de 2020)"),  # malformada
+        (date(2020, 3, 4), "(Redação dada pela Lei nº 3.333, de 20200)"),
+        (date(2020, 3, 4), "(Redação dada pela Lei nº 3.333 e pela Lei nº 4.444, de 2020)"),
+    ],
+)
+def test_rn107_planalto_lexml_inconclusivo_deixa_a_data_vazia(
+    resposta: date | None, anotacao: str
+) -> None:
+    r = _converter_com_datas(lambda *_: resposta, f"Art. 1º Texto A. {anotacao}")
+    assert _por_id(r)["TESTE:art1"].data_ultima_alteracao is None
+    assert r.relatorio.sem_data_alteracao == ["TESTE:art1"]
+    assert not r.relatorio.datas_pelo_lexml
+
+
+@pytest.mark.parametrize(
+    ("anotacao", "chave"),
+    [
+        ("(Incluído pela Leinº 3.333, de 2020)", ("lei", "3333", 2020)),
+        ("(Incluído pela Lei 3.333. de 2020)", ("lei", "3333", 2020)),
+        ("(Incluído pela Lcp nº 44, de 2020)", ("lei.complementar", "44", 2020)),
+        ("(Incluído pelo Decreto Lei nº 5.555, de 2020)", ("decreto.lei", "5555", 2020)),
+    ],
+)
+def test_rn107_planalto_grafias_da_norma_consultadas_no_lexml(
+    anotacao: str, chave: tuple[str, str, int]
+) -> None:
+    """Grafias irregulares da fonte; o título do LexML confere tipo, número e ano."""
+    pedidas: list[tuple[str, str, int]] = []
+
+    def datas(*c: object) -> date:
+        pedidas.append(c)  # type: ignore[arg-type]
+        return date(2020, 3, 4)
+
+    r = _converter_com_datas(datas, f"Art. 1º Texto A. {anotacao}")
+    assert pedidas == [chave]
+    assert _por_id(r)["TESTE:art1"].data_ultima_alteracao == date(2020, 3, 4)
 
 
 CLT_TESTE = replace(ENTRADA, id="CLT")
@@ -367,7 +461,7 @@ def test_rn109_planalto_base_reconstruida_dos_arquivos_e_identica(diploma_id: st
     e = CATALOGO[diploma_id]
     fonte = ler_fonte_local(DIR_FONTES, diploma_id, e.url)
     meta = metadados_normas(json.loads(fonte.metadados.conteudo))
-    r = converter_planalto(fonte.texto.conteudo, e, meta)
+    r = converter_planalto(fonte.texto.conteudo, e, meta, DatasGuardadas(DATAS_LEXML, None))
     assert not r.relatorio.erros
     assert r.dispositivos == ler_dispositivos(DIR_BASE, diploma_id)
     assert r.blocos == ler_blocos(DIR_BASE, diploma_id)

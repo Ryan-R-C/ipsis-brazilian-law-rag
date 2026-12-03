@@ -27,7 +27,7 @@ Regras de implementação (fora das RN, registradas em `docs/memoria/etapa-2b.md
 
 import re
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
 from html.parser import HTMLParser
@@ -304,7 +304,12 @@ _MESES = {
         1,
     )
 }
-_DATA_PONTOS = re.compile(r"\bde\s+(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{2,4})\b")
+# "de 21.3.1995"; "de 1º.10.1973" (ordinal no primeiro dia do mês); ", 11.10.1945" (sem o "de",
+# só com o ano em quatro dígitos).
+_DATA_PONTOS = re.compile(
+    r"(?:\bde\s+(\d{1,2})[º°o]?\s*\.\s*(\d{1,2})\s*\.\s*(\d{2,4})"
+    r"|,\s*(\d{1,2})[º°o]?\.(\d{1,2})\.(\d{4}))\b"
+)
 _DATA_EXTENSO = re.compile(r"\bde\s+(\d{1,2})[º°o]?\s+de\s+([a-zç]+)\s+de\s+(\d{4})\b", re.I)
 _ANO = re.compile(r"\bde\s+(\d{4})\b")
 
@@ -326,8 +331,9 @@ def _ano4(a: str) -> int:
 def _data_anotacao(texto: str) -> tuple[date | None, int | None]:
     m = _DATA_PONTOS.search(texto)
     if m:
+        dia, mes, ano = (m.group(1), m.group(2), m.group(3)) if m.group(1) else m.group(4, 5, 6)
         try:
-            d = date(_ano4(m.group(3)), int(m.group(2)), int(m.group(1)))
+            d = date(_ano4(ano), int(mes), int(dia))
         except ValueError:
             return None, None
         return d, d.year
@@ -385,6 +391,37 @@ def _norma_com_data(a: Anotacao) -> str:
         return m.group(1).rstrip(")").strip()
     m = re.search(r"^\(\s*" + re.escape(a.verbo) + r"\s+(.+?)\s*\)?$", a.texto, re.IGNORECASE)
     return m.group(1).rstrip(")").strip() if m else a.norma
+
+
+# RN-107: data pelo LexML quando a fonte só traz o ano. Recebe (tipo na URN, número, ano).
+DatasLexml = Callable[[str, str, int], "date | None"]
+# Só a forma simples "Tipo nº N, de AAAA" (com as grafias irregulares da fonte: "Leinº",
+# "Lei 12.550. de"): anotação com mais de uma norma não é consultada.
+_NORMA_SO_ANO = re.compile(
+    r"^(?:pel[oa]s?\s+)?"
+    r"(?P<tipo>Lei\s+Complementar|Lcp|Lei|Decreto[-\s]?lei|Medida\s+provis[óo]ria)"
+    r"\s*(?:n[º°o]\.?)?\s*(?P<num>\d{1,3}(?:\.?\d{3})*(?:-\d+)?)\s*[,.]?\s+de\s+(?P<ano>\d{4})\.?$",
+    re.IGNORECASE,
+)
+_TIPO_URN = {
+    "lei complementar": "lei.complementar",
+    "lcp": "lei.complementar",
+    "lei": "lei",
+    "decreto-lei": "decreto.lei",
+    "decreto lei": "decreto.lei",
+    "decretolei": "decreto.lei",
+    "medida provisória": "medida.provisoria",
+    "medida provisoria": "medida.provisoria",
+}
+
+
+def norma_para_lexml(norma: str) -> tuple[str, str, int] | None:
+    """(tipo na URN, número, ano) da norma alteradora escrita só com o ano, ou None."""
+    m = _NORMA_SO_ANO.match(norma)
+    if m is None:
+        return None
+    tipo = _TIPO_URN.get(re.sub(r"\s+", " ", m["tipo"]).casefold())
+    return (tipo, m["num"].replace(".", ""), int(m["ano"])) if tipo else None
 
 
 def limpar(texto: str) -> str:
@@ -540,8 +577,11 @@ class _Estado:
 
 
 class _Conversor:
-    def __init__(self, entrada: EntradaCatalogo, revogado: bool) -> None:
+    def __init__(
+        self, entrada: EntradaCatalogo, revogado: bool, datas_lexml: DatasLexml | None = None
+    ) -> None:
         self.entrada = entrada
+        self.datas_lexml = datas_lexml
         self.diploma_id = entrada.id
         self.ignorar_risco = revogado  # RN-102: o diploma inteiro está riscado
         self.relatorio = RelatorioIngestao(diploma_id=entrada.id)
@@ -979,6 +1019,8 @@ class _Conversor:
             escolhida = self._mais_recente(alteracoes)
             alterado_por, data_alt = _norma_com_data(escolhida), escolhida.data
             if data_alt is None:
+                data_alt = self._data_pelo_lexml(alterado_por)
+            if data_alt is None:
                 self.relatorio.sem_data_alteracao.append(no.id)
         return Dispositivo(
             id=no.id,
@@ -995,6 +1037,18 @@ class _Conversor:
             id_fonte=no.id_fonte,
             anotacoes=tuple(dict.fromkeys(a.texto for a in no.anotacoes)),
         )
+
+    def _data_pelo_lexml(self, norma: str) -> date | None:
+        """RN-107: sem a data completa na fonte, ela é buscada nos metadados do LexML. Vale só
+        com tipo, número e ano conferidos no título (ver `ipsis.base.lexml.data_no_titulo`)."""
+        chave = norma_para_lexml(norma)
+        if self.datas_lexml is None or chave is None:
+            return None
+        data = self.datas_lexml(*chave)
+        if data is None or data.year != chave[2]:
+            return None
+        self.relatorio.datas_pelo_lexml[norma] = data.isoformat()
+        return data
 
     def _restauracao(
         self, id_: str, restauracoes: list[Anotacao], alteracoes: list[Anotacao]
@@ -1205,12 +1259,16 @@ def _lacunas(dispositivos: list[Dispositivo]) -> list[str]:
 
 
 def converter_planalto(
-    conteudo: bytes, entrada: EntradaCatalogo, metadados: MetadadosFonte
+    conteudo: bytes,
+    entrada: EntradaCatalogo,
+    metadados: MetadadosFonte,
+    datas_lexml: DatasLexml | None = None,
 ) -> ResultadoConversao:
-    """Converte a página compilada do Planalto em dispositivos da base."""
+    """Converte a página compilada do Planalto em dispositivos da base. `datas_lexml` completa a
+    data da norma alteradora quando a fonte só traz o ano (RN-107)."""
     linhas = linhas_da_pagina(decodificar(conteudo))
     conferir_epigrafe(linhas, entrada)
-    conv = _Conversor(entrada, revogado=entrada.revogado)
+    conv = _Conversor(entrada, revogado=entrada.revogado, datas_lexml=datas_lexml)
     conv.converter(linhas)
     dispositivos = conv.dispositivos()
     r = conv.relatorio

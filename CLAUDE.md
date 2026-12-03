@@ -77,6 +77,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy   # mypy cobr
 uv run python -m ipsis.ingestao --diploma CC    # baixa a fonte e reconstrói um diploma
 uv run python -m ipsis.ingestao --todos         # reconstrói a base inteira
 uv run python -m ipsis.ingestao --diploma CC --usar-cache   # reconstrói sem baixar de novo
+uv run python -m ipsis.ingestao --diploma CLT --sem-rede-lexml   # RN-107: só as datas guardadas do LexML (sem a flag, consulta o que falta)
 uv run python -m ipsis.ingestao --diploma CP          # os 8 do Planalto (CP, CPP, CLT, CDC, CTN, ECA, CPC_1973, CC_1916) leem dados/fontes/planalto/, sem rede; --todos baixa de novo os 4 do normas.leg.br
 uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
 uv run python -m avaliacao.gerador              # regenera avaliacao/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
@@ -206,6 +207,8 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
   - Avaliação: 440/440, 75 correções e 0 indevidas.
 - 03/12/2026: perguntas das linhas de base (RN-807) ampliadas para os 10 diplomas vigentes: 150, 15 por diploma, sem texto de lei (teste da RN-806). Detalhes em `docs/memoria/etapa-8.md`.
   - Próximo passo: rodar as linhas de base e o T8 (precisa de chave do provedor); RN-802 (rotulagem humana); pendências da 2b; casos em aberto da revisão da v1.7 (decisão de produto).
+- 03/12/2026: RN-107 nos 8 diplomas do Planalto: a data da norma alteradora escrita só com o ano vem do resolvedor do LexML (respostas versionadas em `dados/fontes/lexml/datas_normas.json`), e as datas com "1º." ou sem o "de" passaram a ser lidas. Sem data: de 3.751 para 23 dispositivos. Detalhes em `docs/memoria/etapa-2b.md`.
+  - Próximo passo: o mesmo da entrada anterior; da 2b restam os parágrafos de continuação do CC/1916 e do CPC/1973 e a conferência humana por amostragem.
 
 ## Fora de escopo agora
 

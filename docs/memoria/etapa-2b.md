@@ -90,7 +90,7 @@ Data: 03/12/2026. RN vigentes: v1.5 (sem mudança nesta etapa).
 
 ## Pendentes
 
-- Consultar a data no LexML quando a anotação só traz o ano. O resolvedor respondeu 503 em 03/12, e muitos dispositivos ficam sem data (CLT: 736).
+- ~~Consultar a data no LexML quando a anotação só traz o ano~~ Feito em 03/12/2026 (ver "Datas pelo LexML" no fim).
 - O CPC/1973 tem 392 rótulos repetidos (revogações em sequência). Estão listados no relatório e precisam de revisão por amostragem.
 - Falta conferir, com uma pessoa, uma amostra dos dispositivos de cada diploma contra a página do Planalto.
 - Continuam pendentes: RN-802 (respostas reais rotuladas), RN-701 × RN-802 e a rodada real das linhas de base e do T8.
@@ -189,3 +189,17 @@ Decisões do usuário sobre as três lacunas da v1.6 (todas na opção recomenda
 - o 5c pode trocar o texto citado do art. 652 pelo de um inciso listado (a referência não muda);
 - o 5a com o art. 652 aponta `dispositivo_trecho_id` para um inciso listado;
 - a comparação sem ordem também manda "inciso I, alínea a" (que não existe na fonte) para FORA_DA_BASE.
+
+## Datas pelo LexML (RN-107, 03/12/2026)
+
+- **Achado:** o resolvedor de URN do LexML aceita URN só com o ano (`urn:lex:br:federal:lei:2017;13467`) e traz a data completa no título, em dois formatos ("de 13 de Julho de 2017" e "de 06/08/2026"). A memória anterior dizia que ele precisava da data completa; no dia, ele respondia 503. Ele ainda responde 503 de vez em quando, então há novas tentativas com espera e pausa de 1 s entre consultas. A busca SRU continua atrás da verificação anti-robô.
+- **Datas que a fonte já trazia e o adaptador não lia:** "de 1º.10.1973" (ordinal no dia) e ", 11.10.1945" (sem o "de"). Somam cerca de 300 dispositivos e não precisam do LexML.
+- **Regra de implementação** (`base/lexml.py`, `planalto_html._data_pelo_lexml`):
+  - só a norma alteradora escolhida, quando escrita exatamente como "Tipo nº N, de AAAA" (lei, lei complementar/Lcp, decreto-lei, medida provisória, com as grafias irregulares "Leinº", "Lei 12.550. de" e "pela Lei"), é consultada;
+  - a data vale só se o título começar com o mesmo tipo e número e o ano for o da anotação;
+  - "urn não encontrada", 503 persistente, verificação anti-robô, Ato Complementar, Decreto e datas malformadas deixam o campo vazio, contado em `sem_data_alteracao`.
+- **Reprodutibilidade:** as respostas ficam em `dados/fontes/lexml/datas_normas.json` (versionado). A ingestão só consulta o que falta; `--sem-rede-lexml` usa só o guardado. O teste de reconstrução (RN-109) usa o guardado, sem rede.
+- **Números:** 3.728 datas preenchidas; os dispositivos com `alterado_por` e sem data caíram de 3.751 para 23. O relatório ganhou `datas_pelo_lexml` (norma → data).
+- **Única data existente que mudou:** CPC_1973:art232.par1, de 10/09/1985 para 01/10/1973. A anotação traz a redação dada em 1973 e a renumeração em 1985; antes, o "1º." impedia ler a primeira data, e o adaptador pegava a da renumeração, que não conta como alteração (RN-107).
+- A data só alimenta o aviso ALTERACAO_RECENTE (RN-402, passo 7); o estado não muda. Avaliação: 440/440, 75 correções e 0 indevidas.
+- **Restam sem data:** a Lei 9.528 com o ano de 1998 na anotação ("urn não encontrada" no LexML), a Lei 15.555/2026 (ainda não indexada) e as formas que não são consultadas.

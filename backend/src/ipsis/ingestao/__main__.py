@@ -3,6 +3,11 @@
     uv run python -m ipsis.ingestao --diploma CC
     uv run python -m ipsis.ingestao --todos
     uv run python -m ipsis.ingestao --diploma CC --usar-cache   # sem baixar de novo
+    uv run python -m ipsis.ingestao --diploma CLT --sem-rede-lexml  # só as datas guardadas
+
+Nos diplomas do Planalto, a data da norma alteradora escrita só com o ano vem do LexML
+(RN-107). As respostas ficam em dados/fontes/lexml/datas_normas.json, versionado, e só o que
+falta é consultado.
 
 Sai com código 2 se algum diploma tiver erros no relatório da ingestão.
 """
@@ -11,6 +16,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from ipsis.base.lexml import DatasGuardadas, ResolverLexml
 from ipsis.ingestao.catalogo import CATALOGO
 from ipsis.ingestao.pipeline import IngestaoComErros, ingerir
 
@@ -18,6 +24,7 @@ RAIZ = Path(__file__).resolve().parents[4]
 DIR_BASE = RAIZ / "dados" / "base"
 DIR_CACHE = RAIZ / "dados" / "cache"
 DIR_FONTES_PLANALTO = RAIZ / "dados" / "fontes" / "planalto"
+DATAS_LEXML = RAIZ / "dados" / "fontes" / "lexml" / "datas_normas.json"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -26,7 +33,13 @@ def main(argv: list[str] | None = None) -> int:
     grupo.add_argument("--diploma", choices=sorted(CATALOGO), help="ID do diploma")
     grupo.add_argument("--todos", action="store_true", help="todos os diplomas do catálogo")
     parser.add_argument("--usar-cache", action="store_true", help="reaproveita o bruto em cache")
+    parser.add_argument(
+        "--sem-rede-lexml",
+        action="store_true",
+        help="datas das normas alteradoras só das respostas guardadas do LexML (RN-107)",
+    )
     args = parser.parse_args(argv)
+    datas = DatasGuardadas(DATAS_LEXML, None if args.sem_rede_lexml else ResolverLexml(pausa=1.0))
 
     ids = sorted(CATALOGO) if args.todos else [args.diploma]
     codigo = 0
@@ -38,6 +51,7 @@ def main(argv: list[str] | None = None) -> int:
                 DIR_CACHE,
                 usar_cache=args.usar_cache,
                 dir_fontes=DIR_FONTES_PLANALTO,
+                datas_lexml=datas,
             )
         except IngestaoComErros as e:
             rel = e.relatorio
@@ -49,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
             f"excluídos de MP: {len(rel.excluidos_mp)} | "
             f"versões judiciais ignoradas: {rel.versoes_judiciais_ignoradas} | "
             f"sem data de alteração: {len(rel.sem_data_alteracao)} | "
+            f"datas pelo LexML: {len(rel.datas_pelo_lexml)} | "
             f"supressões fora de MP: {len(rel.supressoes_fora_de_mp)} | "
             f"rótulos ausentes: {len(rel.rotulos_ausentes)} | "
             f"revogados com filhos vigentes: {len(rel.revogados_com_filhos_vigentes)} | "
@@ -65,6 +80,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  ERRO {erro}", file=sys.stderr)
         if rel.erros:
             codigo = 2
+        if datas.novas:
+            datas.gravar()
+    if datas.novas or datas.falhas:
+        print(f"LexML: {datas.novas} datas consultadas, {datas.falhas} sem resposta")
     return codigo
 
 
