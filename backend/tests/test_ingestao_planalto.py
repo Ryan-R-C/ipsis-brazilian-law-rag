@@ -153,13 +153,73 @@ def test_rn107_planalto_redacao_dada_mais_recente() -> None:
     assert r.relatorio.sem_data_alteracao == ["TESTE:art2"]
 
 
-def test_rn107_planalto_redacao_restabelecida_fica_vazia_e_contada() -> None:
-    r = _converter(
-        "Art. 1º Texto A. (Redação restabelecida pelo Decreto-lei nº 4, de 1946)",
-    )
-    d = _por_id(r)["TESTE:art1"]
+CLT_TESTE = replace(ENTRADA, id="CLT")
+_RESTAB = "(Redação restabelecida pelo Decreto-lei nº 8.987-A, de 1946)"
+
+
+def test_rn107_planalto_restabelecida_pelo_dl_8987a_e_redacao_original() -> None:
+    """Fora da lista do DL 8.080/1945, a redação restaurada é a original: campos vazios, sem
+    lacuna no relatório, só a contagem informativa."""
+    r = _converter(f"Art. 1º Texto A. {_RESTAB}", entrada=CLT_TESTE)
+    d = _por_id(r)["CLT:art1"]
     assert d.alterado_por is None and d.data_ultima_alteracao is None
-    assert r.relatorio.redacao_restabelecida == ["TESTE:art1"] and not r.relatorio.erros
+    assert r.relatorio.redacao_original_restaurada == 1
+    assert not r.relatorio.sem_data_alteracao and not r.relatorio.erros
+
+
+def test_rn107_planalto_restabelecida_na_lista_do_dl_8080_vale_o_dl_8080() -> None:
+    """Art. 532 (e §§) está na lista do DL 8.080, de 11/10/1945."""
+    r = _converter(
+        "Art. 1º Texto A.",
+        f"Art. 532. Texto B. {_RESTAB}",
+        f"§ 1º Texto C. {_RESTAB}",
+        entrada=CLT_TESTE,
+    )
+    for id_ in ("CLT:art532", "CLT:art532.par1"):
+        d = _por_id(r)[id_]
+        assert d.alterado_por == "Decreto-lei nº 8.080, de 11.10.1945", id_
+        assert d.data_ultima_alteracao == date(1945, 10, 11), id_
+    assert r.relatorio.redacao_original_restaurada == 0 and not r.relatorio.erros
+
+
+def test_rn107_planalto_restabelecida_com_alteracao_posterior_vale_a_mais_recente() -> None:
+    r = _converter(
+        f"Art. 1º Texto A. {_RESTAB} (Redação dada pela Lei nº 2.222, de 7.8.2015)",
+        entrada=CLT_TESTE,
+    )
+    d = _por_id(r)["CLT:art1"]
+    assert d.alterado_por == "Lei nº 2.222, de 7.8.2015"
+    assert d.data_ultima_alteracao == date(2015, 8, 7)
+    assert r.relatorio.redacao_original_restaurada == 0
+
+
+def test_rn107_planalto_restabelecida_sem_regra_vira_erro() -> None:
+    r = _converter("Art. 1º Texto A. (Redação restabelecida pelo Decreto-lei nº 4, de 1946)")
+    assert any("restabelecida" in e for e in r.relatorio.erros)
+
+
+def test_rn107_clt_os_20_restabelecidos_pelo_dl_8987a_tem_a_redacao_original() -> None:
+    """Os 20 dispositivos da CLT com a anotação: nenhum está na lista do DL 8.080, então todos
+    ficam com a redação original (campos vazios)."""
+    restabelecidos = [
+        d
+        for d in ler_dispositivos(DIR_BASE, "CLT")
+        if any("restabelecida" in a and "8.987-A" in a for a in d.anotacoes)
+    ]
+    assert [d.id.split(":")[1] for d in restabelecidos] == [
+        "art511", "art511.par1", "art511.par2", "art511.par3", "art511.par4",
+        "art513", "art513.alia", "art513.alib", "art513.alic", "art513.alid", "art513.alie",
+        "art513.parunico",
+        "art514", "art514.alia", "art514.alib", "art514.alic", "art514.parunico",
+        "art514.parunico.alia", "art514.parunico.alib",
+        "art515.parunico",
+    ]  # fmt: skip
+    for d in restabelecidos:
+        assert d.status is StatusDispositivo.VIGENTE, d.id
+        assert d.alterado_por is None and d.data_ultima_alteracao is None, d.id
+    relatorio = json.loads((DIR_BASE / "relatorio_ingestao.json").read_text())["CLT"]
+    assert relatorio["redacao_original_restaurada"] == 20
+    assert not set(relatorio["sem_data_alteracao"]) & {d.id for d in restabelecidos}
 
 
 def test_rn106_planalto_revogado_e_vetado() -> None:

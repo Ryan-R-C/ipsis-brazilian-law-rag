@@ -90,7 +90,7 @@
       "REVOGADO": 133,
       "VIGENTE": 2918
     },
-    "redacao_restabelecida": [],
+    "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [
@@ -328,7 +328,7 @@
       "VETADO": 42,
       "VIGENTE": 430
     },
-    "redacao_restabelecida": [],
+    "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [],
@@ -524,28 +524,7 @@
       "VETADO": 16,
       "VIGENTE": 2669
     },
-    "redacao_restabelecida": [
-      "CLT:art511",
-      "CLT:art511.par1",
-      "CLT:art511.par2",
-      "CLT:art511.par3",
-      "CLT:art511.par4",
-      "CLT:art513",
-      "CLT:art513.alia",
-      "CLT:art513.alib",
-      "CLT:art513.alic",
-      "CLT:art513.alid",
-      "CLT:art513.alie",
-      "CLT:art513.parunico",
-      "CLT:art514",
-      "CLT:art514.alia",
-      "CLT:art514.alib",
-      "CLT:art514.alic",
-      "CLT:art514.parunico",
-      "CLT:art514.parunico.alia",
-      "CLT:art514.parunico.alib",
-      "CLT:art515.parunico"
-    ],
+    "redacao_original_restaurada": 20,
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [
@@ -1332,7 +1311,7 @@
       "VETADO": 13,
       "VIGENTE": 1305
     },
-    "redacao_restabelecida": [],
+    "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [],
@@ -1953,7 +1932,7 @@
       "VETADO": 5,
       "VIGENTE": 3030
     },
-    "redacao_restabelecida": [],
+    "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [
       "CPC_1973:art728",
       "CPC_1973:art739.par3"
@@ -3024,7 +3003,7 @@
       "VETADO": 4,
       "VIGENTE": 2054
     },
-    "redacao_restabelecida": [],
+    "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [],
@@ -3846,7 +3825,7 @@
       "VETADO": 12,
       "VIGENTE": 778
     },
-    "redacao_restabelecida": [],
+    "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [],
@@ -4146,7 +4125,7 @@
       "VETADO": 4,
       "VIGENTE": 1238
     },
-    "redacao_restabelecida": [],
+    "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [],

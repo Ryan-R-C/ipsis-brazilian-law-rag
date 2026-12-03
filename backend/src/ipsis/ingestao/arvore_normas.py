@@ -174,7 +174,9 @@ class RelatorioIngestao:
     vigentes_sem_texto: list[str] = field(default_factory=list)
     rotulos_corrigidos: list[str] = field(default_factory=list)
     artigos_ausentes: list[int] = field(default_factory=list)
-    redacao_restabelecida: list[str] = field(default_factory=list)
+    # Informativo, não é lacuna: dispositivos cuja anotação de restauração leva à redação
+    # original (RN-107: campos vazios). Ver `planalto_html.RESTAURACOES`.
+    redacao_original_restaurada: int = 0
     erros: list[str] = field(default_factory=list)
 
 

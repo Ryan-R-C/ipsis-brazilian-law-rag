@@ -38,7 +38,10 @@ Data: 03/12/2026. RN vigentes: v1.5 (sem mudança nesta etapa).
   - Nos revogados (RN-102), o Planalto risca tudo, então o risco é ignorado e a lista recomeça abaixo do nível de artigo.
 - URN, tipo e data vêm dos metadados do normas.leg.br e são conferidos contra a epígrafe.
 - A 2c foi feita junto, para o CI continuar verde.
-- **"Redação restabelecida" (CLT, 20 casos):** `alterado_por` e a data ficam vazios, e o caso é contado em `redacao_restabelecida`.
+- **"Redação restabelecida pelo Decreto-lei nº 8.987-A, de 1946" (CLT, 20 dispositivos: arts. 511, 513, 514 e seus filhos e o parágrafo único do 515):** pesquisa do usuário. O DL 8.987-A suspendeu o DL 8.740, de 19/01/1946, e restabeleceu a redação anterior, que é a original de 1943. A única alteração intermediária no Título V foi a do DL 8.080, de 11/10/1945, nos arts. 529 (alínea a), 530 (parágrafo único), 531 (§ 3º), 532 (e §§) e 555 (alínea c).
+  - Regra fechada e versionada em `planalto_html.RESTAURACOES`, com as fontes citadas no código. Fora da lista do DL 8.080, vale a redação original e os campos da RN-107 ficam vazios. Na lista, vale o DL 8.080 com data 11/10/1945. Uma alteração posterior (Redação dada, Incluído) continua valendo.
+  - Não é lacuna: o relatório só traz a contagem informativa `redacao_original_restaurada` (20 na CLT). Uma restauração sem regra na tabela vira erro.
+  - A RN-107 não mudou.
 
 ## Achados sobre a fonte
 

@@ -247,8 +247,8 @@ _VERBOS_REVOGACAO = r"Revogad[oa]s?|Suprimid[oa]s?|Eliminad[oa]s?"
 # Retificação: a RN-107 manda valer a norma retificada (aqui, o próprio diploma), caso que ela
 # não define; num dispositivo, vira erro.
 _VERBOS_RETIFICACAO = r"Corrigid[oa]|Retificad[oa]"
-# "Redação restabelecida pelo …": a RN-107 manda valer a norma que deu a redação restaurada, que a
-# página não informa; os campos da RN-107 ficam vazios (ver `_montar`).
+# "Redação restabelecida pelo …": a página não diz que norma deu a redação restaurada (RN-107);
+# só vale com regra na tabela fechada `RESTAURACOES` (ver `_Conversor._restauracao`).
 _VERBOS_RESTAURACAO = r"Reda[çc][ãa]o\s+restabelecida|Reda[çc][ãa]o\s+restaurada"
 _VERBOS_NEUTROS = (
     r"Vide|Vig[êe]ncia|Regulamento|Regulamenta[çc][ãa]o|Renumerad[oa]|Produ[çc][ãa]o\s+de"
@@ -783,13 +783,10 @@ class _Conversor:
             status = StatusDispositivo.VIGENTE
         if any(_tipo(a) == "retificacao" for a in no.anotacoes):
             raise _Recusa("redação corrigida por retificação do próprio diploma (RN-107)")
-        # Decisão do usuário (03/12/2026): "Redação restabelecida pelo …" não diz que norma deu a
-        # redação restaurada (RN-107); os campos ficam vazios e o caso é contado no relatório.
-        restabelecida = status is StatusDispositivo.VIGENTE and any(
-            _tipo(a) == "restauracao" for a in no.anotacoes
-        )
-        if restabelecida:
-            self.relatorio.redacao_restabelecida.append(no.id)
+        restauracoes = [a for a in no.anotacoes if _tipo(a) == "restauracao"]
+        restaurada: tuple[str, date] | _Original | None = None
+        if status is StatusDispositivo.VIGENTE and restauracoes:
+            restaurada = self._restauracao(no.id, restauracoes, alteracoes)
         if not texto and status is StatusDispositivo.VIGENTE:
             # A página só traz o rótulo (ex.: "§ 1º (Vide ADIN …)"): o dispositivo existe, mas a
             # fonte não tem o texto. Decisão judicial não muda texto nem status (RN-106).
@@ -802,7 +799,11 @@ class _Conversor:
             # "I - (revogado); (Redação dada pela Lei …)": a norma que deu a redação "(revogado)".
             revogado_por = _norma_com_data(self._mais_recente(alteracoes))
         alterado_por, data_alt = None, None
-        if status is StatusDispositivo.VIGENTE and alteracoes and not restabelecida:
+        if isinstance(restaurada, _Original):
+            self.relatorio.redacao_original_restaurada += 1
+        elif restaurada is not None:
+            alterado_por, data_alt = restaurada
+        elif status is StatusDispositivo.VIGENTE and alteracoes:
             escolhida = self._mais_recente(alteracoes)
             alterado_por, data_alt = _norma_com_data(escolhida), escolhida.data
             if data_alt is None:
@@ -823,6 +824,37 @@ class _Conversor:
             anotacoes=tuple(dict.fromkeys(a.texto for a in no.anotacoes)),
         )
 
+    def _restauracao(
+        self, id_: str, restauracoes: list[Anotacao], alteracoes: list[Anotacao]
+    ) -> "tuple[str, date] | _Original | None":
+        """RN-107 com a tabela fechada `RESTAURACOES`: a redação restaurada é a anterior à norma
+        suspensa. Uma alteração posterior à restauração continua valendo (devolve None, e o
+        caminho comum escolhe a mais recente)."""
+        regras = RESTAURACOES.get(self.diploma_id, ())
+        anos: list[int] = []
+        resultado: tuple[str, date] | _Original | None = None
+        for a in restauracoes:
+            regra = next((r for r in regras if r.anotacao.search(a.texto)), None)
+            if regra is None:
+                raise _Recusa(
+                    "redação restabelecida sem regra em RESTAURACOES: a página não diz que norma "
+                    "deu a redação restaurada (RN-107)"
+                )
+            anos.append(regra.ano)
+            resultado = next(
+                (
+                    (norma, data)
+                    for prefixo, (norma, data) in regra.redacao_anterior.items()
+                    if id_ == prefixo or id_.startswith(prefixo + ".")
+                ),
+                _ORIGINAL,
+            )
+        if alteracoes:
+            if any(a.ano is None or a.ano <= max(anos) for a in alteracoes):
+                raise _Recusa("alteração e restauração sem ordem certa entre elas (RN-107)")
+            return None
+        return resultado
+
     @staticmethod
     def _mais_recente(alteracoes: list[Anotacao]) -> Anotacao:
         """RN-107: vale a mais recente; empate de ano sem data completa não se resolve."""
@@ -838,6 +870,52 @@ class _Conversor:
         if any(a.data is None for a in do_ano):
             raise _Recusa("alterações do mesmo ano sem data completa (RN-107)")
         return max(do_ano, key=lambda a: a.data or date.min)
+
+
+class _Original:
+    """Marca: a redação restaurada é a original do diploma (RN-107: campos vazios)."""
+
+
+_ORIGINAL = _Original()
+
+
+@dataclass(frozen=True, slots=True)
+class Restauracao:
+    """Anotação "Redação restabelecida pela norma X": X suspendeu uma norma Y e restaurou a
+    redação anterior a Y. `redacao_anterior` lista os dispositivos (prefixo do ID, que cobre os
+    filhos) cuja redação anterior a Y veio de outra norma; fora dela, é a original."""
+
+    anotacao: re.Pattern[str]
+    ano: int
+    redacao_anterior: dict[str, tuple[str, date]]
+
+
+# Regra fechada e versionada, decidida pelo usuário em 03/12/2026 (RN-107 sem mudança).
+# CLT, "Redação restabelecida pelo Decreto-lei nº 8.987-A, de 1946": o DL 8.987-A suspendeu a
+# execução do DL 8.740, de 19/01/1946 (que alterou os arts. 511, 513 e 514 e revogou o 512) e
+# restabeleceu o que ele alterou ou revogou. A redação anterior ao DL 8.740 é a do DL 5.452/1943,
+# salvo nos dispositivos do Título V alterados pelo DL 8.080, de 11/10/1945: art. 529, alínea a;
+# art. 530, parágrafo único; art. 531, § 3º; art. 532 (e §§); art. 555, alínea c.
+# Fontes: Planalto, Del8740.htm (cabeçalho "Vigência suspensa pelo Decreto-Lei nº 8.987-A, de
+# 1946" e arts. 1º e 2º); publicações originais do DL 8.740 e do DL 8.080 no site da Câmara;
+# ficha do DL 8.740 no Senado. A data do DL 8.987-A diverge entre fontes (07/02 ou 15/02/1946),
+# o que não importa aqui: na redação original, os campos ficam vazios.
+_DL_8080 = ("Decreto-lei nº 8.080, de 11.10.1945", date(1945, 10, 11))
+RESTAURACOES: dict[str, tuple[Restauracao, ...]] = {
+    "CLT": (
+        Restauracao(
+            anotacao=re.compile(r"Decreto-?\s*lei\s+n[º°o.]*\s*8\.987-A\b", re.IGNORECASE),
+            ano=1946,
+            redacao_anterior={
+                "CLT:art529.alia": _DL_8080,
+                "CLT:art530.parunico": _DL_8080,
+                "CLT:art531.par3": _DL_8080,
+                "CLT:art532": _DL_8080,
+                "CLT:art555.alic": _DL_8080,
+            },
+        ),
+    ),
+}
 
 
 # Erros de digitação no rótulo da página, conferidos pela sequência dos vizinhos. Só o rótulo é
