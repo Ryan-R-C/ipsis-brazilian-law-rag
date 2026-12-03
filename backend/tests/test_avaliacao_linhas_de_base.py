@@ -5,6 +5,7 @@ RN-806).
 """
 
 import json
+import re
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -143,6 +144,20 @@ def test_rn807_custo_sem_preco_fica_desconhecido(indice: IndiceBase) -> None:
     assert m.custo_usd is None
 
 
+def test_rn807_teto_para_a_rodada_quando_o_gasto_fica_sem_medida(indice: IndiceBase) -> None:
+    rodada, modelo = _rodada(indice)
+    rodada.medidor = modelo.medidor = MedidorDeRodada({})
+    medidas = rodada.rodar(PERGUNTAS_TESTE, teto_usd=100.0)
+    assert len(medidas) == 1  # o primeiro uso sem preço já impede a próxima resposta
+
+
+def test_rn807_amostra_t8_sem_repeticao(indice: IndiceBase) -> None:
+    rodada, _ = _rodada(indice, rag=(CERTA, CERTA))
+    medidas = rodada.rodar(PERGUNTAS_TESTE[:1])
+    # As duas versões de RAG exibem a mesma afirmação no mesmo dispositivo: entra uma vez.
+    assert len(amostra_t8(medidas, indice)) == 1
+
+
 def test_rn807_falha_de_uma_resposta_nao_para_a_rodada(indice: IndiceBase) -> None:
     rodada, _ = _rodada(indice, falhar_em="raposa")
     medidas = rodada.rodar(PERGUNTAS_TESTE, versoes=(Versao.LLM_SOZINHO,))
@@ -194,6 +209,27 @@ def test_rn807_perguntas_versionadas() -> None:
         assert "art." not in p.pergunta.lower() and "artigo" not in p.pergunta.lower()
 
 
+def _palavras(texto: str) -> list[str]:
+    return re.findall(r"\w+", texto.lower())
+
+
+def test_rn806_perguntas_sem_texto_de_lei() -> None:
+    """Nenhuma sequência de MIN_PALAVRAS_TEXTO_CITADO + 1 palavras das perguntas está na base."""
+    n = Config().min_palavras_texto_citado + 1
+    base = Path(__file__).resolve().parents[2] / "dados" / "base"
+    gramas: set[tuple[str, ...]] = set()
+    for arquivo in base.glob("*.jsonl"):
+        if arquivo.name.endswith(".blocos.jsonl"):
+            continue
+        for linha in arquivo.read_text(encoding="utf-8").splitlines():
+            ws = _palavras(json.loads(linha).get("texto") or "")
+            gramas.update(tuple(ws[i : i + n]) for i in range(len(ws) - n + 1))
+    for p in ler_perguntas(PERGUNTAS):
+        ws = _palavras(p.pergunta)
+        copiados = [ws[i : i + n] for i in range(len(ws) - n + 1) if tuple(ws[i : i + n]) in gramas]
+        assert not copiados, (p.id, copiados)
+
+
 class JuizFalso:
     def julgar(self, afirmacao: str, dispositivo_id: str, texto_oficial: str) -> dict[str, Any]:
         veredito = {"a": "NAO_SUSTENTA", "b": "SUSTENTA", "c": "NAO_SUSTENTA", "d": "INCERTO"}
@@ -221,9 +257,12 @@ def test_rn408_avaliacao_t8_so_nas_linhas_rotuladas() -> None:
     ]
     r = avaliar_t8(linhas, JuizFalso(), Config(t8_experimental=True))
     assert r["rotuladas"] == 5
-    assert (r["vp"], r["fp"], r["fn"], r["vn"]) == (1, 1, 1, 0)
+    # INCERTO ou falha sobre uma NAO_SUSTENTA conta como falso negativo: o erro passou.
+    assert (r["vp"], r["fp"], r["fn"], r["vn"]) == (1, 1, 2, 0)
     assert r["incertos"] == 1 and r["falhas"] == 1
-    assert r["precisao"] == 0.5 and r["recall"] == 0.5
+    assert r["precisao"] == 0.5 and r["recall"] == pytest.approx(1 / 3)
+    assert r["cobertura"] == 3 / 5  # linhas com veredito SUSTENTA ou NAO_SUSTENTA
+    assert r["latencia_p50_ms"] is not None
 
 
 def test_rn408_avaliacao_t8_exige_parametro_ligado() -> None:

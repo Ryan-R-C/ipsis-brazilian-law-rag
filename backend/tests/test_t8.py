@@ -124,3 +124,10 @@ def test_rn408_juiz_por_llm_devolve_veredito() -> None:
 def test_rn408_juiz_por_llm_recusa_formato_invalido(resposta: Any) -> None:
     with pytest.raises(ValueError):
         JuizPorLLM(_ModeloJson(resposta)).julgar("a", "CC:art1", "t")
+
+
+def test_rn408_sem_afirmacao_nao_chama_juiz(indice: IndiceBase) -> None:
+    juiz = JuizFalso()
+    _, depois = _verificar(indice, "Art. 1º do CC.", juiz)
+    assert juiz.chamadas == []
+    assert all(r.experimental_t8 is None for r in depois.resultados)

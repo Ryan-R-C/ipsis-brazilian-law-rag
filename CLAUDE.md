@@ -81,6 +81,8 @@ uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixtur
 uv run python -m avaliacao.gerador              # regenera avaliacao/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
 uv run python -m avaliacao.rodar                # grava avaliacao/relatorios/<data>.md e resumo.json (RN-804); --comparar-com <resumo.json> falha se as indevidas subirem (RN-808)
 uv run python -m ipsis.rag                      # pré-calcula os embeddings do RAG em dados/cache/ (senão, a API calcula na primeira subida, ~1,5 min)
+uv run python -m avaliacao.linhas_de_base --teto-usd 2 --limite 5   # RN-807: as três versões nas perguntas; chama o provedor (fora do CI), exige preços e teto; grava a amostra do T8 para rotular
+IPSIS_T8_EXPERIMENTAL=1 uv run python -m avaliacao.t8   # RN-408: mede o juiz em avaliacao/dados/t8_rotulos.jsonl (rotulado à mão, fora do git)
 IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn --factory ipsis.api.main:criar_app_padrao --reload --no-access-log   # API na porta 8000 (RN-702: não sobe sem o provedor; RN-706: Perguntar e extração por LLM só com IPSIS_TETO_CUSTO_MENSAL_USD, preços e ANTHROPIC_API_KEY; variáveis em .env.example)
 
 cd ../frontend && npm install && npm run dev    # Vite, com /api apontando para a porta 8000
@@ -173,6 +175,14 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
   - Testes: 585 no backend, 23 no frontend. Avaliação: 440/440, 75 correções e 0 indevidas.
   - Pendentes: nenhuma chamada real ao provedor (sem chave na sessão); qualidade da busca não medida; limite por IP e teto por processo.
   - Próximo passo: etapa 8 (linhas de base, RN-807, e experimento T8, RN-408).
+
+- 03/12/2026: **Etapa 8 implementada** (linhas de base, RN-807, e T8 experimental, RN-408), sem nenhuma rodada real (sem chave na sessão). Detalhes em `docs/memoria/etapa-8.md`.
+  - `validador/t8.py` (`aplicar_t8`: só CONFERIDA, só com `T8_EXPERIMENTAL`; o veredito vai só para `experimental_t8`) e `llm/juiz.py` (`JuizPorLLM`). A API não chama o juiz nem expõe o campo.
+  - `avaliacao/linhas_de_base.py`: LLM sozinho, RAG sem validador e RAG com validador em `avaliacao/dados/perguntas.jsonl` (60 perguntas sobre CC, CF, CPC e LGPD, sem texto de lei, conferido por teste). O texto exibido é medido pelo próprio validador (circular; medida independente depende da RN-802). Teto obrigatório e preços exigidos.
+  - `avaliacao/t8.py`: precisão, recall (INCERTO e falha sobre NAO_SUSTENTA contam como falso negativo), cobertura, latência e custo do juiz, só nas linhas rotuladas à mão.
+  - Testes: 613 no backend. Avaliação: 440/440, 75 correções e 0 indevidas.
+  - Pendentes: rodar as linhas de base e rotular a amostra do T8 (precisa de chave e de uma pessoa); RN-701 × RN-802: a amostra guarda frases geradas pelo LLM, por ora fora do git, e a exceção da avaliação ainda não está nas RN.
+  - Próximo passo: etapa 9 (README de portfólio), de preferência depois de uma rodada real das linhas de base.
 
 ## Fora de escopo agora
 

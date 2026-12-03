@@ -73,12 +73,13 @@ class MedidorDeRodada:
     def __init__(self, precos: Mapping[str, Precos]) -> None:
         self.precos = dict(precos)
         self.total_usd = 0.0
-        self.sem_preco = False
+        self.sem_preco = False  # na resposta atual (a rodada zera a cada resposta)
+        self.gasto_desconhecido = False  # em algum momento da rodada
 
     def registrar(self, modelo: str, uso: Uso) -> None:
         p = self.precos.get(modelo)
         if p is None:
-            self.sem_preco = True
+            self.sem_preco = self.gasto_desconhecido = True
         else:
             self.total_usd += p.custo(uso)
 
@@ -154,18 +155,20 @@ class Rodada:
         teto_usd: float | None = None,
     ) -> list[Medida]:
         """Alterna as versões em cada pergunta. Com `teto_usd`, nenhuma resposta começa depois
-        que o gasto da rodada chega ao teto."""
+        que o gasto da rodada chega ao teto, nem depois de um uso sem preço (gasto sem medida)."""
         versoes = tuple(versoes)
         medidas: list[Medida] = []
         for p in perguntas:
             for v in versoes:
-                if teto_usd is not None and self.medidor.total_usd >= teto_usd:
+                if teto_usd is not None and (
+                    self.medidor.total_usd >= teto_usd or self.medidor.gasto_desconhecido
+                ):
                     return medidas
                 medidas.append(self._medir(v, p))
         return medidas
 
 
-def _percentil(valores: list[float], q: float) -> float | None:
+def percentil(valores: list[float], q: float) -> float | None:
     if not valores:
         return None
     ordenados = sorted(valores)
@@ -194,8 +197,8 @@ def resumir(medidas: list[Medida]) -> dict[Versao, dict[str, Any]]:
             "problemas": sum(m.problemas for m in ok),
             "sem_aviso": sum(m.sem_aviso for m in ok),
             "taxa_sem_aviso": sum(m.sem_aviso for m in ok) / citacoes if citacoes else None,
-            "latencia_p50_ms": _percentil(latencias, 0.5),
-            "latencia_p95_ms": _percentil(latencias, 0.95),
+            "latencia_p50_ms": percentil(latencias, 0.5),
+            "latencia_p95_ms": percentil(latencias, 0.95),
             "custo_medio_usd": (
                 sum(c for c in custos if c is not None) / len(custos)
                 if all(c is not None for c in custos)
@@ -245,6 +248,11 @@ def relatorio_md(r: Mapping[Versao, Mapping[str, Any]], data: str, n_perguntas: 
         "Uma medida independente depende das respostas rotuladas à mão (RN-802).",
         "- FORA_DA_BASE não é erro (RN-407). Número trocado sem texto entre aspas passa como "
         "CONFERIDA: é o T8, medido à parte na amostra rotulada (RN-408).",
+        "- O LLM sozinho usa um prompt próprio (sem contexto); as duas versões de RAG usam o "
+        "mesmo pedido.",
+        "- Latência só das respostas sem falha; percentil pelo posto mais próximo (com poucas "
+        "respostas, a p95 é o máximo). O custo médio divide o gasto por todas as respostas, "
+        "com as que falharam.",
         "",
     ]
     return "\n".join(linhas)
@@ -254,13 +262,16 @@ def amostra_t8(medidas: list[Medida], indice: IndiceBase) -> list[dict[str, Any]
     """RN-408 e RN-802: as citações CONFERIDA do texto exibido, com a frase da afirmação e o
     texto oficial (da base), para uma pessoa rotular SUSTENTA ou NAO_SUSTENTA."""
     linhas = []
+    vistos: set[tuple[str, str]] = set()  # a mesma afirmação, no mesmo dispositivo, uma vez só
     for m in medidas:
         for i, r in enumerate(m.resultados):
             if r.estado is not E.CONFERIDA or r.dispositivo_id is None:
                 continue
             afirmacao = frase_da_afirmacao(m.texto_exibido, r.citacao).strip()
-            if not afirmacao:
+            sem_palavras = not any(ch.isalnum() for ch in afirmacao)
+            if sem_palavras or (r.dispositivo_id, afirmacao) in vistos:
                 continue
+            vistos.add((r.dispositivo_id, afirmacao))
             linhas.append(
                 {
                     "id": f"{m.pergunta_id}-{m.versao.name.lower()}-{i}",
@@ -276,8 +287,9 @@ def amostra_t8(medidas: list[Medida], indice: IndiceBase) -> list[dict[str, Any]
 
 
 def _montar(medidor: MedidorDeRodada) -> Assistente:  # pragma: no cover - usa o provedor
+    """Falta de preço para um modelo usado levanta erro: o teto da rodada não mediria o gasto."""
     from avaliacao.rodar import CONSULTAS, DIR_BASE
-    from ipsis.api.ambiente import AmbienteApi, carregar_ambiente, precos_por_modelo
+    from ipsis.api.ambiente import carregar_ambiente, precos_por_modelo
     from ipsis.api.main import _embutidor
     from ipsis.base.lexml import ConsultaGuardada, ConsultaNormasLexml, ResolverLexml
     from ipsis.base.repositorio import SqliteRepositorio
@@ -287,11 +299,11 @@ def _montar(medidor: MedidorDeRodada) -> Assistente:  # pragma: no cover - usa o
     from ipsis.rag.busca import BuscaHibrida
     from ipsis.validador.validador import Validador
 
-    try:
-        ambiente = carregar_ambiente()
-    except Exception:
-        ambiente = AmbienteApi("-")  # o provedor só importa para o aviso da API (RN-702)
+    ambiente = carregar_ambiente()
     medidor.precos.update(precos_por_modelo(ambiente))
+    faltam = {ambiente.llm_modelo, ambiente.llm_modelo_extracao} - medidor.precos.keys()
+    if faltam:
+        raise RuntimeError(f"sem preço para {sorted(faltam)}: defina IPSIS_LLM_PRECO_*_USD_MTOK")
     indice = IndiceBase(SqliteRepositorio.construir(DIR_BASE))
     busca = BuscaHibrida(indice, _embutidor(ambiente), dir_cache=ambiente.dir_cache / "rag")
     consulta = ConsultaNormasLexml(ConsultaGuardada(CONSULTAS, ResolverLexml()))
@@ -312,7 +324,12 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
     p.add_argument("--perguntas", type=Path, default=PERGUNTAS)
     p.add_argument("--saida", type=Path, default=DIR_RELATORIOS)
     p.add_argument("--limite", type=int, help="só as primeiras N perguntas")
-    p.add_argument("--teto-usd", type=float, help="nenhuma resposta começa depois deste gasto")
+    p.add_argument(
+        "--teto-usd",
+        type=float,
+        required=True,
+        help="obrigatório: nenhuma resposta começa depois deste gasto",
+    )
     a = p.parse_args(argv)
     if not os.environ.get("ANTHROPIC_API_KEY"):
         print("defina ANTHROPIC_API_KEY: as linhas de base chamam o provedor")

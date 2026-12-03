@@ -10,17 +10,17 @@
 {"id": "cc-10", "diploma": "CC", "pergunta": "Quem são os herdeiros necessários?"}
 {"id": "cc-11", "diploma": "CC", "pergunta": "Qual é a ordem da vocação hereditária?"}
 {"id": "cc-12", "diploma": "CC", "pergunta": "Quais são os requisitos da usucapião extraordinária?"}
-{"id": "cc-13", "diploma": "CC", "pergunta": "Qual é o regime de bens do casamento quando os noivos não fazem pacto antenupcial?"}
+{"id": "cc-13", "diploma": "CC", "pergunta": "Qual regime de bens vale para quem se casa sem fazer pacto antenupcial?"}
 {"id": "cc-14", "diploma": "CC", "pergunta": "O que é a desconsideração da personalidade jurídica e quando ela pode ser aplicada?"}
 {"id": "cc-15", "diploma": "CC", "pergunta": "Quais são os deveres de ambos os cônjuges no casamento?"}
 {"id": "cf-01", "diploma": "CF", "pergunta": "Quais são os fundamentos da República Federativa do Brasil?"}
-{"id": "cf-02", "diploma": "CF", "pergunta": "A casa é asilo inviolável do indivíduo? Em que casos se pode entrar nela sem consentimento do morador?"}
+{"id": "cf-02", "diploma": "CF", "pergunta": "Em que situações a polícia pode entrar numa residência sem autorização de quem mora nela?"}
 {"id": "cf-03", "diploma": "CF", "pergunta": "Quais são os direitos sociais previstos na Constituição?"}
 {"id": "cf-04", "diploma": "CF", "pergunta": "Quem pode propor ação direta de inconstitucionalidade?"}
 {"id": "cf-05", "diploma": "CF", "pergunta": "Quais são os princípios da administração pública?"}
 {"id": "cf-06", "diploma": "CF", "pergunta": "Quais são as condições de elegibilidade para cargos eletivos?"}
 {"id": "cf-07", "diploma": "CF", "pergunta": "Em que casos cabe habeas corpus?"}
-{"id": "cf-08", "diploma": "CF", "pergunta": "O que diz a Constituição sobre a proteção de dados pessoais como direito fundamental?"}
+{"id": "cf-08", "diploma": "CF", "pergunta": "A Constituição trata a proteção dos dados pessoais como direito fundamental?"}
 {"id": "cf-09", "diploma": "CF", "pergunta": "Quais são as cláusulas pétreas que não podem ser abolidas por emenda constitucional?"}
 {"id": "cf-10", "diploma": "CF", "pergunta": "Quem tem competência privativa para legislar sobre direito civil e penal?"}
 {"id": "cf-11", "diploma": "CF", "pergunta": "Quais são as hipóteses de intervenção federal nos estados?"}
@@ -31,30 +31,30 @@
 {"id": "cpc-01", "diploma": "CPC", "pergunta": "Quais são os requisitos da petição inicial?"}
 {"id": "cpc-02", "diploma": "CPC", "pergunta": "Qual é o prazo para o réu apresentar contestação no procedimento comum?"}
 {"id": "cpc-03", "diploma": "CPC", "pergunta": "Como os prazos processuais em dias são contados?"}
-{"id": "cpc-04", "diploma": "CPC", "pergunta": "Quais são os requisitos para a concessão da tutela de urgência?"}
+{"id": "cpc-04", "diploma": "CPC", "pergunta": "O que o juiz precisa verificar para conceder uma tutela de urgência?"}
 {"id": "cpc-05", "diploma": "CPC", "pergunta": "Em que hipóteses cabe tutela da evidência?"}
 {"id": "cpc-06", "diploma": "CPC", "pergunta": "Quais decisões interlocutórias podem ser impugnadas por agravo de instrumento?"}
 {"id": "cpc-07", "diploma": "CPC", "pergunta": "Qual é o prazo para interpor apelação?"}
 {"id": "cpc-08", "diploma": "CPC", "pergunta": "Quais são os elementos essenciais da sentença?"}
 {"id": "cpc-09", "diploma": "CPC", "pergunta": "Quando o juiz pode julgar liminarmente improcedente o pedido?"}
 {"id": "cpc-10", "diploma": "CPC", "pergunta": "Quais bens são impenhoráveis?"}
-{"id": "cpc-11", "diploma": "CPC", "pergunta": "Quem tem direito à gratuidade da justiça?"}
+{"id": "cpc-11", "diploma": "CPC", "pergunta": "Quem pode litigar sem pagar custas e despesas processuais?"}
 {"id": "cpc-12", "diploma": "CPC", "pergunta": "Como são fixados os honorários advocatícios de sucumbência?"}
 {"id": "cpc-13", "diploma": "CPC", "pergunta": "Em que casos o juiz é impedido de atuar no processo?"}
 {"id": "cpc-14", "diploma": "CPC", "pergunta": "Quais são as hipóteses de cabimento da ação rescisória?"}
-{"id": "cpc-15", "diploma": "CPC", "pergunta": "Como funciona a audiência de conciliação ou de mediação no início do procedimento comum?"}
+{"id": "cpc-15", "diploma": "CPC", "pergunta": "Como funciona a tentativa de conciliação logo no início do procedimento comum?"}
 {"id": "lgpd-01", "diploma": "LGPD", "pergunta": "Em quais hipóteses o tratamento de dados pessoais é permitido?"}
 {"id": "lgpd-02", "diploma": "LGPD", "pergunta": "O que a LGPD considera dado pessoal sensível?"}
 {"id": "lgpd-03", "diploma": "LGPD", "pergunta": "Quais são os princípios que devem ser observados no tratamento de dados pessoais?"}
 {"id": "lgpd-04", "diploma": "LGPD", "pergunta": "Quais direitos o titular pode exigir do controlador?"}
 {"id": "lgpd-05", "diploma": "LGPD", "pergunta": "Como deve ser o consentimento do titular para ser válido?"}
-{"id": "lgpd-06", "diploma": "LGPD", "pergunta": "Quais são as regras para o tratamento de dados pessoais de crianças e adolescentes?"}
-{"id": "lgpd-07", "diploma": "LGPD", "pergunta": "Em que casos a transferência internacional de dados pessoais é permitida?"}
+{"id": "lgpd-06", "diploma": "LGPD", "pergunta": "Que cuidados a LGPD exige ao tratar dados de crianças e adolescentes?"}
+{"id": "lgpd-07", "diploma": "LGPD", "pergunta": "Quando dados pessoais podem ser enviados para outro país?"}
 {"id": "lgpd-08", "diploma": "LGPD", "pergunta": "O que o controlador deve fazer quando ocorre um incidente de segurança com dados pessoais?"}
-{"id": "lgpd-09", "diploma": "LGPD", "pergunta": "Quais são as sanções administrativas aplicáveis pela autoridade nacional?"}
-{"id": "lgpd-10", "diploma": "LGPD", "pergunta": "Qual é o papel do encarregado pelo tratamento de dados pessoais?"}
+{"id": "lgpd-09", "diploma": "LGPD", "pergunta": "Que penalidades a autoridade nacional pode impor a quem descumpre a LGPD?"}
+{"id": "lgpd-10", "diploma": "LGPD", "pergunta": "Qual é a função do encarregado de dados na LGPD?"}
 {"id": "lgpd-11", "diploma": "LGPD", "pergunta": "A quais situações a LGPD não se aplica?"}
-{"id": "lgpd-12", "diploma": "LGPD", "pergunta": "Quando o tratamento de dados pessoais deve terminar?"}
-{"id": "lgpd-13", "diploma": "LGPD", "pergunta": "O que é o relatório de impacto à proteção de dados pessoais?"}
+{"id": "lgpd-12", "diploma": "LGPD", "pergunta": "Em que momento uma empresa deve parar de tratar os dados de alguém?"}
+{"id": "lgpd-13", "diploma": "LGPD", "pergunta": "Para que serve o relatório de impacto previsto na LGPD?"}
 {"id": "lgpd-14", "diploma": "LGPD", "pergunta": "Quando o controlador e o operador respondem pelos danos causados no tratamento de dados?"}
 {"id": "lgpd-15", "diploma": "LGPD", "pergunta": "O que é anonimização e quando dados anonimizados deixam de ser dados pessoais?"}

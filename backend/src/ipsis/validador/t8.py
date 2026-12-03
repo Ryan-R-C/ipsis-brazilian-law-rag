@@ -39,9 +39,13 @@ def aplicar_t8(
         if r.estado is not EstadoCitacao.CONFERIDA or r.dispositivo_id is None:
             resultados.append(r)
             continue
+        afirmacao = frase_da_afirmacao(texto, r.citacao).strip()
+        if not any(ch.isalnum() for ch in afirmacao):  # sem afirmação, não há o que julgar
+            resultados.append(r)
+            continue
         try:
             t8 = juiz.julgar(
-                frase_da_afirmacao(texto, r.citacao),
+                afirmacao,
                 r.dispositivo_id,
                 indice.texto_integral(r.dispositivo_id),
             )
