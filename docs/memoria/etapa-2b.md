@@ -94,3 +94,52 @@ Data: 03/12/2026. RN vigentes: v1.5 (sem mudança nesta etapa).
 - O CPC/1973 tem 392 rótulos repetidos (revogações em sequência). Estão listados no relatório e precisam de revisão por amostragem.
 - Falta conferir, com uma pessoa, uma amostra dos dispositivos de cada diploma contra a página do Planalto.
 - Continuam pendentes: RN-802 (respostas reais rotuladas), RN-701 × RN-802 e a rodada real das linhas de base e do T8.
+
+## Revisão do revisor-rn e correções (03/12/2026)
+
+O revisor-rn achou três defeitos que levavam a correção indevida na base nova. Os três foram reproduzidos com o validador real. O "0 indevidas" da avaliação não os pegava, porque o conjunto injetado não passava pelos IDs afetados.
+
+1. **Numeral com "l" no lugar de "I"** ("Il -", "VlIl -", "lII -"): o inciso era descartado, e as alíneas dele passavam para o inciso anterior. Um exemplo era o CPP, art. 78: citar a alínea a do inciso II virava CORRIGIDA para o inciso I.
+   - Agora vale a regra geral `_ROMANO_COM_L`, só quando o numeral corrigido é válido e vem seguido de travessão. Cada uso vai para `rotulos_corrigidos`.
+   - O inciso também aceita "II.Sem" e "II .Nos".
+   - Toda linha com cara de rótulo (`_CARA_DE_ROTULO`) que o adaptador não lê vira erro.
+   - Os casos restantes estão na tabela `CORRECOES_DE_ROTULO`: CP "III perda"; CC/1916 "Paragrapho unico.", "Parágrafo .único.", "IV Os donos", "V os que", "1º Não o sendo"; CPC/1973 "I I -" e "I II -".
+2. **Rótulo repetido nos diplomas vigentes:**
+   - O "Art. 359-M-B." do CP sobrescrevia o 359-M.
+   - O "Art. 401B." da CLT sobrescrevia o art. 401 com "B. (VETADO)".
+   - Agora, nos vigentes, um rótulo vivo repetido vira erro. O texto riscado já é ignorado; só nos revogados (RN-102) a lista recomeça.
+   - O sufixo colado ao número ("401A") é lido.
+   - **O sufixo duplo ("359-M-A", "359-M-B") não tem ID na RN-303.** O dispositivo e os filhos ficam fora e são listados em `rotulos_fora_da_rn303`. **Pergunta aberta ao usuário.**
+3. **"Pena" depois de uma lista** ia para o último inciso. Agora vai para o artigo ou parágrafo que contém a lista.
+   - Quando um irmão vem logo depois da pena, a lista tem pena por inciso, e a pena fica no inciso (CP, art. 197).
+   - Uma pena repetida no mesmo dono não é duplicada (CP, art. 121, § 2º).
+   - A "Medida Administrativa -" do ECA segue a mesma regra.
+4. **Linha sem rótulo depois de um dispositivo que termina em ":"** agora vira erro, salvo quando está na tabela fechada `SEM_ROTULO`:
+   - continuação: CPP, arts. 472 e 483, § 2º; CLT, art. 674; CC/1916, art. 178, § 8º, e art. 194;
+   - tabela fora da base, listada em `tabelas_fora`: CLT, art. 580, III; CTN, art. 90, art. 91, § 1º, a, e art. 91, § 2º. As cinco "alíneas" falsas do CTN, art. 91, § 2º, que eram linhas da tabela, saíram;
+   - epígrafe: oito casos do CP.
+5. A leitura para no "ANEXO" da CLT (o quadro de atividades fica fora).
+6. Um revogado que ficava com texto "." agora fica com a marca "(Revogado)".
+7. **Alínea que continua a lista depois de incisos** ("a) …: I – … V –; b) …", CLT, art. 652): a alínea b volta ao artigo. Antes, as alíneas b a f ficavam sob o inciso V.
+   - Os incisos I a V continuam como incisos do artigo, porque a RN-303 não define inciso de alínea. **Pergunta aberta ao usuário.**
+8. O relatório ganhou `lacunas_de_sequencia`: um irmão que falta na sequência. O parágrafo único conta como § 1º, e as alíneas pulam k, w e y.
+   - Um teste fixa as lacunas conhecidas. Hoje só há a CLT, art. 682, I, que a página não traz.
+
+**Não feito, e por quê:**
+- **Data pelo LexML (RN-107)** quando a anotação traz só o ano. O resolvedor precisa da data completa na URN, e a busca SRU não responde a partir da nuvem. Por isso o aviso ALTERACAO_RECENTE não sai para alterações de 2025 e 2026 nesses diplomas.
+- **Parágrafos de continuação no CC/1916** (cerca de 40) e no CPC/1973: os dois só servem para diagnóstico. As linhas ficam fora e são contadas.
+
+**Números depois das correções:**
+
+| Diploma | Dispositivos |
+| --- | --- |
+| CP | 1.365 |
+| CPP | 2.139 |
+| CLT | 2.957 |
+| CDC | 472 |
+| CTN | 812 |
+| ECA | 1.252 |
+| CPC/1973 | 3.209 |
+| CC/1916 | 3.059 |
+
+O relatório tem 0 erros. O conjunto injetado foi regenerado. Avaliação: 440/440, 75 correções e 0 indevidas. Testes: 720.

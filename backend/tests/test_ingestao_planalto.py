@@ -5,6 +5,7 @@ lei (RN-806). A reconstrução dos 8 diplomas usa os arquivos versionados em `da
 """
 
 import json
+import re
 import shutil
 from dataclasses import replace
 from datetime import date
@@ -388,3 +389,148 @@ def test_planalto_clt_e_cc_1916_comecam_no_articulado_certo() -> None:
         ]
         numeros = [int(d.id.split(":art")[1].rstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) for d in artigos]
         assert numeros.count(1) == 1, diploma_id
+
+
+# --- Achados da revisão (revisor-rn, 03/12/2026) ----------------------------------------------
+
+
+def test_rn303_planalto_romano_com_l_minusculo_vira_i_e_vai_ao_relatorio() -> None:
+    r = _converter("Art. 1º Texto A:", "I - a;", "Il - b;", "lII - c;", "IV - d;", "V - e;",
+                   "Vl - f;", "Vll - g;", "VlIl - h;")  # fmt: skip
+    ids = [d.id for d in r.dispositivos]
+    assert ids == ["TESTE:art1"] + [f"TESTE:art1.inc{n}" for n in range(1, 9)]
+    assert _por_id(r)["TESTE:art1.inc2"].texto == "b;"
+    assert len(r.relatorio.rotulos_corrigidos) == 5 and not r.relatorio.erros
+
+
+def test_rn105_planalto_linha_com_cara_de_rotulo_nao_lida_vira_erro() -> None:
+    r = _converter("Art. 1º Texto A:", "I - a;", "II - b;", "III c;")
+    assert any("rótulo não reconhecido" in e for e in r.relatorio.erros)
+
+
+def test_rn106_planalto_rotulo_vivo_repetido_em_diploma_vigente_vira_erro() -> None:
+    r = _converter("Art. 1º Texto A.", "Art. 1º Texto B.")
+    assert any("repetido" in e for e in r.relatorio.erros)
+
+
+def test_rn303_planalto_sufixo_sem_hifen() -> None:
+    rot = ler_rotulo("Art. 401A. (VETADO)")
+    assert rot is not None and rot.segmento == "art401A"
+
+
+def test_rn303_planalto_sufixo_duplo_fica_fora_e_vai_ao_relatorio() -> None:
+    """ "Art. 2-A-B." não tem ID na RN-303: o dispositivo e os filhos ficam fora, listados."""
+    r = _converter(
+        "Art. 1º Texto A.",
+        "Art. 2º Texto B.",
+        "Art. 2º-A. Texto C.",
+        "Art. 2º-A-B. Texto D:",
+        "I - texto E;",
+        "Art. 3º Texto F.",
+    )
+    d = _por_id(r)
+    assert list(d) == ["TESTE:art1", "TESTE:art2", "TESTE:art2A", "TESTE:art3"]
+    assert d["TESTE:art2A"].texto == "Texto C."
+    assert r.relatorio.rotulos_fora_da_rn303 == ["Art. 2º-A-B."]
+    assert not r.relatorio.erros and not r.relatorio.rotulos_repetidos
+
+
+def test_rn105_planalto_pena_depois_de_inciso_vai_ao_dispositivo_da_lista() -> None:
+    r = _converter(
+        "Art. 1º Texto A.",
+        "§ 1º Texto B:",
+        "I - texto C;",
+        "II - texto D.",
+        "Pena - sanção X.",
+        "Art. 2º Texto E.",
+    )
+    d = _por_id(r)
+    assert d["TESTE:art1.par1"].texto == "Texto B: Pena - sanção X."
+    assert d["TESTE:art1.par1.inc2"].texto == "texto D."
+
+
+def test_rn105_planalto_linha_sem_rotulo_depois_de_dois_pontos_vira_erro() -> None:
+    r = _converter("Art. 1º Texto A:", "Linha sem rótulo.", "Art. 2º Texto B.")
+    assert any("sem rótulo" in e for e in r.relatorio.erros)
+
+
+def test_rn105_planalto_trechos_sem_rotulo_conferidos(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ipsis.ingestao import planalto_html
+
+    monkeypatch.setitem(
+        planalto_html.SEM_ROTULO,
+        "TESTE",
+        {
+            "TESTE:art1": "continuacao",
+            "TESTE:art2": "tabela",
+            "TESTE:art3.par1": "tabela",
+            "TESTE:art4": "epigrafe",
+        },
+    )
+    r = _converter(
+        "Art. 1º Texto A:",
+        "Linha B;",
+        "Linha C.",
+        "Art. 2º Texto D:",
+        "Coluna",
+        "a) célula",
+        "Parágrafo único. Texto E.",
+        "Art. 3º Texto F.",
+        "§ 1º Texto G:",
+        "Coluna",
+        "a) célula",
+        "§ 2º Texto H.",
+        "Art. 4º Texto I:",
+        "Epígrafe",
+        "I - texto J.",
+    )
+    d = _por_id(r)
+    assert d["TESTE:art1"].texto == "Texto A: Linha B; Linha C."
+    assert "TESTE:art2.alia" not in d and d["TESTE:art2.parunico"].texto == "Texto E."
+    assert "TESTE:art3.par1.alia" not in d and d["TESTE:art3.par2"].texto == "Texto H."
+    assert d["TESTE:art4.inc1"].texto == "texto J."
+    assert r.relatorio.tabelas_fora == ["TESTE:art2", "TESTE:art3.par1"]
+    assert not r.relatorio.erros
+
+
+def test_rn106_planalto_revogado_com_ponto_solto_fica_com_a_marca() -> None:
+    r = _converter("Art. 1º Texto A.", "Art. 2º (Revogado pela Lei nº 1.111, de 5.6.2001).")
+    d = _por_id(r)["TESTE:art2"]
+    assert d.status is StatusDispositivo.REVOGADO and d.texto.strip(".") != ""
+
+
+def test_rn105_planalto_sem_lacuna_na_sequencia_dos_irmaos() -> None:
+    """Incisos, parágrafos e alíneas de cada pai vêm em sequência, sem buraco: um buraco é
+    dispositivo perdido pela leitura (ou ausente da fonte, listado no relatório)."""
+    relatorio = json.loads((DIR_BASE / "relatorio_ingestao.json").read_text())
+    for diploma_id in PLANALTO:
+        assert relatorio[diploma_id]["lacunas_de_sequencia"] == LACUNAS_CONHECIDAS.get(
+            diploma_id, []
+        ), diploma_id
+
+
+# CLT, art. 682: a página começa a lista no inciso II (o I não aparece nem riscado).
+LACUNAS_CONHECIDAS: dict[str, list[str]] = {"CLT": ["CLT:art682.inc1"]}
+
+
+def test_rn105_planalto_base_sem_os_defeitos_da_revisao() -> None:
+    """Casos concretos da revisão de 03/12/2026, conferidos na base (sem texto de lei)."""
+    cpp = {d.id: d for d in ler_dispositivos(DIR_BASE, "CPP")}
+    # "Il -" lido como inciso II; as alíneas são dele, não do inciso I.
+    assert "CPP:art78.inc2.alia" in cpp and "CPP:art78.inc1.alia" not in cpp
+    cp = {d.id: d for d in ler_dispositivos(DIR_BASE, "CP")}
+    # "Art. 359-M-A." não sobrescreve o 359-M (rótulo sem sufixo quebrado).
+    assert cp["CP:art359M"].rotulo.rstrip(".") == "Art. 359-M"
+    clt = {d.id: d for d in ler_dispositivos(DIR_BASE, "CLT")}
+    assert "CLT:art401A" in clt and "CLT:art401B" in clt
+    assert clt["CLT:art401"].status is StatusDispositivo.VIGENTE
+    assert clt["CLT:art401"].rotulo.startswith("Art. 401 ")
+    for diploma_id in PLANALTO:
+        for d in ler_dispositivos(DIR_BASE, diploma_id):
+            assert not re.search(r"\d-$|-[A-Z]-$", d.rotulo), d.id
+            assert d.texto.strip(" .;,") or d.status is StatusDispositivo.VIGENTE, d.id
+            # Pena em inciso só onde a lista tem pena por inciso (CP, art. 197).
+            if d.nivel in (NivelDispositivo.INCISO, NivelDispositivo.ALINEA) and re.search(
+                r"(?:^|\. )Pena\s*[-–—]", d.texto
+            ):
+                assert d.id in {"CP:art197.inc1", "CP:art197.inc2"}, d.id

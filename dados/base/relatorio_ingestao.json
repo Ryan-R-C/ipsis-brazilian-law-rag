@@ -72,35 +72,43 @@
     "erros": [],
     "excluidos_mp": [],
     "hash_fonte": "11059fbdbc3f5ed23925c4e2dc5149719bd8b6751748ec19cfb55911c104fab9",
+    "lacunas_de_sequencia": [],
     "linhas_fora_de_dispositivo": {
       "antes_do_art1": 49,
       "depois_da_assinatura": 4,
       "hierarquia": 302,
-      "sem_rotulo": 389,
-      "sem_rotulo_apos_dois_pontos": 2
+      "sem_rotulo": 378
     },
     "mp_repetidas_pela_lei": [],
     "por_nivel": {
       "ALINEA": 15,
       "ARTIGO": 1807,
-      "INCISO": 795,
-      "PARAGRAFO": 434
+      "INCISO": 799,
+      "PARAGRAFO": 438
     },
     "por_status": {
       "REVOGADO": 133,
-      "VIGENTE": 2918
+      "VIGENTE": 2926
     },
     "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [
-      "'I.Pelo' → 'I. Pelo'",
+      "'Ill' → 'III'",
+      "'Paragrapho unico.' → 'Parágrafo único.'",
+      "'Paragrapho unico.' → 'Parágrafo único.'",
+      "'Parágrafo .único.' → 'Parágrafo único.'",
+      "'1º Não o sendo' → '§ 1º Não o sendo'",
       "'Art. 1. 400.' → 'Art. 1.400.'",
-      "'Art. 1.1504.' → 'Art. 1.504.'"
+      "'Art. 1.1504.' → 'Art. 1.504.'",
+      "'IV Os donos' → 'IV - Os donos'",
+      "'V os que gratuitamente' → 'V - os que gratuitamente'"
     ],
+    "rotulos_fora_da_rn303": [],
     "rotulos_repetidos": [
       "CC_1916:art6",
       "CC_1916:art12.inc1",
+      "CC_1916:art134.inc2",
       "CC_1916:art134.inc2",
       "CC_1916:art139",
       "CC_1916:art141",
@@ -200,6 +208,7 @@
       "CC_1916:art242",
       "CC_1916:art242.inc1",
       "CC_1916:art242.inc2",
+      "CC_1916:art242.inc3",
       "CC_1916:art242.inc4",
       "CC_1916:art246",
       "CC_1916:art246.parunico",
@@ -212,6 +221,7 @@
       "CC_1916:art248.inc6",
       "CC_1916:art248.inc7",
       "CC_1916:art248.inc8",
+      "CC_1916:art248.parunico",
       "CC_1916:art258",
       "CC_1916:art263",
       "CC_1916:art263.inc1",
@@ -287,7 +297,8 @@
       "CC_1916:art1772.par2"
     ],
     "supressoes_fora_de_mp": [],
-    "total_dispositivos": 3051,
+    "tabelas_fora": [],
+    "total_dispositivos": 3059,
     "versoes_judiciais_ignoradas": 0,
     "vigentes_sem_texto": []
   },
@@ -310,6 +321,7 @@
     "erros": [],
     "excluidos_mp": [],
     "hash_fonte": "1b3aa7cffab07581690e6a6f7f599f216c6f6a4a23d395e2b9725992231d02ad",
+    "lacunas_de_sequencia": [],
     "linhas_fora_de_dispositivo": {
       "anotacao_de_titulo": 3,
       "antes_do_art1": 22,
@@ -332,6 +344,7 @@
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [],
+    "rotulos_fora_da_rn303": [],
     "rotulos_repetidos": [],
     "sem_data_alteracao": [
       "CDC:art4.inc9",
@@ -416,6 +429,7 @@
       "CDC:art104C.par2"
     ],
     "supressoes_fora_de_mp": [],
+    "tabelas_fora": [],
     "total_dispositivos": 472,
     "versoes_judiciais_ignoradas": 0,
     "vigentes_sem_texto": []
@@ -503,38 +517,46 @@
     "erros": [],
     "excluidos_mp": [],
     "hash_fonte": "9d8de5e3d9292b1e217ac0e41c9449ff267ad48228095f1ee05ef2799c6ec2d6",
+    "lacunas_de_sequencia": [
+      "CLT:art682.inc1"
+    ],
     "linhas_fora_de_dispositivo": {
-      "anotacao_de_titulo": 36,
+      "anexo_e_depois": 513,
+      "anotacao_de_titulo": 35,
       "antes_do_art1": 23,
       "hierarquia": 210,
-      "sem_rotulo": 763,
-      "sem_rotulo_apos_dois_pontos": 2,
-      "so_riscado": 1
+      "sem_rotulo": 223,
+      "so_riscado": 1,
+      "tabela": 14
     },
     "mp_repetidas_pela_lei": [],
     "por_nivel": {
-      "ALINEA": 478,
-      "ARTIGO": 1025,
-      "INCISO": 381,
+      "ALINEA": 480,
+      "ARTIGO": 1027,
+      "INCISO": 387,
       "ITEM": 9,
-      "PARAGRAFO": 1052
+      "PARAGRAFO": 1054
     },
     "por_status": {
       "REVOGADO": 260,
-      "VETADO": 16,
-      "VIGENTE": 2669
+      "VETADO": 18,
+      "VIGENTE": 2679
     },
     "redacao_original_restaurada": 20,
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [
+      "'Il' → 'II'",
+      "'Il' → 'II'",
+      "'Il' → 'II'",
+      "'VlIl' → 'VIII'",
+      "'Xl' → 'XI'",
+      "'Xll' → 'XII'",
       "'a. em zona urbana' → 'a) em zona urbana'",
       "'b. em zona rural' → 'b) em zona rural'"
     ],
-    "rotulos_repetidos": [
-      "CLT:art401",
-      "CLT:art401"
-    ],
+    "rotulos_fora_da_rn303": [],
+    "rotulos_repetidos": [],
     "sem_data_alteracao": [
       "CLT:art2.par2",
       "CLT:art2.par3",
@@ -760,7 +782,6 @@
       "CLT:art396",
       "CLT:art396.par1",
       "CLT:art396.par2",
-      "CLT:art401",
       "CLT:art402",
       "CLT:art403",
       "CLT:art403.parunico",
@@ -911,6 +932,7 @@
       "CLT:art555.alic",
       "CLT:art578",
       "CLT:art579",
+      "CLT:art580.inc2",
       "CLT:art580.inc3",
       "CLT:art580.par3",
       "CLT:art582",
@@ -1016,7 +1038,7 @@
       "CLT:art650.parunico",
       "CLT:art652",
       "CLT:art652.inc5",
-      "CLT:art652.inc5.alif",
+      "CLT:art652.alif",
       "CLT:art655",
       "CLT:art655.par1",
       "CLT:art655.par2",
@@ -1274,7 +1296,10 @@
       "CLT:art903"
     ],
     "supressoes_fora_de_mp": [],
-    "total_dispositivos": 2945,
+    "tabelas_fora": [
+      "CLT:art580.inc3"
+    ],
+    "total_dispositivos": 2957,
     "versoes_judiciais_ignoradas": 0,
     "vigentes_sem_texto": [
       "CLT:art7.alie",
@@ -1291,34 +1316,39 @@
     "erros": [],
     "excluidos_mp": [],
     "hash_fonte": "c027acedf2ecde546ca53c3fb43d772d0efc768dd00852a8ec32423ac80e84dc",
+    "lacunas_de_sequencia": [],
     "linhas_fora_de_dispositivo": {
-      "anotacao_de_titulo": 19,
+      "anotacao_de_titulo": 18,
       "antes_do_art1": 22,
       "depois_da_assinatura": 5,
-      "hierarquia": 86,
-      "sem_rotulo": 562,
-      "sem_rotulo_apos_dois_pontos": 8
+      "epigrafe_apos_dois_pontos": 8,
+      "fora_da_rn303": 6,
+      "hierarquia": 85,
+      "sem_rotulo": 559
     },
     "mp_repetidas_pela_lei": [],
     "por_nivel": {
       "ALINEA": 80,
       "ARTIGO": 432,
-      "INCISO": 381,
+      "INCISO": 382,
       "PARAGRAFO": 471
     },
     "por_status": {
       "REVOGADO": 46,
       "VETADO": 13,
-      "VIGENTE": 1305
+      "VIGENTE": 1306
     },
     "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
-    "rotulos_corrigidos": [],
-    "rotulos_repetidos": [
-      "CP:art359M",
-      "CP:art359M"
+    "rotulos_corrigidos": [
+      "'III perda' → 'III - perda'"
     ],
+    "rotulos_fora_da_rn303": [
+      "Art. 359-M-A.",
+      "Art. 359-M-B."
+    ],
+    "rotulos_repetidos": [],
     "sem_data_alteracao": [
       "CP:art3",
       "CP:art4",
@@ -1834,7 +1864,8 @@
       "CP:art359T"
     ],
     "supressoes_fora_de_mp": [],
-    "total_dispositivos": 1364,
+    "tabelas_fora": [],
+    "total_dispositivos": 1365,
     "versoes_judiciais_ignoradas": 0,
     "vigentes_sem_texto": []
   },
@@ -1913,24 +1944,25 @@
     "erros": [],
     "excluidos_mp": [],
     "hash_fonte": "e84cd694c848ce40d7a3c19d0a3655164227842a7240d49467bd77b61e4f46ca",
+    "lacunas_de_sequencia": [],
     "linhas_fora_de_dispositivo": {
       "anotacao_de_titulo": 14,
       "antes_do_art1": 16,
       "depois_da_assinatura": 5,
       "hierarquia": 258,
-      "sem_rotulo": 354
+      "sem_rotulo": 279
     },
     "mp_repetidas_pela_lei": [],
     "por_nivel": {
       "ALINEA": 58,
       "ARTIGO": 1266,
-      "INCISO": 1044,
+      "INCISO": 1096,
       "PARAGRAFO": 789
     },
     "por_status": {
-      "REVOGADO": 122,
+      "REVOGADO": 123,
       "VETADO": 5,
-      "VIGENTE": 3030
+      "VIGENTE": 3081
     },
     "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [
@@ -1939,10 +1971,86 @@
     ],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [
-      "'l - nas causas' → 'I - nas causas'",
-      "'Xl - ' → 'XI - '",
-      "'Xl - ' → 'XI - '"
+      "'Il' → 'II'",
+      "'Vl' → 'VI'",
+      "'Il' → 'II'",
+      "'Il' → 'II'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'Vlll' → 'VIII'",
+      "'lII' → 'III'",
+      "'l' → 'I'",
+      "'Vl' → 'VI'",
+      "'I I - ' → 'II - '",
+      "'Vl' → 'VI'",
+      "'Vlll' → 'VIII'",
+      "'Xl' → 'XI'",
+      "'I II - ' → 'III - '",
+      "'Il' → 'II'",
+      "'lI' → 'II'",
+      "'Ill' → 'III'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'Vlll' → 'VIII'",
+      "'Ill' → 'III'",
+      "'Il' → 'II'",
+      "'Il' → 'II'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'lII' → 'III'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'IIl' → 'III'",
+      "'Il' → 'II'",
+      "'lII' → 'III'",
+      "'Il' → 'II'",
+      "'Il' → 'II'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'Il' → 'II'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'Vlll' → 'VIII'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'Vlll' → 'VIII'",
+      "'Vl' → 'VI'",
+      "'Il' → 'II'",
+      "'Il' → 'II'",
+      "'Vl' → 'VI'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'Il' → 'II'",
+      "'Il' → 'II'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'Vlll' → 'VIII'",
+      "'Il' → 'II'",
+      "'Il' → 'II'",
+      "'Vl' → 'VI'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'Vlll' → 'VIII'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'Vlll' → 'VIII'",
+      "'Vl' → 'VI'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'Vlll' → 'VIII'",
+      "'Vl' → 'VI'",
+      "'Vl' → 'VI'",
+      "'Il' → 'II'",
+      "'Il' → 'II'",
+      "'Ill' → 'III'",
+      "'Vl' → 'VI'",
+      "'Vll' → 'VII'",
+      "'Vlll' → 'VIII'",
+      "'Xl' → 'XI'"
     ],
+    "rotulos_fora_da_rn303": [],
     "rotulos_repetidos": [
       "CPC_1973:art5",
       "CPC_1973:art10",
@@ -1971,6 +2079,7 @@
       "CPC_1973:art132",
       "CPC_1973:art138.inc3",
       "CPC_1973:art146.parunico",
+      "CPC_1973:art155.inc2",
       "CPC_1973:art162.par1",
       "CPC_1973:art170",
       "CPC_1973:art172",
@@ -2001,6 +2110,7 @@
       "CPC_1973:art253.inc2",
       "CPC_1973:art264",
       "CPC_1973:art267",
+      "CPC_1973:art267.inc7",
       "CPC_1973:art269",
       "CPC_1973:art269",
       "CPC_1973:art272",
@@ -2168,6 +2278,8 @@
       "CPC_1973:art585.inc3",
       "CPC_1973:art585.inc4",
       "CPC_1973:art585.inc5",
+      "CPC_1973:art585.inc6",
+      "CPC_1973:art585.inc7",
       "CPC_1973:art585.par1",
       "CPC_1973:art586",
       "CPC_1973:art587",
@@ -2250,6 +2362,7 @@
       "CPC_1973:art703.inc1",
       "CPC_1973:art703.inc1",
       "CPC_1973:art703.inc2",
+      "CPC_1973:art703.inc2",
       "CPC_1973:art703.inc3",
       "CPC_1973:art703.inc3",
       "CPC_1973:art704",
@@ -2273,6 +2386,7 @@
       "CPC_1973:art741",
       "CPC_1973:art741.inc1",
       "CPC_1973:art741.inc5",
+      "CPC_1973:art741.inc6",
       "CPC_1973:art741.parunico",
       "CPC_1973:art744",
       "CPC_1973:art745",
@@ -2287,6 +2401,7 @@
       "CPC_1973:art805",
       "CPC_1973:art814",
       "CPC_1973:art814.parunico",
+      "CPC_1973:art888.inc7",
       "CPC_1973:art893",
       "CPC_1973:art896",
       "CPC_1973:art897",
@@ -2417,8 +2532,10 @@
       "CPC_1973:art295.inc3",
       "CPC_1973:art295.inc4",
       "CPC_1973:art295.inc5",
+      "CPC_1973:art295.inc6",
       "CPC_1973:art295.parunico",
       "CPC_1973:art295.parunico.inc1",
+      "CPC_1973:art295.parunico.inc2",
       "CPC_1973:art295.parunico.inc3",
       "CPC_1973:art295.parunico.inc4",
       "CPC_1973:art301",
@@ -2427,7 +2544,9 @@
       "CPC_1973:art301.inc3",
       "CPC_1973:art301.inc4",
       "CPC_1973:art301.inc5",
+      "CPC_1973:art301.inc6",
       "CPC_1973:art301.inc7",
+      "CPC_1973:art301.inc8",
       "CPC_1973:art301.inc10",
       "CPC_1973:art301.inc11",
       "CPC_1973:art301.par1",
@@ -2588,6 +2707,7 @@
       "CPC_1973:art527.inc6",
       "CPC_1973:art527.parunico",
       "CPC_1973:art541.inc1",
+      "CPC_1973:art541.inc2",
       "CPC_1973:art541.inc3",
       "CPC_1973:art541.parunico",
       "CPC_1973:art542",
@@ -2632,6 +2752,7 @@
       "CPC_1973:art544.par4.inc2.alic",
       "CPC_1973:art545",
       "CPC_1973:art546.inc1",
+      "CPC_1973:art546.inc2",
       "CPC_1973:art555",
       "CPC_1973:art555.par1",
       "CPC_1973:art555.par2",
@@ -2965,7 +3086,8 @@
       "CPC_1973:art1219"
     ],
     "supressoes_fora_de_mp": [],
-    "total_dispositivos": 3157,
+    "tabelas_fora": [],
+    "total_dispositivos": 3209,
     "versoes_judiciais_ignoradas": 0,
     "vigentes_sem_texto": []
   },
@@ -2982,31 +3104,39 @@
     "erros": [],
     "excluidos_mp": [],
     "hash_fonte": "3acb56ef75febba36a2b5dc125e76c2f1ca152e92f4565f1b0e4e054eae5e4fa",
+    "lacunas_de_sequencia": [],
     "linhas_fora_de_dispositivo": {
       "anotacao_de_titulo": 23,
       "antes_do_art1": 11,
       "depois_da_assinatura": 6,
       "hierarquia": 117,
-      "sem_rotulo": 140,
-      "sem_rotulo_apos_dois_pontos": 2,
+      "sem_rotulo": 130,
       "so_riscado": 2
     },
     "mp_repetidas_pela_lei": [],
     "por_nivel": {
       "ALINEA": 89,
       "ARTIGO": 851,
-      "INCISO": 550,
+      "INCISO": 556,
       "PARAGRAFO": 643
     },
     "por_status": {
       "REVOGADO": 75,
       "VETADO": 4,
-      "VIGENTE": 2054
+      "VIGENTE": 2060
     },
     "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
-    "rotulos_corrigidos": [],
+    "rotulos_corrigidos": [
+      "'Il' → 'II'",
+      "'Il' → 'II'",
+      "'Vl' → 'VI'",
+      "'Ill' → 'III'",
+      "'Il' → 'II'",
+      "'Il' → 'II'"
+    ],
+    "rotulos_fora_da_rn303": [],
     "rotulos_repetidos": [],
     "sem_data_alteracao": [
       "CPP:art3A",
@@ -3788,7 +3918,8 @@
       "CPP:art798A.parunico"
     ],
     "supressoes_fora_de_mp": [],
-    "total_dispositivos": 2133,
+    "tabelas_fora": [],
+    "total_dispositivos": 2139,
     "versoes_judiciais_ignoradas": 0,
     "vigentes_sem_texto": [
       "CPP:art84.par1",
@@ -3805,17 +3936,18 @@
     "erros": [],
     "excluidos_mp": [],
     "hash_fonte": "aa2ba33d52226dacb8a95e698c9f94264be3a5bfc7aa7dfab85d8f08e4c74f6b",
+    "lacunas_de_sequencia": [],
     "linhas_fora_de_dispositivo": {
       "anotacao_de_titulo": 3,
       "antes_do_art1": 12,
       "depois_da_assinatura": 6,
       "hierarquia": 88,
-      "sem_rotulo": 144,
-      "sem_rotulo_apos_dois_pontos": 3
+      "sem_rotulo": 90,
+      "tabela": 59
     },
     "mp_repetidas_pela_lei": [],
     "por_nivel": {
-      "ALINEA": 54,
+      "ALINEA": 49,
       "ARTIGO": 245,
       "INCISO": 314,
       "PARAGRAFO": 204
@@ -3823,12 +3955,13 @@
     "por_status": {
       "REVOGADO": 27,
       "VETADO": 12,
-      "VIGENTE": 778
+      "VIGENTE": 773
     },
     "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [],
+    "rotulos_fora_da_rn303": [],
     "rotulos_repetidos": [],
     "sem_data_alteracao": [
       "CTN:art9.inc4",
@@ -4088,7 +4221,12 @@
       "CTN:art217.inc5"
     ],
     "supressoes_fora_de_mp": [],
-    "total_dispositivos": 817,
+    "tabelas_fora": [
+      "CTN:art90",
+      "CTN:art91.par1.alia",
+      "CTN:art91.par2"
+    ],
+    "total_dispositivos": 812,
     "versoes_judiciais_ignoradas": 0,
     "vigentes_sem_texto": []
   },
@@ -4105,12 +4243,13 @@
     "erros": [],
     "excluidos_mp": [],
     "hash_fonte": "0895ae15295196bdacf6ccfc9a530505e885dbc9f1a3c5c4e368d05363f6acee",
+    "lacunas_de_sequencia": [],
     "linhas_fora_de_dispositivo": {
       "anotacao_de_titulo": 1,
       "antes_do_art1": 14,
       "depois_da_assinatura": 8,
       "hierarquia": 72,
-      "sem_rotulo": 77
+      "sem_rotulo": 76
     },
     "mp_repetidas_pela_lei": [],
     "por_nivel": {
@@ -4129,6 +4268,7 @@
     "revogados_com_filhos_vigentes": [],
     "rotulos_ausentes": [],
     "rotulos_corrigidos": [],
+    "rotulos_fora_da_rn303": [],
     "rotulos_repetidos": [],
     "sem_data_alteracao": [
       "ECA:art3.parunico",
@@ -4766,6 +4906,7 @@
       "ECA:art265A.parunico"
     ],
     "supressoes_fora_de_mp": [],
+    "tabelas_fora": [],
     "total_dispositivos": 1252,
     "versoes_judiciais_ignoradas": 0,
     "vigentes_sem_texto": []

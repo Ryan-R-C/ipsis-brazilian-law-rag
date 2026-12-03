@@ -165,8 +165,9 @@ def linhas_da_pagina(texto_html: str) -> list[Linha]:
 # --- Rótulos (RN-303) -----------------------------------------------------------------------
 
 _ORD = r"(?:\s*\.?\s*[º°ª]|\s*o\b)?"  # "1º", "1°", "4.°" e "6 o" (ordinal em <sup> separado)
-# Sufixo colado ao hífen ("5º-A", "§ 1 o -A"); "Art. 557 - O relator" não tem sufixo.
-_SUF = r"(?:\s*-([A-Z]{1,2})\b)?"
+# Sufixo colado ao hífen ("5º-A", "§ 1 o -A") ou ao número ("Art. 401A", CLT); "Art. 557 - O
+# relator" não tem sufixo.
+_SUF = r"(?:\s*-([A-Z]{1,2})\b|(?<=\d)([A-Z]{1,2})\b)?"
 _SEP = r"\s*[.:\-–—]?\s*"
 _ROTULOS: tuple[tuple[NivelDispositivo, re.Pattern[str]], ...] = (
     (
@@ -181,7 +182,7 @@ _ROTULOS: tuple[tuple[NivelDispositivo, re.Pattern[str]], ...] = (
     ),
     (
         NivelDispositivo.INCISO,
-        re.compile(r"^([IVXLCDM]+)" + _SUF + r"\s*(?:[-–—]|\.(?=\s))\s*"),
+        re.compile(r"^([IVXLCDM]+)" + _SUF + r"\s*(?:[-–—]|\.(?=\s)|\.(?=[A-ZÀ-Ý]))\s*"),
     ),
     (NivelDispositivo.ALINEA, re.compile(r"^([a-z])" + _SUF + r"\s*\)\s*")),
     (NivelDispositivo.ITEM, re.compile(r"^(\d+)" + _SUF + r"\s*[.)\-–—]\s+")),
@@ -204,7 +205,7 @@ def ler_rotulo(texto: str) -> Rotulo | None:
         if not m:
             continue
         rotulo, resto = texto[: m.end()].strip(), texto[m.end() :]
-        sufixo = (m.group(2) or "").upper() if m.lastindex and m.lastindex >= 2 else ""
+        sufixo = next((g for g in m.groups()[1:] if g), "").upper()
         if nivel is NivelDispositivo.ARTIGO:
             n = int(m.group(1).replace(".", ""))
             return Rotulo(nivel, f"art{n}{sufixo}", (n, sufixo), rotulo, resto)
@@ -462,11 +463,32 @@ def conferir_epigrafe(linhas: list[Linha], entrada: EntradaCatalogo) -> None:
 
 # --- Conversão --------------------------------------------------------------------------------
 
+# "Il -", "Vl -", "VlIl -": "l" no lugar de "I" no numeral do inciso (erro de digitação da página).
+_ROMANO_COM_L = re.compile(r"^([IVX]*l[IVXl]*)(?=\s*[-–—])")
+# "Art. 359-M-A." (CP): sufixo duplo, que a RN-303 não define (`art{n}{LETRA?}`).
+_SUFIXO_DUPLO = re.compile(r"^Art(?:igo)?\.?\s*\d[\d.]*\s*[º°]?\s*-\s*[A-Z]{1,2}-[A-Z]{1,2}\b\.?")
+# Linha com cara de rótulo: se o adaptador não a lê, um dispositivo ficaria fora da base.
+_CARA_DE_ROTULO = re.compile(
+    r"^(?:Art(?:igo)?s?\b|§|Paragrapho\b|Par[áa]grafo\s*\.|[IVXl]{2,7}\s+\S|[IVX]{1,7}\s+[a-zà-ú]"
+    r"|[IVXLCl]{1,7}\s*[-–—]|[IVX](?:\s[IVX])+\s*[-–—]|\d+\s*[º°]\s)"
+)
+_RANK = {
+    NivelDispositivo.ARTIGO: 0,
+    NivelDispositivo.PARAGRAFO: 1,
+    NivelDispositivo.INCISO: 2,
+    NivelDispositivo.ALINEA: 3,
+    NivelDispositivo.ITEM: 4,
+}
 _ASPAS_ABRE = ('"', "“", "”", "'", "‘", "´´", "''")
 _FECHA = re.compile(r"[\"”“'’]\s*(?:\(\s*NR\s*\))?\s*[.;,]?\s*$", re.IGNORECASE)
+_ANEXO = re.compile(r"ANEXOS?(?:\s+[IVX]+)?")
 _FIM = re.compile(r"^(?:Rio de Janeiro|Bras[íi]lia|Petr[óo]polis)\s*,?\s*(?:em\s+)?\d", re.I)
-# "Pena - reclusão …", "Pena Detenção …"; não "Pena de tentativa" (epígrafe do CP).
-_PENA = re.compile(r"^Penas?\s*(?:[-–—:]|(?=(?i:\s+(?:reclus|deten|multa|pris|pagamento))))")
+# "Pena - reclusão …", "Pena Detenção …"; não "Pena de tentativa" (epígrafe do CP). No ECA, a
+# "Medida Administrativa - …" das infrações administrativas segue a mesma forma.
+_PENA = re.compile(
+    r"^(?:Penas?|Medida\s+Administrativa)\s*"
+    r"(?:[-–—:]|(?=(?i:\s+(?:reclus|deten|multa|pris|pagamento))))"
+)
 # Alteração sem aspas só quando o dispositivo nomeia a norma alterada (ex.: ECA, art. 263).
 _NORMA_NOMEADA = re.compile(r"\b(?:Lei|Decreto|C[óo]digo|Consolida[çc][ãa]o)\b")
 _GATILHO = re.compile(
@@ -507,6 +529,14 @@ class _Estado:
     bloco_sem_aspas: list[str] = field(default_factory=list)
     gatilho: "_No | None" = None  # dispositivo que anuncia alteração de outra norma ("…:")
     fim_bloco_sem_aspas: int | None = None  # nº do artigo que encerra o bloco sem aspas
+    fora_da_rn303: bool = False  # dentro de dispositivo sem ID na RN-303, até o próximo artigo
+    continuacao: "_No | None" = None  # linhas sem rótulo que continuam o texto (SEM_ROTULO)
+    tabela: "_No | None" = None  # tabela depois do dispositivo (SEM_ROTULO): fica fora
+    apos_pena: bool = False  # a linha anterior foi uma pena: a próxima sem rótulo é epígrafe
+    # Pena depois de um inciso, posta no dono da lista: (dono, inciso, texto, anotações). Se vier
+    # um irmão do inciso, a lista tem pena por inciso e ela passa para o inciso (CP, art. 197).
+    pena_pendente: "tuple[_No, _No, str, list[Anotacao]] | None" = None
+    penas_por_item: set[str] = field(default_factory=set)  # pais com pena por inciso
 
 
 class _Conversor:
@@ -528,6 +558,10 @@ class _Conversor:
             if texto.startswith(errado):
                 self.relatorio.rotulos_corrigidos.append(f"{errado!r} → {certo!r}")
                 return certo + texto[len(errado) :]
+        if (m := _ROMANO_COM_L.match(texto)) and romano_para_int(m[1].replace("l", "I")):
+            certo = m[1].replace("l", "I")
+            self.relatorio.rotulos_corrigidos.append(f"{m[1]!r} → {certo!r}")
+            return certo + texto[m.end() :]
         return texto
 
     def converter(self, linhas: list[Linha]) -> None:
@@ -552,6 +586,10 @@ class _Conversor:
             linha = linhas[n]
             if _FIM.match(linha.completo) and self.e.bloco is None:
                 self.fora["depois_da_assinatura"] = len(linhas) - n
+                break
+            if _ANEXO.fullmatch(linha.completo) and self.e.bloco is None:
+                # Anexo (ex.: quadro de atividades da CLT): tabela fora da base.
+                self.fora["anexo_e_depois"] = len(linhas) - n
                 break
             self._linha(n, linha)
         if self.e.bloco is not None:
@@ -603,6 +641,26 @@ class _Conversor:
                 e.fim_bloco_sem_aspas = e.nos[art].ordem[0] + 1
                 e.bloco_sem_aspas = [texto]
                 return
+        if m := _SUFIXO_DUPLO.match(texto):
+            self.relatorio.rotulos_fora_da_rn303.append(m.group(0).strip())
+            e.fora_da_rn303, e.pilha, e.ultimo = True, [], None
+            e.continuacao = e.tabela = None
+            self.fora["fora_da_rn303"] += 1
+            return
+        if e.fora_da_rn303:
+            rot2 = ler_rotulo(texto)
+            if rot2 is None or rot2.nivel is not NivelDispositivo.ARTIGO:
+                self.fora["fora_da_rn303"] += 1
+                return
+            e.fora_da_rn303 = False
+        if e.tabela is not None:
+            # A tabela vai até o próximo rótulo do nível do dono ou acima ("a) Até …" dentro
+            # dela é linha da tabela, não alínea).
+            rot3 = ler_rotulo(texto)
+            if rot3 is None or _RANK[rot3.nivel] > max(_RANK[e.tabela.nivel], 1):
+                self.fora["tabela"] += 1
+                return
+            e.tabela = None
         if texto.startswith(_ASPAS_ABRE):
             if e.ultimo is None:
                 self._erro(n, "bloco de alteração fora de dispositivo")
@@ -618,9 +676,6 @@ class _Conversor:
         if rot is None:
             self._sem_rotulo(n, texto, linha)
             return
-        if not self.ignorar_risco and linha.riscado and ler_rotulo(linha.riscado):
-            # Rótulo vivo e outro rótulo riscado na mesma linha: duas redações juntas.
-            pass
         self._dispositivo(n, rot)
 
     def _so_riscado(self, n: int, linha: Linha) -> None:
@@ -628,6 +683,9 @@ class _Conversor:
 
     def _sem_rotulo(self, n: int, texto: str, linha: Linha) -> None:
         e = self.e
+        # Pena por item só quando o irmão vem logo depois da pena (CP, art. 197); com epígrafe no
+        # meio (CP, art. 121, § 2º), a pena é do dono da lista.
+        pendente, e.pena_pendente = e.pena_pendente, None
         if (
             not self.ignorar_risco
             and linha.riscado
@@ -639,14 +697,41 @@ class _Conversor:
             return
         resto, anotacoes = ler_anotacoes(texto)
         if anotacoes and not resto:
+            e.pena_pendente = pendente
             if e.depois_de_titulo or e.ultimo is None:
                 self.fora["anotacao_de_titulo"] += 1
                 return
             e.ultimo.anotacoes.extend(anotacoes)
             return
         if _PENA.match(texto) and e.ultimo is not None and not e.depois_de_titulo:
-            e.ultimo.textos.append(resto)
-            e.ultimo.anotacoes.extend(anotacoes)
+            # Depois de uma lista, a pena vale para o artigo ou parágrafo que a contém, não para
+            # o último item; se a lista tem pena por item, vale para o item.
+            e.apos_pena = True
+            item = e.ultimo
+            if item.nivel in (NivelDispositivo.ARTIGO, NivelDispositivo.PARAGRAFO) or (
+                item.pai_id in e.penas_por_item
+            ):
+                item.textos.append(resto)
+                item.anotacoes.extend(anotacoes)
+                return
+            dono = next(
+                (
+                    x
+                    for x in reversed(e.pilha)
+                    if x.nivel in (NivelDispositivo.ARTIGO, NivelDispositivo.PARAGRAFO)
+                ),
+                None,
+            )
+            if dono is None:
+                self._erro(n, "pena sem artigo ou parágrafo")
+                return
+            if resto in dono.textos:
+                # A mesma pena repetida depois de incisos acrescentados (CP, art. 121, § 2º).
+                dono.anotacoes.extend(anotacoes)
+                return
+            dono.textos.append(resto)
+            dono.anotacoes.extend(anotacoes)
+            e.pena_pendente = (dono, item, resto, anotacoes)
             return
         if grupo := _grupo(texto):
             for rot in grupo:
@@ -655,7 +740,7 @@ class _Conversor:
         if _SUSPEITA.search(resto):
             self._erro(n, f"anotação não reconhecida: {texto[:80]!r}")
             return
-        if re.match(r"^(?:Art(?:igo)?s?\b|§)", texto):
+        if _CARA_DE_ROTULO.match(texto):
             # Rótulo que o adaptador não lê: pular deixaria um dispositivo fora da base.
             self._erro(n, f"rótulo não reconhecido: {texto[:60]!r}")
             return
@@ -663,10 +748,36 @@ class _Conversor:
             e.depois_de_titulo = True
             self.fora["hierarquia"] += 1
             return
-        # Epígrafe, nome de título, tabela: não é dispositivo, e a anotação solta que vier
-        # depois vale para ela.
-        if e.ultimo and not e.depois_de_titulo and "".join(e.ultimo.textos).endswith(":"):
-            self.fora["sem_rotulo_apos_dois_pontos"] += 1
+        if e.continuacao is not None and not e.depois_de_titulo:
+            e.continuacao.textos.append(resto)
+            e.continuacao.anotacoes.extend(anotacoes)
+            return
+        if (
+            e.ultimo
+            and not e.depois_de_titulo
+            and not e.apos_pena
+            and "".join(e.ultimo.textos).endswith(":")
+        ):
+            # Linha sem rótulo depois de "…:": continuação do texto, tabela ou epígrafe. Só a
+            # tabela fechada `SEM_ROTULO` decide; o resto vira erro, para não truncar o texto.
+            tratamento = SEM_ROTULO.get(self.diploma_id, {}).get(e.ultimo.id)
+            if tratamento == "continuacao":
+                e.continuacao = e.ultimo
+                e.ultimo.textos.append(resto)
+                e.ultimo.anotacoes.extend(anotacoes)
+                return
+            if tratamento == "tabela":
+                e.tabela = e.ultimo
+                self.relatorio.tabelas_fora.append(e.ultimo.id)
+                self.fora["tabela"] += 1
+                return
+            if tratamento != "epigrafe":
+                self._erro(n, f"linha sem rótulo depois de {e.ultimo.id} (termina em ':')")
+                e.depois_de_titulo = True
+                return
+            self.fora["epigrafe_apos_dois_pontos"] += 1
+        # Epígrafe, nome de título: não é dispositivo, e a anotação solta que vier depois vale
+        # para ela.
         self.fora["sem_rotulo"] += 1
         e.depois_de_titulo = True
 
@@ -696,6 +807,15 @@ class _Conversor:
             permitidos = _PAIS[rot.nivel]
             while e.pilha and e.pilha[-1].nivel not in permitidos:
                 e.pilha.pop()
+            if rot.nivel is NivelDispositivo.ALINEA and rot.ordem[0] > ord("a"):
+                # "a) …: I - …; II - …; b) …" (CLT, art. 652): a alínea b continua a lista da
+                # alínea a, mesmo que os incisos tenham ficado no caminho.
+                anterior_letra = chr(rot.ordem[0] - 1)
+                for i in range(len(e.pilha) - 1, -1, -1):
+                    irma = e.nos.get(f"{e.pilha[i].id}.ali{anterior_letra}")
+                    if irma is not None and not irma.removido:
+                        e.pilha = e.pilha[: i + 1]
+                        break
             if not e.pilha:
                 if rot.nivel is NivelDispositivo.ITEM:
                     self.fora["sem_rotulo"] += 1  # numeração solta (ex.: tabela)
@@ -716,6 +836,11 @@ class _Conversor:
             return
         if id_canonico in e.nos and not e.nos[id_canonico].removido:
             antigo = e.nos[id_canonico]
+            if not self.ignorar_risco:
+                # Diploma vigente: a redação antiga vem riscada e é ignorada; um rótulo vivo
+                # repetido é defeito de leitura (ex.: sufixo não lido), nunca substituição.
+                self._erro(n, f"{id_canonico} repetido")
+                return
             if (
                 anterior is not None
                 and antigo is not anterior
@@ -745,7 +870,20 @@ class _Conversor:
         e.nos[id_canonico] = no
         e.sequencia.append(no)
         e.pilha.append(no)
+        if e.pena_pendente is not None:
+            dono, item, texto_pena, anot = e.pena_pendente
+            if no.pai_id == item.pai_id and no.nivel is item.nivel:
+                dono.textos.remove(texto_pena)
+                for a in anot:
+                    dono.anotacoes.remove(a)
+                item.textos.append(texto_pena)
+                item.anotacoes.extend(anot)
+                if item.pai_id is not None:
+                    e.penas_por_item.add(item.pai_id)
+            e.pena_pendente = None
         e.ultimo = no
+        e.apos_pena = False
+        e.continuacao = None
         e.depois_de_titulo = False
         e.gatilho = no if _GATILHO.search(resto) else None
 
@@ -773,6 +911,8 @@ class _Conversor:
 
     def _montar(self, no: _No, ordem: int) -> Dispositivo:
         texto = limpar(" ".join(no.textos))
+        if re.fullmatch(r"[\s.;,]*", texto):
+            texto = ""  # "Art. 43. (Revogado pela …)." deixa só o ponto
         revogacoes = [a for a in no.anotacoes if _tipo(a) == "revogacao"]
         alteracoes = [a for a in no.anotacoes if _tipo(a) == "alteracao"]
         if _VETADO.match(texto):
@@ -920,10 +1060,44 @@ RESTAURACOES: dict[str, tuple[Restauracao, ...]] = {
 
 # Erros de digitação no rótulo da página, conferidos pela sequência dos vizinhos. Só o rótulo é
 # corrigido; o texto do dispositivo fica como na fonte. Cada uso vai para o relatório.
+# O "l" no lugar do "I" ("Il -", "VlIl -") é corrigido pela regra geral `_ROMANO_COM_L`.
 CORRECOES_DE_ROTULO: dict[str, dict[str, str]] = {
-    "CC_1916": {"Art. 1. 400.": "Art. 1.400.", "Art. 1.1504.": "Art. 1.504.", "I.Pelo": "I. Pelo"},
-    "CPC_1973": {"Xl - ": "XI - ", "l - nas causas": "I - nas causas"},
+    "CC_1916": {
+        "Art. 1. 400.": "Art. 1.400.",
+        "Art. 1.1504.": "Art. 1.504.",
+        "Paragrapho unico.": "Parágrafo único.",
+        "Parágrafo .único.": "Parágrafo único.",
+        "IV Os donos": "IV - Os donos",
+        "V os que gratuitamente": "V - os que gratuitamente",
+        "1º Não o sendo": "§ 1º Não o sendo",
+    },
+    "CPC_1973": {"I I - ": "II - ", "I II - ": "III - "},
+    "CP": {"III perda": "III - perda"},
     "CLT": {"a. em zona urbana": "a) em zona urbana", "b. em zona rural": "b) em zona rural"},
+}
+
+# Linhas sem rótulo depois de um dispositivo que termina em ":", conferidas uma a uma na página
+# (revisão de 03/12/2026). "continuacao": as linhas seguintes, até o próximo rótulo, são texto do
+# dispositivo; "tabela": a tabela fica fora (o dispositivo vai a `tabelas_fora`); "epigrafe": a
+# linha é a epígrafe do dispositivo seguinte. Fora desta tabela, a linha vira erro.
+SEM_ROTULO: dict[str, dict[str, str]] = {
+    "CP": {
+        i: "epigrafe"
+        for i in (
+            "CP:art14",
+            "CP:art18",
+            "CP:art121.par2.inc8",
+            "CP:art128",
+            "CP:art161.par1",
+            "CP:art169.parunico",
+            "CP:art171.par2",
+            "CP:art226.inc4",
+        )
+    },
+    "CPP": {"CPP:art472": "continuacao", "CPP:art483.par2": "continuacao"},
+    "CLT": {"CLT:art580.inc3": "tabela", "CLT:art674": "continuacao"},
+    "CTN": {"CTN:art90": "tabela", "CTN:art91.par1.alia": "tabela", "CTN:art91.par2": "tabela"},
+    "CC_1916": {"CC_1916:art178.par8": "continuacao", "CC_1916:art194": "continuacao"},
 }
 
 _MARCA_VAZIA = {StatusDispositivo.VETADO: "(VETADO)", StatusDispositivo.REVOGADO: "(Revogado)"}
@@ -973,6 +1147,31 @@ def _grupo(texto: str) -> list[Rotulo]:
     return [Rotulo(nivel, f"{pref}{i}{suf}", (i, suf), rotulo, resto) for i, suf in itens]
 
 
+_SEG_FILHO = re.compile(r"\.(par|inc|ali|item)(\d+|[a-z]|unico)$")
+
+
+def _lacunas(dispositivos: list[Dispositivo]) -> list[str]:
+    """Irmãos sem sufixo que faltam na sequência (§ 1º, § 3º sem o 2º; a), c) sem o b)).
+    Buraco assim é dispositivo perdido pela leitura ou ausente da fonte (RN-105)."""
+    grupos: dict[tuple[str, str], set[int]] = {}
+    for d in dispositivos:
+        m = _SEG_FILHO.search(d.id)
+        if m is None or d.pai_id is None:
+            continue
+        if m[2] == "unico":
+            grupos.setdefault((d.pai_id, "par"), set()).add(1)  # "Parágrafo único" e "§ 2º"
+            continue
+        v = m[2]
+        grupos.setdefault((d.pai_id, m[1]), set()).add(ord(v) - 96 if v.isalpha() else int(v))
+    saida: list[str] = []
+    for (pai, seg), ns in grupos.items():
+        for i in range(1, max(ns)):
+            # O alfabeto da época não tinha k, w e y: as alíneas pulam essas letras.
+            if i not in ns and not (seg == "ali" and chr(i + 96) in "kwy"):
+                saida.append(f"{pai}.{seg}{chr(i + 96) if seg == 'ali' else i}")
+    return saida
+
+
 def converter_planalto(
     conteudo: bytes, entrada: EntradaCatalogo, metadados: MetadadosFonte
 ) -> ResultadoConversao:
@@ -1001,4 +1200,5 @@ def converter_planalto(
     }
     # Artigo que a página simplesmente não traz (nem como revogado): fica fora da base.
     r.artigos_ausentes = [i for i in range(1, max(numeros, default=0)) if i not in numeros]
+    r.lacunas_de_sequencia = _lacunas(dispositivos)
     return ResultadoConversao(metadados, dispositivos, r, conv.blocos)

@@ -174,6 +174,12 @@ class RelatorioIngestao:
     vigentes_sem_texto: list[str] = field(default_factory=list)
     rotulos_corrigidos: list[str] = field(default_factory=list)
     artigos_ausentes: list[int] = field(default_factory=list)
+    # Dispositivos que faltam na sequência dos irmãos (inciso, parágrafo, alínea, item).
+    lacunas_de_sequencia: list[str] = field(default_factory=list)
+    # Rótulo sem ID na RN-303 (ex.: sufixo duplo "359-M-A"): fica fora com os filhos.
+    rotulos_fora_da_rn303: list[str] = field(default_factory=list)
+    # Dispositivos seguidos de tabela (ver `planalto_html.SEM_ROTULO`): a tabela fica fora.
+    tabelas_fora: list[str] = field(default_factory=list)
     # Informativo, não é lacuna: dispositivos cuja anotação de restauração leva à redação
     # original (RN-107: campos vazios). Ver `planalto_html.RESTAURACOES`.
     redacao_original_restaurada: int = 0
