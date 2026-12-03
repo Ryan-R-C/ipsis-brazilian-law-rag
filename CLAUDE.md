@@ -80,6 +80,7 @@ uv run python -m ipsis.ingestao --diploma CC --usar-cache   # reconstrói sem ba
 uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
 uv run python -m avaliacao.gerador              # regenera avaliacao/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
 uv run python -m avaliacao.rodar                # grava avaliacao/relatorios/<data>.md e resumo.json (RN-804); --comparar-com <resumo.json> falha se as indevidas subirem (RN-808)
+uv run python -m avaliacao.readme              # depois de avaliacao.rodar: regrava a tabela de números do README a partir do resumo.json (um teste falha se ficar defasada)
 uv run python -m ipsis.rag                      # pré-calcula os embeddings do RAG em dados/cache/ (senão, a API calcula na primeira subida, ~1,5 min)
 uv run python -m avaliacao.linhas_de_base --teto-usd 2 --limite 5   # RN-807: as três versões nas perguntas; chama o provedor (fora do CI), exige preços e teto; grava a amostra do T8 para rotular
 IPSIS_T8_EXPERIMENTAL=1 uv run python -m avaliacao.t8   # RN-408: mede o juiz em avaliacao/dados/t8_rotulos.jsonl (rotulado à mão, fora do git)
@@ -183,6 +184,12 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
   - Testes: 613 no backend. Avaliação: 440/440, 75 correções e 0 indevidas.
   - Pendentes: rodar as linhas de base e rotular a amostra do T8 (precisa de chave e de uma pessoa); RN-701 × RN-802: a amostra guarda frases geradas pelo LLM, por ora fora do git, e a exceção da avaliação ainda não está nas RN.
   - Próximo passo: etapa 9 (README de portfólio), de preferência depois de uma rodada real das linhas de base.
+- 03/12/2026: **Etapa 9 concluída** (README de portfólio, bilíngue). Detalhes em `docs/memoria/etapa-9.md`.
+  - `README.md`: resumo de 1 minuto, números da avaliação com a ressalva de que o conjunto só tem erros injetados, linhas de base e T8 marcados como pendentes, escopo real (4 de 10 diplomas), capturas em `docs/imagens/` e como rodar.
+  - A tabela de números fica entre marcadores e sai de `avaliacao/readme.py`; `tests/test_readme.py` confere que ela bate com o `resumo.json` e que o README não copia texto da base (RN-806).
+  - Testes: 617 no backend.
+  - Pendentes: rodar as linhas de base e o T8 e pôr os números no README; RN-802 (respostas reais rotuladas); etapa 2b; RN-701 × RN-802.
+  - Próximo passo: a ordem de implementação acabou. O que falta depende de chave do provedor, de rotulagem humana ou da decisão sobre a fonte da 2b.
 
 ## Fora de escopo agora
 
