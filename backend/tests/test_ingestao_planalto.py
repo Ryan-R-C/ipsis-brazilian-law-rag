@@ -528,9 +528,64 @@ def test_rn105_planalto_base_sem_os_defeitos_da_revisao() -> None:
     for diploma_id in PLANALTO:
         for d in ler_dispositivos(DIR_BASE, diploma_id):
             assert not re.search(r"\d-$|-[A-Z]-$", d.rotulo), d.id
-            assert d.texto.strip(" .;,") or d.status is StatusDispositivo.VIGENTE, d.id
+            assert d.texto.strip(" .;,:") or d.status is StatusDispositivo.VIGENTE, d.id
             # Pena em inciso só onde a lista tem pena por inciso (CP, art. 197).
             if d.nivel in (NivelDispositivo.INCISO, NivelDispositivo.ALINEA) and re.search(
                 r"(?:^|\. )Pena\s*[-–—]", d.texto
             ):
                 assert d.id in {"CP:art197.inc1", "CP:art197.inc2"}, d.id
+
+
+# --- Segunda revisão (03/12/2026) -------------------------------------------------------------
+
+
+def test_rn303_planalto_alinea_continua_a_lista_depois_de_incisos() -> None:
+    """Caso da CLT, art. 652: "a) …:", incisos, "b) …" — a alínea b volta ao artigo."""
+    r = _converter("Art. 1º Texto A:", "a) texto B:", "I - texto C;", "II - texto D;",
+                   "b) texto E.", "Art. 2º Texto F.")  # fmt: skip
+    d = _por_id(r)
+    assert d["TESTE:art1.alib"].texto == "texto E." and not r.relatorio.erros
+
+
+def test_rn303_planalto_alinea_que_saltaria_outro_pai_vira_erro() -> None:
+    r = _converter("Art. 1º Texto A:", "a) texto B.", "§ 1º Texto C:", "<s>a) texto D;</s>",
+                   "b) texto E.", "Art. 2º Texto F.")  # fmt: skip
+    assert "TESTE:art1.alib" not in _por_id(r)
+    assert any("alínea" in e for e in r.relatorio.erros)
+
+
+def test_rn106_planalto_revogado_com_dois_pontos_soltos_fica_com_a_marca() -> None:
+    r = _converter("Art. 1º Texto A.", "Art. 2º (Revogado pela Lei nº 1.111, de 5.6.2001):")
+    assert _por_id(r)["TESTE:art2"].texto == "(Revogado)"
+
+
+def test_rn105_planalto_pena_por_inciso_so_quando_o_inciso_termina_em_dois_pontos() -> None:
+    positivo = _converter("Art. 1º Texto A:", "I - texto B:", "Pena - sanção X;",
+                          "II - texto C:", "Pena - sanção Y.", "Art. 2º Texto D.")  # fmt: skip
+    d = _por_id(positivo)
+    assert d["TESTE:art1.inc1"].texto == "texto B: Pena - sanção X;"
+    assert d["TESTE:art1.inc2"].texto == "texto C: Pena - sanção Y."
+    assert d["TESTE:art1"].texto == "Texto A:"
+    negativo = _converter("Art. 1º Texto A:", "I - texto B;", "II - texto C.",
+                          "Pena - sanção X.", "III - texto D.", "Art. 2º Texto E.")  # fmt: skip
+    d = _por_id(negativo)
+    assert d["TESTE:art1"].texto == "Texto A: Pena - sanção X."
+    assert d["TESTE:art1.inc2"].texto == "texto C."
+
+
+def test_planalto_anexo_encerra_o_articulado() -> None:
+    r = _converter("Art. 1º Texto A.", "ANEXO", "1º GRUPO - Coluna", "Art. 2º Linha de quadro.")
+    assert list(_por_id(r)) == ["TESTE:art1"] and not r.relatorio.erros
+
+
+def test_planalto_medida_administrativa_completa_o_dispositivo() -> None:
+    r = _converter("Art. 1º Texto A.", "Medida Administrativa - sanção X.", "Art. 2º Texto B.")
+    assert _por_id(r)["TESTE:art1"].texto == "Texto A. Medida Administrativa - sanção X."
+
+
+def test_rn303_planalto_sufixo_duplo_termina_no_titulo_seguinte() -> None:
+    r = _converter("Art. 1º Texto A.", "Art. 1º-A-B. Texto B.", "CAPÍTULO II",
+                   "(Incluído pela Lei nº 1.111, de 5.6.2001)", "Art. 2º Texto C.")  # fmt: skip
+    d = _por_id(r)
+    assert list(d) == ["TESTE:art1", "TESTE:art2"]
+    assert d["TESTE:art2"].alterado_por is None and not r.relatorio.erros

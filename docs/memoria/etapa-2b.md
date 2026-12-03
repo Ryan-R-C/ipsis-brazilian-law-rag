@@ -109,7 +109,7 @@ O revisor-rn achou três defeitos que levavam a correção indevida na base nova
    - O "Art. 401B." da CLT sobrescrevia o art. 401 com "B. (VETADO)".
    - Agora, nos vigentes, um rótulo vivo repetido vira erro. O texto riscado já é ignorado; só nos revogados (RN-102) a lista recomeça.
    - O sufixo colado ao número ("401A") é lido.
-   - **O sufixo duplo ("359-M-A", "359-M-B") não tem ID na RN-303.** O dispositivo e os filhos ficam fora e são listados em `rotulos_fora_da_rn303`. **Decisão do usuário (03/12/2026): manter fora**; uma citação a eles dá FORA_DA_BASE ou DIVERGENTE, sem risco de correção indevida. A RN-303 não muda.
+   - **O sufixo duplo ("359-M-A", "359-M-B") não tem ID na RN-303.** O dispositivo e os filhos ficam fora e são listados em `rotulos_fora_da_rn303`. **Decisão do usuário (03/12/2026): manter fora.** A premissa da decisão ("uma citação a eles dá FORA_DA_BASE ou DIVERGENTE") **estava errada**: a segunda revisão mostrou que a extração (`citacoes/dispositivos.py`, `_SUF`) lê "CP, art. 359-M-A" como "art. 359-M", e a citação vira CONFERIDA sobre o CP:art359M. A questão voltou ao usuário.
 3. **"Pena" depois de uma lista** ia para o último inciso. Agora vai para o artigo ou parágrafo que contém a lista.
    - Quando um irmão vem logo depois da pena, a lista tem pena por inciso, e a pena fica no inciso (CP, art. 197).
    - Uma pena repetida no mesmo dono não é duplicada (CP, art. 121, § 2º).
@@ -121,7 +121,7 @@ O revisor-rn achou três defeitos que levavam a correção indevida na base nova
 5. A leitura para no "ANEXO" da CLT (o quadro de atividades fica fora).
 6. Um revogado que ficava com texto "." agora fica com a marca "(Revogado)".
 7. **Alínea que continua a lista depois de incisos** ("a) …: I – … V –; b) …", CLT, art. 652): a alínea b volta ao artigo. Antes, as alíneas b a f ficavam sob o inciso V.
-   - Os incisos I a V continuam como incisos do artigo, porque a RN-303 não define inciso de alínea. **Decisão do usuário (03/12/2026): manter no artigo** (`CLT:art652.inc1` a `inc5`). A RN-303 não muda.
+   - Os incisos I a V continuam como incisos do artigo, porque a RN-303 não define inciso de alínea. **Decisão do usuário (03/12/2026): manter no artigo** (`CLT:art652.inc1` a `inc5`). A segunda revisão mostrou um efeito que a decisão não tratava: a citação correta "art. 652, alínea a, inciso III, da CLT" com o texto do inciso vira CORRIGIDA (3b) para "inciso III do art. 652". A questão voltou ao usuário.
 8. O relatório ganhou `lacunas_de_sequencia`: um irmão que falta na sequência. O parágrafo único conta como § 1º, e as alíneas pulam k, w e y.
    - Um teste fixa as lacunas conhecidas. Hoje só há a CLT, art. 682, I, que a página não traz.
 
@@ -143,3 +143,15 @@ O revisor-rn achou três defeitos que levavam a correção indevida na base nova
 | CC/1916 | 3.059 |
 
 O relatório tem 0 erros. O conjunto injetado foi regenerado. Avaliação: 440/440, 75 correções e 0 indevidas. Testes: 720.
+
+## Segunda revisão do revisor-rn (03/12/2026)
+
+Os cinco achados da primeira revisão foram conferidos como corrigidos. Avaliação: 440/440, 75 correções e 0 indevidas. O conjunto injetado não passa pelos casos abaixo.
+
+- **Corrigidos no adaptador:**
+  - continuidade de alínea só volta ao dono da alínea anterior quando entre as duas há apenas incisos desse dono; fora disso vira erro (antes o pai mudava em silêncio);
+  - revogado com ":" solto (CPP, arts. 632 a 636; CLT, art. 708, b) fica com a marca "(Revogado)";
+  - pena por inciso só quando o inciso termina em ":", o que protege o inciso acrescentado logo depois da pena do dono;
+  - testes sintéticos para ANEXO, "Medida Administrativa", fim do sufixo duplo num título e os dois lados das heurísticas.
+- **Voltaram ao usuário** (bloqueantes, fora da ingestão): a citação ao 359-M-A e a citação da alínea a da CLT, art. 652 (ver acima).
+- **Só diagnóstico, não tratado:** no CC/1916, art. 9º, o parágrafo único e o § 1º têm o mesmo texto (renumeração), e o § 2º começa com texto de errata.

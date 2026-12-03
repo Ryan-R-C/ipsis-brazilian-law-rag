@@ -709,7 +709,7 @@ class _Conversor:
             e.apos_pena = True
             item = e.ultimo
             if item.nivel in (NivelDispositivo.ARTIGO, NivelDispositivo.PARAGRAFO) or (
-                item.pai_id in e.penas_por_item
+                item.pai_id in e.penas_por_item and "".join(item.textos).endswith(":")
             ):
                 item.textos.append(resto)
                 item.anotacoes.extend(anotacoes)
@@ -807,15 +807,13 @@ class _Conversor:
             permitidos = _PAIS[rot.nivel]
             while e.pilha and e.pilha[-1].nivel not in permitidos:
                 e.pilha.pop()
-            if rot.nivel is NivelDispositivo.ALINEA and rot.ordem[0] > ord("a"):
-                # "a) …: I - …; II - …; b) …" (CLT, art. 652): a alínea b continua a lista da
-                # alínea a, mesmo que os incisos tenham ficado no caminho.
-                anterior_letra = chr(rot.ordem[0] - 1)
-                for i in range(len(e.pilha) - 1, -1, -1):
-                    irma = e.nos.get(f"{e.pilha[i].id}.ali{anterior_letra}")
-                    if irma is not None and not irma.removido:
-                        e.pilha = e.pilha[: i + 1]
-                        break
+            if (
+                rot.nivel is NivelDispositivo.ALINEA
+                and rot.ordem[0] > ord("a")
+                and e.pilha
+                and not self._continuar_alineas(n, rot)
+            ):
+                return
             if not e.pilha:
                 if rot.nivel is NivelDispositivo.ITEM:
                     self.fora["sem_rotulo"] += 1  # numeração solta (ex.: tabela)
@@ -872,7 +870,13 @@ class _Conversor:
         e.pilha.append(no)
         if e.pena_pendente is not None:
             dono, item, texto_pena, anot = e.pena_pendente
-            if no.pai_id == item.pai_id and no.nivel is item.nivel:
+            # Pena por item: o irmão vem logo depois da pena, e o item termina em ":" (anuncia a
+            # própria pena). Sem o ":", é inciso acrescentado depois da pena do dono.
+            if (
+                no.pai_id == item.pai_id
+                and no.nivel is item.nivel
+                and "".join(item.textos).endswith(":")
+            ):
                 dono.textos.remove(texto_pena)
                 for a in anot:
                     dono.anotacoes.remove(a)
@@ -886,6 +890,29 @@ class _Conversor:
         e.continuacao = None
         e.depois_de_titulo = False
         e.gatilho = no if _GATILHO.search(resto) else None
+
+    def _continuar_alineas(self, n: int, rot: Rotulo) -> bool:
+        """ "a) …: I - …; II - …; b) …" (CLT, art. 652): a alínea b volta ao dono da alínea a,
+        mas só quando entre as duas há apenas incisos desse mesmo dono. Fora disso, o salto
+        mudaria o pai em silêncio: vira erro (devolve False)."""
+        e = self.e
+        anterior = chr(rot.ordem[0] - 1)
+        while anterior in "kwy":  # o alfabeto da época não tinha k, w e y
+            anterior = chr(ord(anterior) - 1)
+        if f"{e.pilha[-1].id}.ali{anterior}" in e.nos:
+            return True  # caso comum: o pai natural já tem a alínea anterior
+        for i in range(len(e.pilha) - 2, -1, -1):
+            dono = e.pilha[i]
+            irma = e.nos.get(f"{dono.id}.ali{anterior}")
+            if irma is None or irma.removido:
+                continue
+            depois = [x for x in e.sequencia[e.sequencia.index(irma) + 1 :] if not x.removido]
+            if all(x.nivel is NivelDispositivo.INCISO and x.pai_id == dono.id for x in depois):
+                e.pilha = e.pilha[: i + 1]
+                return True
+            self._erro(n, f"alínea {rot.rotulo!r} sem a anterior no pai atual ({e.pilha[-1].id})")
+            return False
+        return True
 
     def _ancestral(self, antigo: _No, outro: _No) -> bool:
         return outro.id.startswith(antigo.id + ".")
@@ -911,7 +938,7 @@ class _Conversor:
 
     def _montar(self, no: _No, ordem: int) -> Dispositivo:
         texto = limpar(" ".join(no.textos))
-        if re.fullmatch(r"[\s.;,]*", texto):
+        if re.fullmatch(r"[\s.;,:]*", texto):
             texto = ""  # "Art. 43. (Revogado pela …)." deixa só o ponto
         revogacoes = [a for a in no.anotacoes if _tipo(a) == "revogacao"]
         alteracoes = [a for a in no.anotacoes if _tipo(a) == "alteracao"]
