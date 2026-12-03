@@ -1,0 +1,330 @@
+"""Adaptador do HTML compilado do Planalto (etapa 2b).
+
+Os casos de comportamento usam HTML sintético, com texto genérico ("Texto A"), nunca texto de
+lei (RN-806). A reconstrução dos 8 diplomas usa os arquivos versionados em `dados/fontes/`.
+"""
+
+import json
+import shutil
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from ipsis.base.arquivos import ler_blocos, ler_diplomas, ler_dispositivos
+from ipsis.dominio import NivelDispositivo, StatusDispositivo, TipoDiploma
+from ipsis.ingestao.arvore_normas import MetadadosDivergentes, MetadadosFonte
+from ipsis.ingestao.catalogo import CATALOGO, Adaptador, EntradaCatalogo
+from ipsis.ingestao.coleta import FonteLocalInvalida, ler_fonte_local
+from ipsis.ingestao.planalto_html import (
+    converter_planalto,
+    decodificar,
+    ler_rotulo,
+    linhas_da_pagina,
+    metadados_normas,
+)
+
+from .conftest import DIR_BASE, RAIZ
+
+DIR_FONTES = RAIZ / "dados" / "fontes" / "planalto"
+PLANALTO = sorted(i for i, e in CATALOGO.items() if e.adaptador is Adaptador.HTML_PLANALTO)
+
+ENTRADA = EntradaCatalogo(
+    id="TESTE",
+    nome="Lei de teste",
+    tipo=TipoDiploma.LEI,
+    numero=1234,
+    data=date(2000, 1, 2),
+    revogado=False,
+    urn_consulta="urn:lex:br:federal:lei:2000-01-02;1234",
+    adaptador=Adaptador.HTML_PLANALTO,
+    url_planalto="https://www.planalto.gov.br/ccivil_03/leis/l1234.htm",
+)
+META = MetadadosFonte(
+    urn=ENTRADA.urn_consulta,
+    tipo=TipoDiploma.LEI,
+    numero=1234,
+    data=date(2000, 1, 2),
+    revogado=False,
+    nome="",
+)
+
+
+def _pagina(*corpo: str, entrada: EntradaCatalogo = ENTRADA) -> bytes:
+    """Página no formato do Planalto: epígrafe, articulado e assinatura."""
+    paragrafos = "".join(f"<p>{c}</p>\n" for c in corpo)
+    html = (
+        "<html><head><title>x</title></head><body>"
+        "<p>LEI Nº 1.234, DE 2 DE JANEIRO DE 2000.</p>\n"
+        f"<p>Preâmbulo.</p>\n{paragrafos}"
+        "<p>Brasília, 2 de janeiro de 2000; 179º da Independência.</p></body></html>"
+    )
+    return html.encode("cp1252")
+
+
+def _converter(*corpo: str, entrada: EntradaCatalogo = ENTRADA):  # type: ignore[no-untyped-def]
+    return converter_planalto(_pagina(*corpo, entrada=entrada), entrada, META)
+
+
+def _por_id(resultado) -> dict:  # type: ignore[no-untyped-def]
+    return {d.id: d for d in resultado.dispositivos}
+
+
+# --- Leitura da página ----------------------------------------------------------------------
+
+
+def test_planalto_decodifica_cp1252_estrito() -> None:
+    assert decodificar("ção".encode("cp1252")) == "ção"
+    with pytest.raises(UnicodeDecodeError):
+        decodificar(b"\x81")  # byte sem caractere no cp1252
+
+
+def test_planalto_le_depois_de_html_fechado() -> None:
+    """Há páginas com `</html>` no meio; o que vem depois é articulado e não pode sumir."""
+    html = "<html><body><p>Art. 1º Texto A.</p></body></html>\n<p>Art. 2º Texto B.</p>"
+    assert [ln.completo for ln in linhas_da_pagina(html)] == [
+        "Art. 1º Texto A.",
+        "Art. 2º Texto B.",
+    ]
+
+
+def test_planalto_risco_por_tag_e_por_estilo() -> None:
+    html = (
+        "<p><strike>Art. 1º Antigo.</strike></p>"
+        '<p><span style="text-decoration: line-through">Art. 1º Velho.</span></p>'
+        "<p>Art. 1º Novo.</p>"
+    )
+    linhas = linhas_da_pagina(html)
+    assert [ln.vivo for ln in linhas] == ["", "", "Art. 1º Novo."]
+    assert linhas[0].riscado == "Art. 1º Antigo."
+
+
+@pytest.mark.parametrize(
+    ("texto", "segmento"),
+    [
+        ("Art. 1º Texto.", "art1"),
+        ("Art. 1.000. Texto.", "art1000"),
+        ("Art. 5º-A. Texto.", "art5A"),
+        ("Art. 557 - O relator.", "art557"),  # "O" é a primeira palavra, não sufixo
+        ("Art. . 189 - Texto.", "art189"),
+        ("Art. 6 o Texto.", "art6"),  # ordinal em <sup> separado pela formatação
+        ("§ 1º-A. Texto.", "par1A"),
+        ("§ 1 o -A Texto.", "par1A"),
+        ("§ 1º - Na mesma.", "par1"),  # "Na" não é sufixo
+        ("Parágrafo Único. Texto.", "parunico"),
+        ("IV - texto;", "inc4"),
+        ("X. texto;", "inc10"),
+        ("b) texto;", "alib"),
+    ],
+)
+def test_rn303_planalto_rotulos(texto: str, segmento: str) -> None:
+    rot = ler_rotulo(texto)
+    assert rot is not None and rot.segmento == segmento
+
+
+# --- Conversão ------------------------------------------------------------------------------
+
+
+def test_rn106_planalto_texto_riscado_ignorado_vale_a_ultima_ocorrencia() -> None:
+    r = _converter(
+        "Art. 1º Texto A:",
+        "<strike>I - versão antiga;</strike>",
+        "I - versão nova; (Redação dada pela Lei nº 9.999, de 3.4.2010)",
+        "Art. 2º Texto B.",
+    )
+    d = _por_id(r)
+    assert d["TESTE:art1.inc1"].texto == "versão nova;"
+    assert not r.relatorio.erros
+
+
+def test_rn107_planalto_redacao_dada_mais_recente() -> None:
+    r = _converter(
+        "Art. 1º Texto A. (Incluído pela Lei nº 1.111, de 5.6.2001) "
+        "(Redação dada pela Lei nº 2.222, de 7.8.2015)",
+        "Art. 2º Texto B. (Incluído pela Lei nº 3.333, de 2020)",
+    )
+    d = _por_id(r)
+    assert d["TESTE:art1"].alterado_por == "Lei nº 2.222, de 7.8.2015"
+    assert d["TESTE:art1"].data_ultima_alteracao == date(2015, 8, 7)
+    assert d["TESTE:art1"].texto == "Texto A."
+    # Só o ano: a data fica vazia e o caso é contado (RN-107).
+    assert d["TESTE:art2"].data_ultima_alteracao is None
+    assert r.relatorio.sem_data_alteracao == ["TESTE:art2"]
+
+
+def test_rn107_planalto_redacao_restabelecida_fica_vazia_e_contada() -> None:
+    r = _converter(
+        "Art. 1º Texto A. (Redação restabelecida pelo Decreto-lei nº 4, de 1946)",
+    )
+    d = _por_id(r)["TESTE:art1"]
+    assert d.alterado_por is None and d.data_ultima_alteracao is None
+    assert r.relatorio.redacao_restabelecida == ["TESTE:art1"] and not r.relatorio.erros
+
+
+def test_rn106_planalto_revogado_e_vetado() -> None:
+    r = _converter(
+        "Art. 1º Texto A:",
+        "I - (revogado); (Redação dada pela Lei nº 5.555, de 2.3.2017)",
+        "II - (VETADO).",
+        "Art. 2º Revogado o prazo, vale o seguinte.",  # texto de lei, não marca
+        "<strike>Art. 3º Texto antigo.</strike> (Revogado pela Lei nº 6.666, de 1.2.2003)",
+    )
+    d = _por_id(r)
+    assert d["TESTE:art1.inc1"].status is StatusDispositivo.REVOGADO
+    assert d["TESTE:art1.inc1"].revogado_por == "Lei nº 5.555, de 2.3.2017"
+    assert d["TESTE:art1.inc2"].status is StatusDispositivo.VETADO
+    assert d["TESTE:art2"].status is StatusDispositivo.VIGENTE
+    assert d["TESTE:art3"].status is StatusDispositivo.REVOGADO
+    assert d["TESTE:art3"].revogado_por == "Lei nº 6.666, de 1.2.2003"
+
+
+def test_rn106_planalto_rotulo_coletivo_revogado() -> None:
+    r = _converter(
+        "Art. 1º Texto A.",
+        "§§ 1º e 2º (Revogados pela Lei nº 7.777, de 1.1.2001)",
+        "Art. 2º a Art. 4º (Revogado pela Lei nº 7.777, de 1.1.2001)",
+        "Art. 5º Texto B.",
+    )
+    d = _por_id(r)
+    revogados = ["TESTE:art1.par1", "TESTE:art1.par2", "TESTE:art2", "TESTE:art3", "TESTE:art4"]
+    assert all(d[i].status is StatusDispositivo.REVOGADO for i in revogados)
+    assert not r.relatorio.erros and not r.relatorio.artigos_ausentes
+
+
+def test_planalto_pena_completa_o_dispositivo_e_epigrafe_fica_fora() -> None:
+    r = _converter(
+        "Epígrafe do artigo",
+        "Art. 1º Texto A.",
+        "Pena - sanção X. (Redação dada pela Lei nº 1.111, de 5.6.2001)",
+        "Pena de tentativa",  # epígrafe, não pena
+        "Art. 2º Texto B.",
+    )
+    d = _por_id(r)
+    assert d["TESTE:art1"].texto == "Texto A. Pena - sanção X."
+    assert d["TESTE:art1"].alterado_por == "Lei nº 1.111, de 5.6.2001"
+    assert d["TESTE:art2"].texto == "Texto B."
+
+
+def test_rn105_planalto_bloco_de_alteracao_fica_fora() -> None:
+    r = _converter(
+        "Art. 1º A Lei nº 1, de 1990, passa a vigorar com a seguinte redação:",
+        "“Art. 9º Texto de outra norma.",
+        "Parágrafo único. Mais texto de outra norma.” (NR)",
+        "Art. 2º Texto B.",
+    )
+    assert set(_por_id(r)) == {"TESTE:art1", "TESTE:art2"}
+    (bloco,) = r.blocos
+    assert bloco.dispositivo_id == "TESTE:art1"
+    assert "Texto de outra norma" in bloco.texto and "(NR)" not in bloco.texto
+
+
+def test_rn105_planalto_bloco_sem_aspas_so_com_norma_nomeada() -> None:
+    r = _converter(
+        "Art. 1º O Decreto-Lei nº 1, de 1940, passa a vigorar com as seguintes alterações:",
+        "1) Art. 9º ......",
+        "§ 4º Texto de outra norma.",
+        "Art. 2º Será formulado quesito com a seguinte redação:",
+        "Pergunta genérica?",
+        "§ 1º Texto C.",
+        "Art. 3º Texto B.",
+    )
+    d = _por_id(r)
+    assert "TESTE:art1.par4" not in d and len(r.blocos) == 1
+    # Sem norma nomeada, a linha não abre bloco: o § 1º do art. 2º continua na base.
+    assert "TESTE:art2.par1" in d
+
+
+def test_planalto_artigo_fora_de_ordem_e_rotulo_ilegivel_viram_erro() -> None:
+    r = _converter("Art. 1º Texto A.", "Art. 3º Texto C.", "Art. 2º Texto B.")
+    assert any("fora de ordem" in e for e in r.relatorio.erros)
+    r = _converter("Art. 1º Texto A.", "Artigo segundo, texto B.")
+    assert any("rótulo não reconhecido" in e for e in r.relatorio.erros)
+
+
+def test_planalto_artigo_ausente_e_vigente_sem_texto_vao_ao_relatorio() -> None:
+    r = _converter("Art. 1º Texto A.", "§ 1º (Vide ADIN nº 1)", "Art. 3º Texto C.")
+    assert r.relatorio.artigos_ausentes == [2]
+    assert r.relatorio.vigentes_sem_texto == ["TESTE:art1.par1"]
+
+
+def test_rn102_planalto_ultima_redacao_do_revogado() -> None:
+    """No diploma revogado tudo está riscado: o risco é ignorado e vale a última ocorrência."""
+    entrada = replace(ENTRADA, revogado=True)
+    r = _converter(
+        "<strike>Art. 1º Texto A:</strike>",
+        "<strike>I - versão antiga;</strike>",
+        "<strike>II - versão antiga;</strike>",
+        "<strike>I - versão nova;</strike>",
+        "<strike>Art. 2º Texto B.</strike>",
+        entrada=entrada,
+    )
+    d = _por_id(r)
+    assert d["TESTE:art1.inc1"].texto == "versão nova;"
+    assert "TESTE:art1.inc2" not in d  # a lista recomeçou: a versão anterior sai inteira
+    assert not r.relatorio.erros
+
+
+def test_rn103_planalto_epigrafe_confere_catalogo() -> None:
+    errada = replace(ENTRADA, numero=4321)
+    with pytest.raises(MetadadosDivergentes):
+        converter_planalto(_pagina("Art. 1º Texto A."), errada, META)
+
+
+def test_rn103_planalto_tipo_dos_metadados_vem_da_urn() -> None:
+    meta = metadados_normas(
+        {
+            "legislationIdentifier": "urn:lex:br:federal:lei:1973-01-11;5869",
+            "legislationType": "Lei Ordinária",
+            "legislationDate": "1973-01-11",
+            "legislationLegalForce": "NotInForce",
+        }
+    )
+    assert meta.tipo is TipoDiploma.LEI and meta.numero == 5869 and meta.revogado
+
+
+# --- Fonte local (RN-104, RN-109) -------------------------------------------------------------
+
+
+def test_rn104_planalto_sha_diferente_recusa(tmp_path: Path) -> None:
+    e = CATALOGO["CDC"]
+    copia = tmp_path / "planalto"
+    shutil.copytree(DIR_FONTES, copia)
+    assert ler_fonte_local(copia, "CDC", e.url).texto.data_coleta == date(2026, 12, 3)
+    arquivo = (
+        copia / json.loads((copia / "manifesto.json").read_text())["diplomas"]["CDC"]["arquivo"]
+    )
+    arquivo.write_bytes(arquivo.read_bytes() + b" ")
+    with pytest.raises(FonteLocalInvalida, match="SHA-256"):
+        ler_fonte_local(copia, "CDC", e.url)
+    with pytest.raises(FonteLocalInvalida, match="URL"):
+        ler_fonte_local(DIR_FONTES, "CDC", "https://www.planalto.gov.br/outra.htm")
+
+
+@pytest.mark.parametrize("diploma_id", PLANALTO)
+def test_rn109_planalto_base_reconstruida_dos_arquivos_e_identica(diploma_id: str) -> None:
+    e = CATALOGO[diploma_id]
+    fonte = ler_fonte_local(DIR_FONTES, diploma_id, e.url)
+    meta = metadados_normas(json.loads(fonte.metadados.conteudo))
+    r = converter_planalto(fonte.texto.conteudo, e, meta)
+    assert not r.relatorio.erros
+    assert r.dispositivos == ler_dispositivos(DIR_BASE, diploma_id)
+    assert r.blocos == ler_blocos(DIR_BASE, diploma_id)
+    (diploma,) = [d for d in ler_diplomas(DIR_BASE) if d.id == diploma_id]
+    assert diploma.hash_fonte == fonte.texto.hash_sha256 and diploma.urn == meta.urn
+    assert diploma.revogado == e.revogado
+
+
+def test_rn102_planalto_diplomas_de_diagnostico_revogados() -> None:
+    revogados = {d.id for d in ler_diplomas(DIR_BASE) if d.revogado}
+    assert revogados == {"CPC_1973", "CC_1916"}
+
+
+def test_planalto_clt_e_cc_1916_comecam_no_articulado_certo() -> None:
+    """CLT: os arts. 1º e 2º do decreto-lei de aprovação não entram; CC/1916: a Introdução não."""
+    for diploma_id in ("CLT", "CC_1916"):
+        artigos = [
+            d for d in ler_dispositivos(DIR_BASE, diploma_id) if d.nivel is NivelDispositivo.ARTIGO
+        ]
+        numeros = [int(d.id.split(":art")[1].rstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) for d in artigos]
+        assert numeros.count(1) == 1, diploma_id

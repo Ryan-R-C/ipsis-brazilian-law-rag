@@ -14,6 +14,32 @@
       "urn": "urn:lex:br:federal:lei:2002-01-10;10406"
     },
     {
+      "data": "1916-01-01",
+      "data_coleta": "2026-12-03",
+      "fonte": "Planalto (Presidência da República)",
+      "hash_fonte": "11059fbdbc3f5ed23925c4e2dc5149719bd8b6751748ec19cfb55911c104fab9",
+      "id": "CC_1916",
+      "nome": "Código Civil de 1916",
+      "numero": 3071,
+      "revogado": true,
+      "tipo": "LEI",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l3071.htm",
+      "urn": "urn:lex:br:federal:lei:1916-01-01;3071"
+    },
+    {
+      "data": "1990-09-11",
+      "data_coleta": "2026-12-03",
+      "fonte": "Planalto (Presidência da República)",
+      "hash_fonte": "1b3aa7cffab07581690e6a6f7f599f216c6f6a4a23d395e2b9725992231d02ad",
+      "id": "CDC",
+      "nome": "Código de Defesa do Consumidor",
+      "numero": 8078,
+      "revogado": false,
+      "tipo": "LEI",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm",
+      "urn": "urn:lex:br:federal:lei:1990-09-11;8078"
+    },
+    {
       "data": "1988-10-05",
       "data_coleta": "2026-12-01",
       "fonte": "normas.leg.br (Senado Federal)",
@@ -27,6 +53,32 @@
       "urn": "urn:lex:br:federal:constituicao:1988-10-05;1988"
     },
     {
+      "data": "1943-05-01",
+      "data_coleta": "2026-12-03",
+      "fonte": "Planalto (Presidência da República)",
+      "hash_fonte": "9d8de5e3d9292b1e217ac0e41c9449ff267ad48228095f1ee05ef2799c6ec2d6",
+      "id": "CLT",
+      "nome": "Consolidação das Leis do Trabalho",
+      "numero": 5452,
+      "revogado": false,
+      "tipo": "DECRETO_LEI",
+      "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm",
+      "urn": "urn:lex:br:federal:decreto.lei:1943-05-01;5452"
+    },
+    {
+      "data": "1940-12-07",
+      "data_coleta": "2026-12-03",
+      "fonte": "Planalto (Presidência da República)",
+      "hash_fonte": "c027acedf2ecde546ca53c3fb43d772d0efc768dd00852a8ec32423ac80e84dc",
+      "id": "CP",
+      "nome": "Código Penal",
+      "numero": 2848,
+      "revogado": false,
+      "tipo": "DECRETO_LEI",
+      "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del2848compilado.htm",
+      "urn": "urn:lex:br:federal:decreto.lei:1940-12-07;2848"
+    },
+    {
       "data": "2015-03-16",
       "data_coleta": "2026-12-01",
       "fonte": "normas.leg.br (Senado Federal)",
@@ -38,6 +90,58 @@
       "tipo": "LEI",
       "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:lei:2015-03-16;13105&tipo_documento=maior-detalhe",
       "urn": "urn:lex:br:federal:lei:2015-03-16;13105"
+    },
+    {
+      "data": "1973-01-11",
+      "data_coleta": "2026-12-03",
+      "fonte": "Planalto (Presidência da República)",
+      "hash_fonte": "e84cd694c848ce40d7a3c19d0a3655164227842a7240d49467bd77b61e4f46ca",
+      "id": "CPC_1973",
+      "nome": "Código de Processo Civil de 1973",
+      "numero": 5869,
+      "revogado": true,
+      "tipo": "LEI",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l5869.htm",
+      "urn": "urn:lex:br:federal:lei:1973-01-11;5869"
+    },
+    {
+      "data": "1941-10-03",
+      "data_coleta": "2026-12-03",
+      "fonte": "Planalto (Presidência da República)",
+      "hash_fonte": "3acb56ef75febba36a2b5dc125e76c2f1ca152e92f4565f1b0e4e054eae5e4fa",
+      "id": "CPP",
+      "nome": "Código de Processo Penal",
+      "numero": 3689,
+      "revogado": false,
+      "tipo": "DECRETO_LEI",
+      "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del3689compilado.htm",
+      "urn": "urn:lex:br:federal:decreto.lei:1941-10-03;3689"
+    },
+    {
+      "data": "1966-10-25",
+      "data_coleta": "2026-12-03",
+      "fonte": "Planalto (Presidência da República)",
+      "hash_fonte": "aa2ba33d52226dacb8a95e698c9f94264be3a5bfc7aa7dfab85d8f08e4c74f6b",
+      "id": "CTN",
+      "nome": "Código Tributário Nacional",
+      "numero": 5172,
+      "revogado": false,
+      "tipo": "LEI",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm",
+      "urn": "urn:lex:br:federal:lei:1966-10-25;5172"
+    },
+    {
+      "data": "1990-07-13",
+      "data_coleta": "2026-12-03",
+      "fonte": "Planalto (Presidência da República)",
+      "hash_fonte": "0895ae15295196bdacf6ccfc9a530505e885dbc9f1a3c5c4e368d05363f6acee",
+      "id": "ECA",
+      "nome": "Estatuto da Criança e do Adolescente",
+      "numero": 8069,
+      "revogado": false,
+      "tipo": "LEI",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l8069compilado.htm",
+      "urn": "urn:lex:br:federal:lei:1990-07-13;8069"
     },
     {
       "data": "2018-08-14",

@@ -9,6 +9,8 @@ from ipsis.citacoes.numeros import para_romano
 
 _SEGMENTO = re.compile(r"(art|par|inc|ali|item)(\d+|unico|[a-z])([A-Z]?)$")
 _FEMININOS = {"CF", "CLT", "LGPD"}
+# O ID dos diplomas da RN-102 não é apelido da RN-110; a forma escrita usa um que é.
+_ESCRITA = {"CC_1916": "CC/1916", "CPC_1973": "CPC/1973"}
 
 
 def _numero(n: int) -> str:
@@ -44,4 +46,4 @@ def escrever_id(dispositivo_id: str) -> str:
         else:
             partes.append(f"item {int(valor)}")
     preposicao = "da" if diploma in _FEMININOS else "do"
-    return " do ".join(reversed(partes)) + f" {preposicao} {diploma}"
+    return " do ".join(reversed(partes)) + f" {preposicao} {_ESCRITA.get(diploma, diploma)}"

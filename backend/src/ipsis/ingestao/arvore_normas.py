@@ -167,6 +167,14 @@ class RelatorioIngestao:
     deslocados: list[str] = field(default_factory=list)
     mp_repetidas_pela_lei: list[str] = field(default_factory=list)
     em_blocos_de_alteracao: list[str] = field(default_factory=list)
+    # Só no adaptador do Planalto (etapa 2b): rótulo repetido (vale a última ocorrência) e
+    # linhas da página que não são dispositivo, por categoria.
+    rotulos_repetidos: list[str] = field(default_factory=list)
+    linhas_fora_de_dispositivo: dict[str, int] = field(default_factory=dict)
+    vigentes_sem_texto: list[str] = field(default_factory=list)
+    rotulos_corrigidos: list[str] = field(default_factory=list)
+    artigos_ausentes: list[int] = field(default_factory=list)
+    redacao_restabelecida: list[str] = field(default_factory=list)
     erros: list[str] = field(default_factory=list)
 
 

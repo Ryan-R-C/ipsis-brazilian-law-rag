@@ -1,0 +1,926 @@
+"""Adaptador do HTML compilado do Planalto (etapa 2b).
+
+Converte a página compilada de um diploma nos dispositivos da base: RN-102, RN-103 (conferência
+da epígrafe), RN-105 (granularidade e blocos de alteração), RN-106 (status), RN-107 (última
+alteração) e RN-303 (ID canônico).
+
+Decisões da etapa 2b (03/12/2026, com o usuário):
+- Fonte do texto: o HTML do Planalto, baixado pelo usuário e versionado em `dados/fontes/`
+  (o Planalto recusa conexão a partir da nuvem). URN, tipo, número e data vêm dos metadados do
+  normas.leg.br (RN-103) e são conferidos também contra a epígrafe do HTML.
+- O arquivo não declara charset: a decodificação é cp1252, estrita.
+- O mesmo rótulo aparece mais de uma vez (redação antiga riscada, nova em seguida): vale a última
+  ocorrência. Nos diplomas vigentes, o texto riscado é ignorado. Nos revogados (RN-102), o
+  diploma inteiro está riscado: o risco é ignorado e vale a última ocorrência de cada rótulo.
+
+Regras de implementação (fora das RN, registradas em `docs/memoria/etapa-2b.md`):
+- A página é lida como uma sequência de linhas (quebra em <p>, <br>, <div>, células de tabela).
+  O que vem antes do art. 1º e depois da assinatura ("Brasília, …") não é dispositivo.
+- Linha que começa com "Pena" completa o texto do dispositivo anterior (é parte dele).
+- Linha de anotação solta ("(Incluído pela …)") vale para o dispositivo anterior; depois de
+  um título de hierarquia, vale para o título e é ignorada.
+- Linhas sem rótulo restantes (títulos de hierarquia, epígrafes, tabelas) não entram na base e
+  são contadas no relatório.
+- Bloco de alteração: linhas que abrem com aspas até a linha que as fecha (RN-105 v1.4).
+- Artigos fora de ordem e rótulos que o adaptador não reconhece viram erro no relatório.
+"""
+
+import re
+from collections import Counter
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import date
+from html.parser import HTMLParser
+
+from ipsis.dominio import (
+    BlocoAlteracao,
+    Dispositivo,
+    NivelDispositivo,
+    StatusDispositivo,
+    TipoDiploma,
+)
+from ipsis.ingestao.arvore_normas import (
+    MetadadosDivergentes,
+    MetadadosFonte,
+    RelatorioIngestao,
+    ResultadoConversao,
+    romano_para_int,
+)
+from ipsis.ingestao.catalogo import EntradaCatalogo
+
+CODIFICACAO = "cp1252"
+
+# --- Tokenização ----------------------------------------------------------------------------
+
+_QUEBRAS = {
+    "p",
+    "br",
+    "div",
+    "td",
+    "th",
+    "tr",
+    "table",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "li",
+    "center",
+    "blockquote",
+}
+_RISCO = {"strike", "s", "del"}
+_VAZIOS = {"br", "img", "meta", "link", "hr", "input", "col", "area", "base", "wbr"}
+_IGNORADOS = {"script", "style", "title", "head"}
+
+
+@dataclass(frozen=True, slots=True)
+class Linha:
+    """Uma linha da página, em trechos com a marcação de texto riscado."""
+
+    trechos: tuple[tuple[str, bool], ...]
+
+    @staticmethod
+    def _juntar(partes: Iterator[str]) -> str:
+        return re.sub(r"\s+", " ", "".join(partes)).strip()
+
+    @property
+    def vivo(self) -> str:
+        return self._juntar(t for t, riscado in self.trechos if not riscado)
+
+    @property
+    def riscado(self) -> str:
+        return self._juntar(t for t, riscado in self.trechos if riscado)
+
+    @property
+    def completo(self) -> str:
+        return self._juntar(t for t, _ in self.trechos)
+
+
+class _Tokenizador(HTMLParser):
+    """Divide a página em linhas sem depender da árvore HTML.
+
+    As páginas do Planalto têm marcação quebrada (ex.: `</html>` no meio do texto); um parser de
+    árvore descarta o que vem depois. Aqui só importam as quebras de linha e o risco.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.linhas: list[Linha] = []
+        self._pilha: list[tuple[str, bool]] = []
+        self._atual: list[tuple[str, bool]] = []
+        self._ignorando = 0
+
+    def _quebrar(self) -> None:
+        if self._atual:
+            self.linhas.append(Linha(tuple(self._atual)))
+            self._atual = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in _IGNORADOS:
+            self._ignorando += 1
+            return
+        if tag in _QUEBRAS:
+            self._quebrar()
+        if tag in _VAZIOS:
+            return
+        estilo = (dict(attrs).get("style") or "").lower().replace(" ", "")
+        self._pilha.append((tag, tag in _RISCO or "line-through" in estilo))
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in _QUEBRAS:
+            self._quebrar()
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in _IGNORADOS:
+            self._ignorando = max(0, self._ignorando - 1)
+            return
+        if tag in _QUEBRAS:
+            self._quebrar()
+        for i in range(len(self._pilha) - 1, -1, -1):
+            if self._pilha[i][0] == tag:
+                del self._pilha[i:]
+                break
+
+    def handle_data(self, data: str) -> None:
+        if self._ignorando:
+            return
+        self._atual.append((data, any(r for _, r in self._pilha)))
+
+
+def decodificar(conteudo: bytes) -> str:
+    """A página não declara charset; o Planalto usa windows-1252. Byte inválido é erro."""
+    return conteudo.decode(CODIFICACAO, errors="strict")
+
+
+def linhas_da_pagina(texto_html: str) -> list[Linha]:
+    tok = _Tokenizador()
+    tok.feed(texto_html)
+    tok.close()
+    tok._quebrar()
+    return [linha for linha in tok.linhas if linha.completo]
+
+
+# --- Rótulos (RN-303) -----------------------------------------------------------------------
+
+_ORD = r"(?:\s*\.?\s*[º°ª]|\s*o\b)?"  # "1º", "1°", "4.°" e "6 o" (ordinal em <sup> separado)
+# Sufixo colado ao hífen ("5º-A", "§ 1 o -A"); "Art. 557 - O relator" não tem sufixo.
+_SUF = r"(?:\s*-([A-Z]{1,2})\b)?"
+_SEP = r"\s*[.:\-–—]?\s*"
+_ROTULOS: tuple[tuple[NivelDispositivo, re.Pattern[str]], ...] = (
+    (
+        NivelDispositivo.ARTIGO,
+        re.compile(
+            r"^Art(?:igo)?\.?\s*(?:\.\s*)?(\d{1,3}(?:\.\d{3})+|\d+)(?![\d.]\d)" + _ORD + _SUF + _SEP
+        ),
+    ),
+    (
+        NivelDispositivo.PARAGRAFO,
+        re.compile(r"^(?:§\.?\s*(\d+)" + _ORD + _SUF + r"|(?i:par[áa]grafo\s+[úu]nico))" + _SEP),
+    ),
+    (
+        NivelDispositivo.INCISO,
+        re.compile(r"^([IVXLCDM]+)" + _SUF + r"\s*(?:[-–—]|\.(?=\s))\s*"),
+    ),
+    (NivelDispositivo.ALINEA, re.compile(r"^([a-z])" + _SUF + r"\s*\)\s*")),
+    (NivelDispositivo.ITEM, re.compile(r"^(\d+)" + _SUF + r"\s*[.)\-–—]\s+")),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Rotulo:
+    nivel: NivelDispositivo
+    segmento: str
+    ordem: tuple[int, str]  # para conferir a sequência dos artigos
+    rotulo: str
+    resto: str
+
+
+def ler_rotulo(texto: str) -> Rotulo | None:
+    """RN-303: nível, segmento do ID canônico e o texto depois do rótulo."""
+    for nivel, padrao in _ROTULOS:
+        m = padrao.match(texto)
+        if not m:
+            continue
+        rotulo, resto = texto[: m.end()].strip(), texto[m.end() :]
+        sufixo = (m.group(2) or "").upper() if m.lastindex and m.lastindex >= 2 else ""
+        if nivel is NivelDispositivo.ARTIGO:
+            n = int(m.group(1).replace(".", ""))
+            return Rotulo(nivel, f"art{n}{sufixo}", (n, sufixo), rotulo, resto)
+        if nivel is NivelDispositivo.PARAGRAFO:
+            if m.group(1) is None:
+                return Rotulo(nivel, "parunico", (0, ""), rotulo, resto)
+            n = int(m.group(1))
+            return Rotulo(nivel, f"par{n}{sufixo}", (n, sufixo), rotulo, resto)
+        if nivel is NivelDispositivo.INCISO:
+            n_rom = romano_para_int(m.group(1))
+            if n_rom is None:
+                return None
+            return Rotulo(nivel, f"inc{n_rom}{sufixo}", (n_rom, sufixo), rotulo, resto)
+        if nivel is NivelDispositivo.ALINEA:
+            letra = m.group(1)
+            return Rotulo(nivel, f"ali{letra}{sufixo}", (ord(letra), sufixo), rotulo, resto)
+        n = int(m.group(1))
+        return Rotulo(nivel, f"item{n}{sufixo}", (n, sufixo), rotulo, resto)
+    return None
+
+
+_PAIS: dict[NivelDispositivo, set[NivelDispositivo]] = {
+    NivelDispositivo.PARAGRAFO: {NivelDispositivo.ARTIGO},
+    NivelDispositivo.INCISO: {NivelDispositivo.ARTIGO, NivelDispositivo.PARAGRAFO},
+    NivelDispositivo.ALINEA: {
+        NivelDispositivo.ARTIGO,
+        NivelDispositivo.PARAGRAFO,
+        NivelDispositivo.INCISO,
+    },
+    NivelDispositivo.ITEM: {NivelDispositivo.INCISO, NivelDispositivo.ALINEA},
+}
+
+# --- Anotações (RN-106 e RN-107) --------------------------------------------------------------
+
+_VERBOS_ALTERACAO = (
+    r"Reda[çc][ãa]o\s+dada|Reda[çc][ãa]o(?=\s+pel)|Inclu[íi]d[oa]|Acrescid[oa]|Acrescentad[oa]|Restabelecid[oa]"
+    r"|Express[ãa]o\s+substitu[íi]da"
+)
+_VERBOS_REVOGACAO = r"Revogad[oa]s?|Suprimid[oa]s?|Eliminad[oa]s?"
+# Retificação: a RN-107 manda valer a norma retificada (aqui, o próprio diploma), caso que ela
+# não define; num dispositivo, vira erro.
+_VERBOS_RETIFICACAO = r"Corrigid[oa]|Retificad[oa]"
+# "Redação restabelecida pelo …": a RN-107 manda valer a norma que deu a redação restaurada, que a
+# página não informa; os campos da RN-107 ficam vazios (ver `_montar`).
+_VERBOS_RESTAURACAO = r"Reda[çc][ãa]o\s+restabelecida|Reda[çc][ãa]o\s+restaurada"
+_VERBOS_NEUTROS = (
+    r"Vide|Vig[êe]ncia|Regulamento|Regulamenta[çc][ãa]o|Renumerad[oa]|Produ[çc][ãa]o\s+de"
+    r"|Promulga[çc][ãa]o|Execu[çc][ãa]o|Efic[áa]cia|Revigorad[oa]|Mantid[oa]"
+)
+_ANOTACAO = re.compile(
+    # "(Capítulo acrescentado pela …)", "(Inciso X renumerado pela …)": o nome vem antes.
+    r"\(\s*(?:(?:Cap[íi]tulo|Se[çc][ãa]o|Subse[çc][ãa]o|T[íi]tulo|Livro|Parte|Inciso|Al[íi]nea"
+    r"|Artigo|Par[áa]grafo|Item)(?:\s+[\w.º°-]+)?\s+)?(?P<verbo>"
+    + "|".join(
+        (
+            _VERBOS_RESTAURACAO,
+            _VERBOS_ALTERACAO,
+            _VERBOS_REVOGACAO,
+            _VERBOS_RETIFICACAO,
+            _VERBOS_NEUTROS,
+        )
+    )
+    + r")\b(?P<resto>[^()]*(?:\([^()]*\)[^()]*)*)\)",
+    re.IGNORECASE,
+)
+_SUSPEITA = re.compile(
+    r"\([^()]*\bpel[oa]s?\s+(?:Lei|Decreto|Medida|Emenda|Constitui)[^()]*\)", re.IGNORECASE
+)
+_VETADO = re.compile(r"^\(?\s*vetad[oa]s?\s*\)?\s*[.;,”\"]*$", re.IGNORECASE)
+# Marca de revogação: entre parênteses, ou a palavra sozinha / seguida da norma. "Revogado o
+# livramento, …" (CP, art. 88) é texto de lei, não marca.
+_REVOGADO = re.compile(
+    r"^(?:\(\s*(?:revogad|suprimid|eliminad)[oa]s?\b"
+    r"|(?:revogad|suprimid|eliminad)[oa]s?\b\s*(?:pel[oa]s?\b|[.;,]*$))",
+    re.IGNORECASE,
+)
+# "(Revogado)", "(VETADO)": marca de status sem norma; fica no texto, como na árvore.
+_MARCA_NUA = re.compile(r"^\(\s*(?:revogad|vetad|suprimid|eliminad)[oa]s?\s*\)$", re.IGNORECASE)
+_MESES = {
+    m: i
+    for i, m in enumerate(
+        (
+            "janeiro",
+            "fevereiro",
+            "março",
+            "abril",
+            "maio",
+            "junho",
+            "julho",
+            "agosto",
+            "setembro",
+            "outubro",
+            "novembro",
+            "dezembro",
+        ),
+        1,
+    )
+}
+_DATA_PONTOS = re.compile(r"\bde\s+(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{2,4})\b")
+_DATA_EXTENSO = re.compile(r"\bde\s+(\d{1,2})[º°o]?\s+de\s+([a-zç]+)\s+de\s+(\d{4})\b", re.I)
+_ANO = re.compile(r"\bde\s+(\d{4})\b")
+
+
+@dataclass(frozen=True, slots=True)
+class Anotacao:
+    verbo: str
+    norma: str  # o que vem depois de "pela"/"pelo", sem a data
+    texto: str  # a anotação inteira, como na fonte
+    data: date | None
+    ano: int | None
+
+
+def _ano4(a: str) -> int:
+    n = int(a)
+    return n if n >= 100 else (1900 + n if n > 30 else 2000 + n)
+
+
+def _data_anotacao(texto: str) -> tuple[date | None, int | None]:
+    m = _DATA_PONTOS.search(texto)
+    if m:
+        try:
+            d = date(_ano4(m.group(3)), int(m.group(2)), int(m.group(1)))
+        except ValueError:
+            return None, None
+        return d, d.year
+    m = _DATA_EXTENSO.search(texto)
+    if m and m.group(2).lower() in _MESES:
+        d = date(int(m.group(3)), _MESES[m.group(2).lower()], int(m.group(1)))
+        return d, d.year
+    m = _ANO.search(texto)
+    return None, (int(m.group(1)) if m else None)
+
+
+def ler_anotacoes(texto: str) -> tuple[str, list[Anotacao]]:
+    """Separa do texto as anotações da fonte ("(Redação dada pela Lei nº …)", "(Vide …)")."""
+    anotacoes = []
+    for m in _ANOTACAO.finditer(texto):
+        bruto = re.sub(r"\s+", " ", m.group(0)).strip()
+        if _MARCA_NUA.match(bruto):
+            continue
+        resto = m.group("resto")
+        n = re.search(r"\bpel[oa]s?\s+(.+)$", resto, re.IGNORECASE | re.S)
+        # Sem "pela" ("Redação dada Decreto-lei nº …"): a norma é o que vem depois do verbo.
+        norma = n.group(1).strip() if n else resto.strip()
+        norma = re.sub(r",?\s+de\s+(?:\d.*|\d{4}).*$", "", norma).strip() if norma else ""
+        data, ano = _data_anotacao(resto)
+        anotacoes.append(Anotacao(m.group("verbo"), norma, bruto, data, ano))
+    sem = re.sub(
+        r"\s+",
+        " ",
+        _ANOTACAO.sub(lambda m: m.group(0) if _MARCA_NUA.match(m.group(0)) else " ", texto),
+    ).strip()
+    # Anotação sem o parêntese de fechamento no fim da linha (erro da fonte).
+    aberta = _ANOTACAO.search(sem + ")")
+    if aberta and aberta.end() == len(sem) + 1 and sem.rfind("(") == aberta.start():
+        sem_aberta, extra = ler_anotacoes(sem + ")")
+        return sem_aberta, anotacoes + extra
+    return sem, anotacoes
+
+
+def _tipo(a: Anotacao) -> str:
+    if re.match(_VERBOS_ALTERACAO, a.verbo, re.I):
+        return "alteracao"
+    if re.match(_VERBOS_REVOGACAO, a.verbo, re.I):
+        return "revogacao"
+    if re.match(_VERBOS_RETIFICACAO, a.verbo, re.I):
+        return "retificacao"
+    if re.match(_VERBOS_RESTAURACAO, a.verbo, re.I):
+        return "restauracao"
+    return "neutra"
+
+
+def _norma_com_data(a: Anotacao) -> str:
+    """Nome da norma como na fonte, com a data (ex.: "Lei nº 9.008, de 21.3.1995")."""
+    m = re.search(r"\bpel[oa]s?\s+(.+?)\s*\)?$", a.texto, re.IGNORECASE)
+    if m:
+        return m.group(1).rstrip(")").strip()
+    m = re.search(r"^\(\s*" + re.escape(a.verbo) + r"\s+(.+?)\s*\)?$", a.texto, re.IGNORECASE)
+    return m.group(1).rstrip(")").strip() if m else a.norma
+
+
+def limpar(texto: str) -> str:
+    """Espaços normalizados; sem espaço antes de pontuação (vem da formatação da página)."""
+    t = re.sub(r"\s+", " ", texto).strip()
+    t = re.sub(r"\s+([,.;:)])", r"\1", t)
+    return re.sub(r"([(])\s+", r"\1", t)
+
+
+# --- Metadados (RN-103) -----------------------------------------------------------------------
+
+_TIPOS_URN = {
+    "constituicao": TipoDiploma.CONSTITUICAO,
+    "lei": TipoDiploma.LEI,
+    "lei.complementar": TipoDiploma.LEI_COMPLEMENTAR,
+    "decreto.lei": TipoDiploma.DECRETO_LEI,
+}
+_EPIGRAFE = re.compile(
+    r"^(LEI|DECRETO-LEI|DECRETO\s+LEI|LEI\s+COMPLEMENTAR)\s+N\s*[ºo°]?\.?\s*([\d.]+)\s*,?\s*"
+    r"DE\s+(\d{1,2})[º°o]?\s+DE\s+([A-ZÇ]+)\s+DE\s+(\d{4})",
+    re.IGNORECASE,
+)
+_TIPOS_EPIGRAFE = {
+    "LEI": TipoDiploma.LEI,
+    "DECRETO-LEI": TipoDiploma.DECRETO_LEI,
+    "DECRETO LEI": TipoDiploma.DECRETO_LEI,
+    "LEI COMPLEMENTAR": TipoDiploma.LEI_COMPLEMENTAR,
+}
+
+
+def metadados_normas(bruto: dict[str, object]) -> MetadadosFonte:
+    """RN-103: URN, tipo, número, data e situação dos metadados do normas.leg.br.
+
+    O tipo sai do segmento da URN: para os revogados, a fonte traz `legislationType` como texto
+    ("Lei Ordinária"), não como URN do tipo.
+    """
+    urn = str(bruto["legislationIdentifier"])
+    m = re.match(r"^urn:lex:br:federal:([a-z.]+):(\d{4}-\d{2}-\d{2});(\d+)$", urn)
+    if not m:
+        raise MetadadosDivergentes(f"URN fora do padrão esperado: {urn!r}")
+    tipo = _TIPOS_URN.get(m.group(1))
+    return MetadadosFonte(
+        urn=urn,
+        tipo=tipo,
+        numero=int(m.group(3)) if tipo is not TipoDiploma.CONSTITUICAO else None,
+        data=date.fromisoformat(str(bruto["legislationDate"])),
+        revogado=bruto.get("legislationLegalForce") == "NotInForce",
+        nome=str(bruto.get("headline") or bruto.get("name") or ""),
+    )
+
+
+def conferir_epigrafe(linhas: list[Linha], entrada: EntradaCatalogo) -> None:
+    """RN-103: a epígrafe da página ("LEI Nº …, DE … DE … DE …") confere com o catálogo."""
+    for linha in linhas[:80]:
+        m = _EPIGRAFE.match(linha.completo)
+        if not m:
+            continue
+        tipo = _TIPOS_EPIGRAFE.get(re.sub(r"\s+", " ", m.group(1).upper()))
+        numero = int(m.group(2).replace(".", ""))
+        mes = _MESES.get(m.group(4).lower())
+        data = date(int(m.group(5)), mes, int(m.group(3))) if mes else None
+        dif = [
+            f"{c}: catálogo={e!r}, epígrafe={o!r}"
+            for c, e, o in (
+                ("tipo", entrada.tipo, tipo),
+                ("numero", entrada.numero, numero),
+                ("data", entrada.data, data),
+            )
+            if e != o
+        ]
+        if dif:
+            raise MetadadosDivergentes(f"{entrada.id}: " + "; ".join(dif))
+        return
+    raise MetadadosDivergentes(f"{entrada.id}: epígrafe não encontrada na página")
+
+
+# --- Conversão --------------------------------------------------------------------------------
+
+_ASPAS_ABRE = ('"', "“", "”", "'", "‘", "´´", "''")
+_FECHA = re.compile(r"[\"”“'’]\s*(?:\(\s*NR\s*\))?\s*[.;,]?\s*$", re.IGNORECASE)
+_FIM = re.compile(r"^(?:Rio de Janeiro|Bras[íi]lia|Petr[óo]polis)\s*,?\s*(?:em\s+)?\d", re.I)
+# "Pena - reclusão …", "Pena Detenção …"; não "Pena de tentativa" (epígrafe do CP).
+_PENA = re.compile(r"^Penas?\s*(?:[-–—:]|(?=(?i:\s+(?:reclus|deten|multa|pris|pagamento))))")
+# Alteração sem aspas só quando o dispositivo nomeia a norma alterada (ex.: ECA, art. 263).
+_NORMA_NOMEADA = re.compile(r"\b(?:Lei|Decreto|C[óo]digo|Consolida[çc][ãa]o)\b")
+_GATILHO = re.compile(
+    r"(?:passa(?:m)?\s+a\s+vigorar|com\s+a\s+seguinte\s+reda[çc][ãa]o|seguintes?\s+altera"
+    r"|acrescid[oa]s?\s+d[oa]s?\s+seguintes?|acrescente-se|acrescentad[oa]s?\s+d[oa]s?)"
+    r"[^:]*:\s*$",
+    re.IGNORECASE,
+)
+_HIERARQUIA = re.compile(
+    r"^(?:LIVRO|Livro|PARTE|Parte|T[ÍI]TULO|T[íi]tulo|CAP[ÍI]TULO|Cap[íi]tulo|SE[ÇC][ÃA]O|"
+    r"Se[çc][ãa]o|SUBSE[ÇC][ÃA]O|Subse[çc][ãa]o)\b"
+)
+
+
+@dataclass
+class _No:
+    id: str
+    nivel: NivelDispositivo
+    pai_id: str | None
+    rotulo: str
+    textos: list[str]
+    anotacoes: list[Anotacao]
+    id_fonte: str
+    ordem: tuple[int, str]
+    removido: bool = False
+
+
+@dataclass
+class _Estado:
+    pilha: list[_No] = field(default_factory=list)
+    nos: dict[str, _No] = field(default_factory=dict)
+    sequencia: list[_No] = field(default_factory=list)
+    ultimo: _No | None = None
+    depois_de_titulo: bool = False
+    bloco: list[str] | None = None
+    bloco_dono: _No | None = None
+    bloco_inicio: int = 0
+    bloco_sem_aspas: list[str] = field(default_factory=list)
+    gatilho: "_No | None" = None  # dispositivo que anuncia alteração de outra norma ("…:")
+    fim_bloco_sem_aspas: int | None = None  # nº do artigo que encerra o bloco sem aspas
+
+
+class _Conversor:
+    def __init__(self, entrada: EntradaCatalogo, revogado: bool) -> None:
+        self.entrada = entrada
+        self.diploma_id = entrada.id
+        self.ignorar_risco = revogado  # RN-102: o diploma inteiro está riscado
+        self.relatorio = RelatorioIngestao(diploma_id=entrada.id)
+        self.e = _Estado()
+        self.blocos: list[BlocoAlteracao] = []
+        self.fora: Counter[str] = Counter()
+
+    def _erro(self, n: int, motivo: str) -> None:
+        self.relatorio.erros.append(f"linha {n}: {motivo}")
+
+    def _texto(self, linha: Linha) -> str:
+        texto = linha.completo if self.ignorar_risco else linha.vivo
+        for errado, certo in CORRECOES_DE_ROTULO.get(self.diploma_id, {}).items():
+            if texto.startswith(errado):
+                self.relatorio.rotulos_corrigidos.append(f"{errado!r} → {certo!r}")
+                return certo + texto[len(errado) :]
+        return texto
+
+    def converter(self, linhas: list[Linha]) -> None:
+        de = 0
+        if self.entrada.planalto_inicio:
+            # Ex.: CLT: o decreto-lei que aprova a Consolidação tem os próprios arts. 1º e 2º.
+            marca = self.entrada.planalto_inicio
+            de = next((i for i, ln in enumerate(linhas) if ln.completo == marca), len(linhas))
+        inicio = next(
+            (
+                i
+                for i in range(de, len(linhas))
+                if re.match(r"^Art\.?\s*1\s*[º°o.]", linhas[i].completo)
+            ),
+            None,
+        )
+        if inicio is None:
+            self.relatorio.erros.append("art. 1º não encontrado na página")
+            return
+        self.fora["antes_do_art1"] = inicio
+        for n in range(inicio, len(linhas)):
+            linha = linhas[n]
+            if _FIM.match(linha.completo) and self.e.bloco is None:
+                self.fora["depois_da_assinatura"] = len(linhas) - n
+                break
+            self._linha(n, linha)
+        if self.e.bloco is not None:
+            self._erro(self.e.bloco_inicio, "bloco de alteração sem aspas de fechamento")
+        if self.e.fim_bloco_sem_aspas is not None:
+            self._erro(self.e.bloco_inicio, "bloco de alteração sem aspas não terminou")
+
+    def _fechar_bloco_sem_aspas(self) -> None:
+        e = self.e
+        assert e.bloco_dono is not None
+        conteudo = limpar(" ".join(ler_anotacoes(t)[0] for t in e.bloco_sem_aspas))
+        if not conteudo:
+            self._erro(e.bloco_inicio, "bloco de alteração sem texto")
+        else:
+            self.blocos.append(
+                BlocoAlteracao(self.diploma_id, e.bloco_dono.id, f"linha{e.bloco_inicio}", conteudo)
+            )
+            self.relatorio.em_blocos_de_alteracao.append(f"linha{e.bloco_inicio}")
+        e.bloco_dono, e.fim_bloco_sem_aspas, e.bloco_sem_aspas = None, None, []
+
+    def _linha(self, n: int, linha: Linha) -> None:
+        texto = self._texto(linha)
+        e = self.e
+        if e.bloco is not None:
+            self._no_bloco(n, texto)
+            return
+        if not texto:
+            self._so_riscado(n, linha)
+            return
+        if e.fim_bloco_sem_aspas is not None:
+            rot0 = ler_rotulo(texto)
+            fim = rot0 is not None and rot0.nivel is NivelDispositivo.ARTIGO
+            if not (fim and rot0 is not None and rot0.ordem[0] >= e.fim_bloco_sem_aspas):
+                assert e.bloco_dono is not None
+                e.bloco_sem_aspas.append(texto)
+                return
+            self._fechar_bloco_sem_aspas()
+        if e.gatilho is not None:
+            dono, e.gatilho = e.gatilho, None
+            rot1 = ler_rotulo(texto)
+            if (
+                not texto.startswith(_ASPAS_ABRE)
+                and (rot1 is None or rot1.nivel is not NivelDispositivo.ARTIGO)
+                and _NORMA_NOMEADA.search(" ".join(dono.textos))
+            ):
+                # Alteração sem aspas (ex.: ECA, art. 263): vai até o próximo artigo do diploma.
+                art = dono.id.split(".")[0]
+                e.bloco_dono, e.bloco_inicio = dono, n
+                e.fim_bloco_sem_aspas = e.nos[art].ordem[0] + 1
+                e.bloco_sem_aspas = [texto]
+                return
+        if texto.startswith(_ASPAS_ABRE):
+            if e.ultimo is None:
+                self._erro(n, "bloco de alteração fora de dispositivo")
+                return
+            e.bloco, e.bloco_dono, e.bloco_inicio = [], e.ultimo, n
+            self._no_bloco(n, texto)
+            return
+        if grupo := _grupo(texto):
+            for item in grupo:
+                self._dispositivo(n, item)
+            return
+        rot = ler_rotulo(texto)
+        if rot is None:
+            self._sem_rotulo(n, texto, linha)
+            return
+        if not self.ignorar_risco and linha.riscado and ler_rotulo(linha.riscado):
+            # Rótulo vivo e outro rótulo riscado na mesma linha: duas redações juntas.
+            pass
+        self._dispositivo(n, rot)
+
+    def _so_riscado(self, n: int, linha: Linha) -> None:
+        self.fora["so_riscado"] += 1
+
+    def _sem_rotulo(self, n: int, texto: str, linha: Linha) -> None:
+        e = self.e
+        if (
+            not self.ignorar_risco
+            and linha.riscado
+            and (rot := ler_rotulo(linha.riscado))
+            and _REVOGADO.match(texto)
+        ):
+            # Rótulo e texto antigos riscados, marca de revogação viva: dispositivo revogado.
+            self._dispositivo(n, Rotulo(rot.nivel, rot.segmento, rot.ordem, rot.rotulo, texto))
+            return
+        resto, anotacoes = ler_anotacoes(texto)
+        if anotacoes and not resto:
+            if e.depois_de_titulo or e.ultimo is None:
+                self.fora["anotacao_de_titulo"] += 1
+                return
+            e.ultimo.anotacoes.extend(anotacoes)
+            return
+        if _PENA.match(texto) and e.ultimo is not None and not e.depois_de_titulo:
+            e.ultimo.textos.append(resto)
+            e.ultimo.anotacoes.extend(anotacoes)
+            return
+        if grupo := _grupo(texto):
+            for rot in grupo:
+                self._dispositivo(n, rot)
+            return
+        if _SUSPEITA.search(resto):
+            self._erro(n, f"anotação não reconhecida: {texto[:80]!r}")
+            return
+        if re.match(r"^(?:Art(?:igo)?s?\b|§)", texto):
+            # Rótulo que o adaptador não lê: pular deixaria um dispositivo fora da base.
+            self._erro(n, f"rótulo não reconhecido: {texto[:60]!r}")
+            return
+        if _HIERARQUIA.match(texto):
+            e.depois_de_titulo = True
+            self.fora["hierarquia"] += 1
+            return
+        # Epígrafe, nome de título, tabela: não é dispositivo, e a anotação solta que vier
+        # depois vale para ela.
+        if e.ultimo and not e.depois_de_titulo and "".join(e.ultimo.textos).endswith(":"):
+            self.fora["sem_rotulo_apos_dois_pontos"] += 1
+        self.fora["sem_rotulo"] += 1
+        e.depois_de_titulo = True
+
+    def _no_bloco(self, n: int, texto: str) -> None:
+        e = self.e
+        assert e.bloco is not None and e.bloco_dono is not None
+        sem, _ = ler_anotacoes(texto)
+        if sem:
+            e.bloco.append(sem)
+        if _FECHA.search(sem or texto):
+            conteudo = limpar(" ".join(e.bloco)).strip("\"“”'‘’ ")
+            conteudo = re.sub(r"\(\s*NR\s*\)\s*$", "", conteudo).strip("\"“”'‘’ .")
+            dono = e.bloco_dono
+            if conteudo:
+                self.blocos.append(
+                    BlocoAlteracao(self.diploma_id, dono.id, f"linha{e.bloco_inicio}", conteudo)
+                )
+                self.relatorio.em_blocos_de_alteracao.append(f"linha{e.bloco_inicio}")
+            e.bloco, e.bloco_dono = None, None
+
+    def _dispositivo(self, n: int, rot: Rotulo) -> None:
+        e = self.e
+        if rot.nivel is NivelDispositivo.ARTIGO:
+            pai = None
+            e.pilha = []
+        else:
+            permitidos = _PAIS[rot.nivel]
+            while e.pilha and e.pilha[-1].nivel not in permitidos:
+                e.pilha.pop()
+            if not e.pilha:
+                if rot.nivel is NivelDispositivo.ITEM:
+                    self.fora["sem_rotulo"] += 1  # numeração solta (ex.: tabela)
+                    return
+                self._erro(n, f"{rot.rotulo!r} sem dispositivo pai")
+                return
+            pai = e.pilha[-1]
+        pai_id = pai.id if pai else None
+        id_canonico = f"{pai_id}.{rot.segmento}" if pai_id else f"{self.diploma_id}:{rot.segmento}"
+
+        irmaos = [
+            x for x in e.sequencia if x.pai_id == pai_id and x.nivel is rot.nivel and not x.removido
+        ]
+        anterior = irmaos[-1] if irmaos else None
+        # Só o número conta: "§ 1º-A" pode vir antes ou depois do "§ 1º".
+        if anterior is not None and rot.ordem[0] < anterior.ordem[0] and id_canonico not in e.nos:
+            self._erro(n, f"{id_canonico} fora de ordem (depois de {anterior.id})")
+            return
+        if id_canonico in e.nos and not e.nos[id_canonico].removido:
+            antigo = e.nos[id_canonico]
+            if (
+                anterior is not None
+                and antigo is not anterior
+                and not self._ancestral(antigo, anterior)
+            ):
+                if not self.ignorar_risco or rot.nivel is NivelDispositivo.ARTIGO:
+                    self._erro(n, f"{id_canonico} repetido fora de sequência")
+                    return
+                # RN-102 (tudo riscado): a lista recomeça; a versão anterior sai inteira, do
+                # rótulo repetido em diante.
+                for x in irmaos[irmaos.index(antigo) + 1 :]:
+                    self._remover(x)
+            self._remover(antigo)
+            self.relatorio.rotulos_repetidos.append(id_canonico)
+
+        resto, anotacoes = ler_anotacoes(rot.resto)
+        no = _No(
+            id=id_canonico,
+            nivel=rot.nivel,
+            pai_id=pai_id,
+            rotulo=rot.rotulo,
+            textos=[resto] if resto else [],
+            anotacoes=anotacoes,
+            id_fonte=f"linha{n}",
+            ordem=rot.ordem,
+        )
+        e.nos[id_canonico] = no
+        e.sequencia.append(no)
+        e.pilha.append(no)
+        e.ultimo = no
+        e.depois_de_titulo = False
+        e.gatilho = no if _GATILHO.search(resto) else None
+
+    def _ancestral(self, antigo: _No, outro: _No) -> bool:
+        return outro.id.startswith(antigo.id + ".")
+
+    def _remover(self, no: _No) -> None:
+        for x in self.e.sequencia:
+            if x is no or x.id.startswith(no.id + "."):
+                x.removido = True
+        self.e.pilha = [x for x in self.e.pilha if not x.removido]
+
+    # --- Fechamento ---------------------------------------------------------------------------
+
+    def dispositivos(self) -> list[Dispositivo]:
+        saida: list[Dispositivo] = []
+        for no in self.e.sequencia:
+            if no.removido:
+                continue
+            try:
+                saida.append(self._montar(no, len(saida) + 1))
+            except _Recusa as r:
+                self.relatorio.erros.append(f"{no.id_fonte} ({no.id}): {r}")
+        return saida
+
+    def _montar(self, no: _No, ordem: int) -> Dispositivo:
+        texto = limpar(" ".join(no.textos))
+        revogacoes = [a for a in no.anotacoes if _tipo(a) == "revogacao"]
+        alteracoes = [a for a in no.anotacoes if _tipo(a) == "alteracao"]
+        if _VETADO.match(texto):
+            status = StatusDispositivo.VETADO
+        elif _REVOGADO.match(texto) or revogacoes:
+            status = StatusDispositivo.REVOGADO
+        else:
+            status = StatusDispositivo.VIGENTE
+        if any(_tipo(a) == "retificacao" for a in no.anotacoes):
+            raise _Recusa("redação corrigida por retificação do próprio diploma (RN-107)")
+        # Decisão do usuário (03/12/2026): "Redação restabelecida pelo …" não diz que norma deu a
+        # redação restaurada (RN-107); os campos ficam vazios e o caso é contado no relatório.
+        restabelecida = status is StatusDispositivo.VIGENTE and any(
+            _tipo(a) == "restauracao" for a in no.anotacoes
+        )
+        if restabelecida:
+            self.relatorio.redacao_restabelecida.append(no.id)
+        if not texto and status is StatusDispositivo.VIGENTE:
+            # A página só traz o rótulo (ex.: "§ 1º (Vide ADIN …)"): o dispositivo existe, mas a
+            # fonte não tem o texto. Decisão judicial não muda texto nem status (RN-106).
+            self.relatorio.vigentes_sem_texto.append(no.id)
+        revogado_por = _norma_com_data(revogacoes[-1]) if revogacoes else None
+        if revogado_por is None and status is StatusDispositivo.REVOGADO:
+            m = re.search(r"\bpel[oa]s?\s+(.+?)\)?$", texto, re.IGNORECASE)
+            revogado_por = m.group(1).strip() if m else None
+        if revogado_por is None and status is StatusDispositivo.REVOGADO and alteracoes:
+            # "I - (revogado); (Redação dada pela Lei …)": a norma que deu a redação "(revogado)".
+            revogado_por = _norma_com_data(self._mais_recente(alteracoes))
+        alterado_por, data_alt = None, None
+        if status is StatusDispositivo.VIGENTE and alteracoes and not restabelecida:
+            escolhida = self._mais_recente(alteracoes)
+            alterado_por, data_alt = _norma_com_data(escolhida), escolhida.data
+            if data_alt is None:
+                self.relatorio.sem_data_alteracao.append(no.id)
+        return Dispositivo(
+            id=no.id,
+            diploma_id=self.diploma_id,
+            pai_id=no.pai_id,
+            ordem=ordem,
+            rotulo=no.rotulo,
+            texto=texto or _MARCA_VAZIA.get(status, ""),
+            status=status,
+            revogado_por=revogado_por,
+            alterado_por=alterado_por,
+            data_ultima_alteracao=data_alt,
+            nivel=no.nivel,
+            id_fonte=no.id_fonte,
+            anotacoes=tuple(dict.fromkeys(a.texto for a in no.anotacoes)),
+        )
+
+    @staticmethod
+    def _mais_recente(alteracoes: list[Anotacao]) -> Anotacao:
+        """RN-107: vale a mais recente; empate de ano sem data completa não se resolve."""
+        normas = {_norma_com_data(a): a for a in alteracoes}
+        if len(normas) == 1:
+            return next(iter(normas.values()))
+        if any(a.ano is None for a in normas.values()):
+            raise _Recusa("alteração sem ano: não dá para saber a mais recente (RN-107)")
+        maior = max(a.ano or 0 for a in normas.values())
+        do_ano = [a for a in normas.values() if a.ano == maior]
+        if len(do_ano) == 1:
+            return do_ano[0]
+        if any(a.data is None for a in do_ano):
+            raise _Recusa("alterações do mesmo ano sem data completa (RN-107)")
+        return max(do_ano, key=lambda a: a.data or date.min)
+
+
+# Erros de digitação no rótulo da página, conferidos pela sequência dos vizinhos. Só o rótulo é
+# corrigido; o texto do dispositivo fica como na fonte. Cada uso vai para o relatório.
+CORRECOES_DE_ROTULO: dict[str, dict[str, str]] = {
+    "CC_1916": {"Art. 1. 400.": "Art. 1.400.", "Art. 1.1504.": "Art. 1.504.", "I.Pelo": "I. Pelo"},
+    "CPC_1973": {"Xl - ": "XI - ", "l - nas causas": "I - nas causas"},
+    "CLT": {"a. em zona urbana": "a) em zona urbana", "b. em zona rural": "b) em zona rural"},
+}
+
+_MARCA_VAZIA = {StatusDispositivo.VETADO: "(VETADO)", StatusDispositivo.REVOGADO: "(Revogado)"}
+
+
+class _Recusa(Exception):
+    pass
+
+
+_NUM_GRUPO = r"(\d{1,3}(?:\.\d{3})*)\s*(?:[º°o]\b|[º°])?(?:-([A-Z]{1,2})\b)?"
+_GRUPO = re.compile(
+    r"^(Arts?\.|§§)\s*((?:" + _NUM_GRUPO + r"\s*(?:,|e|a|ao|até)?\s*)+)(?=\s*(?:[(\-–—.:]|$))"
+)
+
+
+def _grupo(texto: str) -> list[Rotulo]:
+    """Rótulo coletivo ("§§ 4º e 5º (Revogados …)", "Arts. 10 a 12. (Revogados …)").
+
+    Só vale para dispositivos sem texto próprio (revogados ou vetados): cada um recebe o resto.
+    """
+    # "Art. 556. a Art. 560 (Revogado …)", "Art. 561. e Art. 562. (Revogado …)"
+    texto = re.sub(
+        r"^Art\.?\s*(\d[\d.]*?)[º°o]?\.?\s*(a|e)\s+Art\.?\s*(\d[\d.]*?)[º°o]?\.?(?=\s|\()",
+        r"Arts. \1 \2 \3",
+        texto,
+    )
+    m = _GRUPO.match(texto)
+    if not m or not re.search(r"\d\D+\d", m.group(2)):
+        return []
+    resto = texto[m.end() :].lstrip(" .:-–—")
+    sem, anotacoes = ler_anotacoes(resto.lstrip(" .:-–—"))
+    marcado = _REVOGADO.match(sem) or _VETADO.match(sem)
+    if not (marcado or (not sem and any(_tipo(a) == "revogacao" for a in anotacoes))):
+        return []
+    nivel = NivelDispositivo.ARTIGO if m.group(1).startswith("Art") else NivelDispositivo.PARAGRAFO
+    pref = "art" if nivel is NivelDispositivo.ARTIGO else "par"
+    itens = [
+        (int(x.group(1).replace(".", "")), (x.group(2) or ""))
+        for x in re.finditer(_NUM_GRUPO, m.group(2))
+    ]
+    faixa = re.search(r"\d\D*\b(?:a|ao|até)\b", m.group(2))
+    if faixa and len(itens) == 2 and not itens[0][1] and not itens[1][1]:
+        itens = [(i, "") for i in range(itens[0][0], itens[1][0] + 1)]
+    elif faixa:
+        return []
+    rotulo = texto[: m.end()].strip()
+    return [Rotulo(nivel, f"{pref}{i}{suf}", (i, suf), rotulo, resto) for i, suf in itens]
+
+
+def converter_planalto(
+    conteudo: bytes, entrada: EntradaCatalogo, metadados: MetadadosFonte
+) -> ResultadoConversao:
+    """Converte a página compilada do Planalto em dispositivos da base."""
+    linhas = linhas_da_pagina(decodificar(conteudo))
+    conferir_epigrafe(linhas, entrada)
+    conv = _Conversor(entrada, revogado=entrada.revogado)
+    conv.converter(linhas)
+    dispositivos = conv.dispositivos()
+    r = conv.relatorio
+    r.total_dispositivos = len(dispositivos)
+    r.por_nivel = dict(sorted(Counter(d.nivel.value for d in dispositivos).items()))
+    r.por_status = dict(sorted(Counter(d.status.value for d in dispositivos).items()))
+    vigentes = [d.id for d in dispositivos if d.status is StatusDispositivo.VIGENTE]
+    r.revogados_com_filhos_vigentes = [
+        d.id
+        for d in dispositivos
+        if d.status is not StatusDispositivo.VIGENTE
+        and any(i.startswith(d.id + ".") for i in vigentes)
+    ]
+    r.linhas_fora_de_dispositivo = dict(sorted(conv.fora.items()))
+    numeros = {
+        int(m.group(1))
+        for d in dispositivos
+        if d.nivel is NivelDispositivo.ARTIGO and (m := re.search(r":art(\d+)", d.id))
+    }
+    # Artigo que a página simplesmente não traz (nem como revogado): fica fora da base.
+    r.artigos_ausentes = [i for i in range(1, max(numeros, default=0)) if i not in numeros]
+    return ResultadoConversao(metadados, dispositivos, r, conv.blocos)

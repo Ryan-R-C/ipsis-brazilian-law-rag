@@ -75,8 +75,12 @@ def test_rn101_base_tem_exatamente_os_diplomas_do_catalogo() -> None:
 
 
 def test_rn105_base_artigos_sem_lacunas(base: list[Dispositivo]) -> None:
+    """Lacuna só se a fonte não traz o artigo nem como revogado, e o relatório a registra."""
     numeros = {_numero_artigo(d) for d in base if d.nivel is NivelDispositivo.ARTIGO}
-    assert numeros == set(range(1, max(numeros) + 1))
+    relatorio = json.loads((DIR_BASE / "relatorio_ingestao.json").read_text(encoding="utf-8"))
+    ausentes = set(relatorio[base[0].diploma_id].get("artigos_ausentes", []))
+    assert numeros | ausentes == set(range(1, max(numeros) + 1))
+    assert not numeros & ausentes
 
 
 def test_rn105_base_hierarquia_ordem_e_ids(base: list[Dispositivo]) -> None:

@@ -40,14 +40,14 @@
       "fp": 0,
       "precisao": 1.0,
       "recall": 1.0,
-      "vp": 33
+      "vp": 28
     },
     "T4": {
       "fn": 0,
       "fp": 0,
       "precisao": 1.0,
       "recall": 1.0,
-      "vp": 27
+      "vp": 32
     },
     "T5": {
       "fn": 0,
@@ -61,7 +61,7 @@
       "fp": 0,
       "precisao": 1.0,
       "recall": 1.0,
-      "vp": 23
+      "vp": 27
     },
     "T7": {
       "fn": 0,

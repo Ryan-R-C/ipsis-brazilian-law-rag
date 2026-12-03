@@ -77,6 +77,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy   # mypy cobr
 uv run python -m ipsis.ingestao --diploma CC    # baixa a fonte e reconstrói um diploma
 uv run python -m ipsis.ingestao --todos         # reconstrói a base inteira
 uv run python -m ipsis.ingestao --diploma CC --usar-cache   # reconstrói sem baixar de novo
+uv run python -m ipsis.ingestao --diploma CP          # os 8 do Planalto (CP, CPP, CLT, CDC, CTN, ECA, CPC_1973, CC_1916) leem dados/fontes/planalto/, sem rede; --todos baixa de novo os 4 do normas.leg.br
 uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
 uv run python -m avaliacao.gerador              # regenera avaliacao/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
 uv run python -m avaliacao.rodar                # grava avaliacao/relatorios/<data>.md e resumo.json (RN-804); --comparar-com <resumo.json> falha se as indevidas subirem (RN-808)
@@ -190,6 +191,14 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
   - Testes: 617 no backend.
   - Pendentes: rodar as linhas de base e o T8 e pôr os números no README; RN-802 (respostas reais rotuladas); etapa 2b; RN-701 × RN-802.
   - Próximo passo: a ordem de implementação acabou. O que falta depende de chave do provedor, de rotulagem humana ou da decisão sobre a fonte da 2b.
+
+- 03/12/2026: **Etapas 2b e 2c concluídas** (oito diplomas pelo HTML do Planalto; conjunto de teste regenerado). Detalhes em `docs/memoria/etapa-2b.md`.
+  - Fonte: HTML compilado do Planalto, baixado pelo usuário no navegador e versionado em `dados/fontes/planalto/` com SHA-256 no manifesto. O adaptador `ingestao/planalto_html.py` lê cp1252 estrito com o `html.parser` (o lxml corta depois de `</html>`).
+  - Base: CP 1.364, CPP 2.133, CLT 2.945, CDC 472, CTN 817, ECA 1.252, CPC/1973 3.157 e CC/1916 3.051 dispositivos, 0 erros. A RN-102 está atendida.
+  - Decisões do usuário: a última ocorrência de um rótulo vale (o riscado é ignorado, salvo nos revogados); URN e data vêm do normas.leg.br, conferidos com a epígrafe; "Redação restabelecida" fica sem norma e é contada.
+  - 2c: 440 casos sobre os 12 diplomas; o gerador passou a respeitar a RN-406 (só vigentes fora de diploma revogado contam como ambiguidade). Avaliação: 440/440, 75 correções e 0 indevidas. Testes: 705 no backend.
+  - Pendentes: data pelo LexML quando a anotação só traz o ano; linhas sem rótulo (tabelas, fórmulas) ficam fora e são contadas; CPP arts. 194 e 611 ausentes da fonte; conferência humana por amostragem.
+  - Próximo passo: o que falta depende de chave do provedor (linhas de base, T8) ou de rotulagem humana (RN-802).
 
 ## Fora de escopo agora
 

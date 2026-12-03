@@ -1,0 +1,93 @@
+# Memória — Etapa 2b (oito diplomas pelo HTML do Planalto) e 2c (conjunto de teste regenerado)
+
+Data: 03/12/2026. RN vigentes: v1.5 (sem mudança nesta etapa).
+
+## Resultado
+
+- **Fonte:** HTML compilado do Planalto. O usuário baixou os arquivos pelo próprio navegador, porque o Planalto recusa conexão a partir da nuvem.
+  - Os arquivos ficam em `dados/fontes/planalto/`, versionados: os 8 `.htm`, o `fontes.txt` original do usuário e `<ID>.normas.json` (metadados do normas.leg.br).
+  - `manifesto.json` traz URL, data da coleta e SHA-256 de cada arquivo.
+  - `.gitattributes` marca `dados/fontes/**` como `-text`, para os bytes não mudarem.
+- **Adaptador:** `ingestao/planalto_html.py` (`converter_planalto`), com o ramo `Adaptador.HTML_PLANALTO` em `pipeline.py`.
+  - `coleta.ler_fonte_local` confere o domínio e o SHA do manifesto e recusa um arquivo diferente.
+  - URN, tipo e data vêm dos metadados do normas.leg.br, conferidos contra a epígrafe do HTML.
+- **Base:**
+
+  | Diploma | Dispositivos |
+  | --- | --- |
+  | CP | 1.364 |
+  | CPP | 2.133 |
+  | CLT | 2.945 |
+  | CDC | 472 |
+  | CTN | 817 |
+  | ECA | 1.252 |
+  | CPC/1973 (revogado, RN-102) | 3.157 |
+  | CC/1916 (revogado, RN-102) | 3.051 |
+
+  O relatório tem 0 erros. CDC e ECA têm blocos de alteração em `<ID>.blocos.jsonl`.
+- **2c:** `avaliacao/dados/injetados.jsonl` foi regenerado com `--sem-rede`: 440 casos sobre os 12 diplomas, sem nenhuma consulta nova ao LexML.
+  - Avaliação: 440/440, 75 correções e 0 indevidas.
+- **README:** escopo atualizado (10 diplomas e 2 de diagnóstico), latência atualizada e capturas refeitas com os casos novos.
+- **Testes:** 705 passam e 32 são pulados (os `fonte` sem cache). `tests/test_ingestao_planalto.py` usa HTML sintético, sem texto de lei. O teste de reconstrução refaz os 8 diplomas a partir dos arquivos versionados e compara com a base.
+
+## Decisões do usuário
+
+- O HTML bruto fica versionado no git.
+- **A última ocorrência de um rótulo vale.**
+  - Nos diplomas vigentes, o texto riscado é ignorado.
+  - Nos revogados (RN-102), o Planalto risca tudo, então o risco é ignorado e a lista recomeça abaixo do nível de artigo.
+- URN, tipo e data vêm dos metadados do normas.leg.br e são conferidos contra a epígrafe.
+- A 2c foi feita junto, para o CI continuar verde.
+- **"Redação restabelecida" (CLT, 20 casos):** `alterado_por` e a data ficam vazios, e o caso é contado em `redacao_restabelecida`.
+
+## Achados sobre a fonte
+
+- **Codificação:** cp1252 sem charset declarado. A decodificação é estrita, e um byte inválido vira erro.
+- **Marcação quebrada:** ECA e CPC/1973 têm `</html>` no meio do arquivo e parecem reformatados (indentação, `<br/>`).
+  - O lxml descarta tudo depois de `</html>`. Por isso o adaptador usa o `html.parser` da biblioteca padrão, linha a linha.
+- Todos os arquivos terminam com o script do balanceador F5 depois de `</html>`, o que indica que são páginas servidas de verdade.
+- **Texto riscado:** `<strike>`, `<s>`, `<del>` ou `text-decoration: line-through`.
+- **Variantes de rótulo:**
+  - "Art. . 189", "Artigo", "Parágrafo Único", "§.", ordinal "6 o" e "N o" na epígrafe;
+  - sufixo colado ao hífen ("Art. 557-A"), diferente de "Art. 557 - O";
+  - rótulos coletivos: "§§ 4º e 5º", "Arts. 52 a 58" e "Art. 556. a Art. 560".
+- **Erros de digitação na fonte**, corrigidos em `CORRECOES_DE_ROTULO` e listados em `rotulos_corrigidos`:
+  - CC/1916: "Art. 1. 400.", "Art. 1.1504." e "I.Pelo";
+  - CPC/1973: "Xl -" e "l - nas causas";
+  - CLT: "a. em zona urbana" e "b. em zona rural".
+- **Onde o articulado começa:** a CLT começa com o decreto que a aprova, e o CC/1916 com a Introdução, e os dois têm o próprio art. 1º. O início vem de `planalto_inicio` no catálogo, e a leitura para na linha de assinatura.
+- **Artigos ausentes da fonte:** CPP arts. 194 e 611. Vão para `artigos_ausentes`, e o teste de lacunas os aceita.
+- **Vigentes sem texto** (só "Vide ADIN"): CPP art. 84 §§ 1º e 2º, CLT art. 7º alínea e, CLT art. 453 § 1º.
+
+## Regras de implementação
+
+- A hierarquia é inferida por pilha de pais permitidos:
+  - PAR sob ART;
+  - INC sob ART ou PAR;
+  - ALI sob ART, PAR ou INC;
+  - ITEM sob INC ou ALI.
+- A ordem é conferida só entre irmãos do mesmo nível, pela parte numérica. Uma repetição fora de sequência é erro, salvo nos revogados, abaixo do nível de artigo.
+- **Anotações:**
+  - alteração: Redação dada, Incluído, Acrescido, Restabelecido, Expressão substituída;
+  - revogação: Revogado(s), Suprimido, Eliminado;
+  - Corrigido ou Retificado num dispositivo é erro;
+  - neutras: Vide, Vigência, Regulamento, Renumerado.
+  - A data só com o ano deixa `data_ultima_alteracao` vazia (RN-107).
+- **Marcadores nus** ("(Revogado)", "(VETADO)") ficam no texto, como nos outros diplomas. "Revogado o livramento" (CP) é texto de lei, não marcador.
+- **"Pena"** completa o dispositivo. "Pena de tentativa" é epígrafe.
+- **Blocos de alteração (RN-105):** linhas entre aspas até a aspa de fechamento, com (NR) opcional. Blocos sem aspas só depois de uma linha que termina em ":" e nomeia uma norma (Lei, Decreto, Código, Consolidação).
+- **Linhas sem rótulo** (epígrafes, tabelas, fórmulas do CPP e do CC/1916, listas de regiões da CLT) ficam fora e são contadas por tipo em `linhas_fora_de_dispositivo`. As tabelas anexas da CLT ficam fora.
+
+## Armadilhas
+
+- `--todos` baixa de novo os 4 diplomas do normas.leg.br e muda a `data_coleta` deles. Para reconstruir só os do Planalto, use `--diploma <ID>`.
+- **Gerador e RN-406:** a primeira regeneração deu 8 correções indevidas. O gerador contava cópias de dispositivos dos diplomas revogados como ambiguidade, e montava casos CORRETA a partir deles.
+  - O validador estava certo. O gerador (`trechos._achar_armadilhas`) agora conta só os dispositivos vigentes fora de diploma revogado.
+- `citacoes/escrita.py` escrevia "CC_1916", que não é apelido. Agora escreve "CC/1916" e "CPC/1973".
+
+## Pendentes
+
+- Consultar a data no LexML quando a anotação só traz o ano. O resolvedor respondeu 503 em 03/12, e muitos dispositivos ficam sem data (CLT: 736).
+- O CPC/1973 tem 392 rótulos repetidos (revogações em sequência). Estão listados no relatório e precisam de revisão por amostragem.
+- Falta conferir, com uma pessoa, uma amostra dos dispositivos de cada diploma contra a página do Planalto.
+- Continuam pendentes: RN-802 (respostas reais rotuladas), RN-701 × RN-802 e a rodada real das linhas de base e do T8.

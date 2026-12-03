@@ -3,14 +3,14 @@
 from datetime import date
 
 import pytest
-from ipsis.citacoes.extracao import extrair_por_regra
-from ipsis.citacoes.normalizacao import NormaEscrita, normalizar
 
 from avaliacao.gerador.__main__ import ARQ_CASOS
 from avaliacao.gerador.escrita import Forma, escrever_citacao, escrever_t7
 from avaliacao.modelo import Caso, Transformacao, ler_casos
 from ipsis.base.apelidos import expressoes_do_diploma
 from ipsis.base.arquivos import ler_diplomas, ler_dispositivos
+from ipsis.citacoes.extracao import extrair_por_regra
+from ipsis.citacoes.normalizacao import NormaEscrita, normalizar
 from ipsis.dominio import TipoDiploma
 
 from .conftest import DIR_BASE
@@ -68,7 +68,8 @@ def test_rn305_ida_e_volta_do_t7() -> None:
                 partes[1][:3] in ("inc", "par") and partes[1][3:].isdigit()
             ):
                 continue
-            cit = escrever_t7(d.id, diploma.id)
+            # O ID dos diplomas da RN-102 (CC_1916) não é apelido: usa a primeira expressão.
+            cit = escrever_t7(d.id, expressoes_do_diploma(diploma.id)[0])
             (c,) = extrair_por_regra(f"Veja o {cit}.")
             n = normalizar(c, hoje=HOJE)
             assert n.hierarquia_impossivel and n.leitura_alternativa_id == d.id, cit
