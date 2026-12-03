@@ -109,7 +109,7 @@ O revisor-rn achou três defeitos que levavam a correção indevida na base nova
    - O "Art. 401B." da CLT sobrescrevia o art. 401 com "B. (VETADO)".
    - Agora, nos vigentes, um rótulo vivo repetido vira erro. O texto riscado já é ignorado; só nos revogados (RN-102) a lista recomeça.
    - O sufixo colado ao número ("401A") é lido.
-   - **O sufixo duplo ("359-M-A", "359-M-B") não tem ID na RN-303.** O dispositivo e os filhos ficam fora e são listados em `rotulos_fora_da_rn303`. **Pergunta aberta ao usuário.**
+   - **O sufixo duplo ("359-M-A", "359-M-B") não tem ID na RN-303.** O dispositivo e os filhos ficam fora e são listados em `rotulos_fora_da_rn303`. **Decisão do usuário (03/12/2026): manter fora**; uma citação a eles dá FORA_DA_BASE ou DIVERGENTE, sem risco de correção indevida. A RN-303 não muda.
 3. **"Pena" depois de uma lista** ia para o último inciso. Agora vai para o artigo ou parágrafo que contém a lista.
    - Quando um irmão vem logo depois da pena, a lista tem pena por inciso, e a pena fica no inciso (CP, art. 197).
    - Uma pena repetida no mesmo dono não é duplicada (CP, art. 121, § 2º).
@@ -121,7 +121,7 @@ O revisor-rn achou três defeitos que levavam a correção indevida na base nova
 5. A leitura para no "ANEXO" da CLT (o quadro de atividades fica fora).
 6. Um revogado que ficava com texto "." agora fica com a marca "(Revogado)".
 7. **Alínea que continua a lista depois de incisos** ("a) …: I – … V –; b) …", CLT, art. 652): a alínea b volta ao artigo. Antes, as alíneas b a f ficavam sob o inciso V.
-   - Os incisos I a V continuam como incisos do artigo, porque a RN-303 não define inciso de alínea. **Pergunta aberta ao usuário.**
+   - Os incisos I a V continuam como incisos do artigo, porque a RN-303 não define inciso de alínea. **Decisão do usuário (03/12/2026): manter no artigo** (`CLT:art652.inc1` a `inc5`). A RN-303 não muda.
 8. O relatório ganhou `lacunas_de_sequencia`: um irmão que falta na sequência. O parágrafo único conta como § 1º, e as alíneas pulam k, w e y.
    - Um teste fixa as lacunas conhecidas. Hoje só há a CLT, art. 682, I, que a página não traz.
 
