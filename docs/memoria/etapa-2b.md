@@ -183,3 +183,9 @@ Decisões do usuário sobre as três lacunas da v1.6 (todas na opção recomenda
 - **Passo 3a** (e as duas leituras): leitura alternativa listada → T7 DIVERGENTE (`Motivo.T7_ESTRUTURA`).
 - **Citação de dispositivo listado ou da posição na fonte** → FORA_DA_BASE com VERIFICACAO_INCOMPLETA (`Motivo.FORA_ESTRUTURA`), com ou sem texto citado. O relatório passou a guardar `{id na base: posição na fonte}`. A extração lê "alínea a, inciso I" como `inc1.alia` (ordem da RN-303), por isso a posição é comparada pelos segmentos sem ordem (`segmentos_sem_ordem`).
 - A edição das RN v1.7 passou pela confirmação do usuário (Edit).
+
+**Revisão do revisor-rn sobre a v1.7:** nenhuma CORRIGIDA ou CONFERIDA indevida nos três casos. Corrigido: no caminho das duas leituras, a explicação dizia "não existe" sobre um dispositivo que existe (`Motivo.T7_ESTRUTURA_DUAS`, com teste). Ficaram para decisão do usuário, todos conformes à RN e sem correção indevida:
+- a citação correta "art. 652, alínea a" com o texto de um inciso vira T3 DIVERGENTE (a alínea a, pai da posição na fonte, não vai para FORA_DA_BASE);
+- o 5c pode trocar o texto citado do art. 652 pelo de um inciso listado (a referência não muda);
+- o 5a com o art. 652 aponta `dispositivo_trecho_id` para um inciso listado;
+- a comparação sem ordem também manda "inciso I, alínea a" (que não existe na fonte) para FORA_DA_BASE.

@@ -223,7 +223,7 @@ class Validador:
             explicacao=explicar(Motivo.T9, candidatos=bool(candidatos)),
         )
 
-    def _t7(self, c: Citacao, alternativa: str) -> Resultado:
+    def _t7(self, c: Citacao, alternativa: str, escrito_existe: bool = False) -> Resultado:
         """RN-402, passo 3a (v1.5): T7 para a leitura no nível correto. v1.7: leitura listada
         como de estrutura fora do padrão (RN-105) não corrige."""
         novo = escrever_id(alternativa)
@@ -233,7 +233,9 @@ class Validador:
                 DIVERGENTE,
                 (TipoErro.T7,),
                 candidatos=(alternativa,),
-                explicacao=explicar(Motivo.T7_ESTRUTURA, novo=novo),
+                explicacao=explicar(
+                    Motivo.T7_ESTRUTURA_DUAS if escrito_existe else Motivo.T7_ESTRUTURA, novo=novo
+                ),
             )
         if self.indice.vigente_na_linha(alternativa):
             return Resultado(
@@ -267,7 +269,7 @@ class Validador:
             )
             bate_escrito = bool(citado) and self.indice.achar_em(dispositivo_id, citado) is not None
             if bate_alternativa and not bate_escrito:
-                return self._t7(c, alternativa)
+                return self._t7(c, alternativa, escrito_existe=True)
             if bate_escrito and not bate_alternativa:
                 return None
         return Resultado(

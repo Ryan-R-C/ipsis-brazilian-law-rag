@@ -29,6 +29,7 @@ class Motivo(StrEnum):
     BLOQUEIO_BLOCO = "BLOQUEIO_BLOCO"
     BLOQUEIO_ESTRUTURA = "BLOQUEIO_ESTRUTURA"  # v1.6 (RN-105)
     T7_ESTRUTURA = "T7_ESTRUTURA"  # v1.7: 3a para dispositivo listado (RN-105)
+    T7_ESTRUTURA_DUAS = "T7_ESTRUTURA_DUAS"  # v1.7: as duas leituras, a correta listada
     T4_DIPLOMA_REVOGADO = "T4_DIPLOMA_REVOGADO"  # 3c
     T2 = "T2"  # 3d
     T6 = "T6"  # 4
@@ -61,6 +62,8 @@ _TEMPLATES: dict[Motivo, str] = {
     "da base do Ipsis; a citação não foi conferida.",
     Motivo.T7_ESTRUTURA: "O dispositivo citado não existe; a leitura em outro nível seria {novo}, "
     "mas a estrutura dele na fonte oficial não segue o padrão da base. Sem correção.",
+    Motivo.T7_ESTRUTURA_DUAS: "O texto citado é de {novo}, lido em outro nível, mas a estrutura "
+    "desse dispositivo na fonte oficial não segue o padrão da base. Sem correção.",
     Motivo.ILEGIVEL: "Não foi possível ler o dispositivo citado; a citação não foi conferida.",
     Motivo.ROMANO_INVALIDO: "O número romano do dispositivo citado é inválido.",
     Motivo.T7: "Nível do dispositivo trocado (parágrafo e inciso). Corrigido para {novo}.",

@@ -446,6 +446,16 @@ def test_rn402_v17_passo_3a_nao_corrige_para_listado() -> None:
     assert _r(IndiceBase(_repo()), n).estado is C.CORRIGIDA  # controle
 
 
+def test_rn402_v17_duas_leituras_nao_corrige_para_listado() -> None:
+    """Hierarquia impossível com as duas leituras na base e texto da leitura listada."""
+    indice = IndiceBase(replace(_repo(), estrutura={"CC:art9.inc2": "CC:art9.alia.inc2"}))
+    r = _r(indice, _duas(F_INC_NOVE))
+    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T7,), None)
+    assert r.candidatos == ("CC:art9.inc2",)
+    assert "não existe" not in r.explicacao  # o escrito existe (RN-608: explicação fiel)
+    assert _r(IndiceBase(_repo()), _duas(F_INC_NOVE)).estado is C.CORRIGIDA  # controle
+
+
 def test_rn304_romano_invalido_e_t2(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", None, romano_invalido=True))
     assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T2,), None)
