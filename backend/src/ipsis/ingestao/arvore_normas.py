@@ -1,0 +1,575 @@
+"""Adaptador da árvore estruturada do normas.leg.br (API pública, `tipo_documento=maior-detalhe`).
+
+Converte a árvore JSON-LD da fonte nos dispositivos da base: RN-103 (metadados), RN-105
+(granularidade), RN-106 (status), RN-107 (última alteração), RN-108 (só texto vigente) e
+RN-303 (ID canônico).
+
+Decisões de ingestão (30/11/2026, com o usuário):
+- Versões geradas por decisão judicial são ignoradas (RN-106); um nó que só tenha esse tipo de
+  versão vira erro no relatório.
+- Nós de medida provisória caducada ou convertida em lei (identificador com ",mpv-" e versão
+  efetiva de supressão) são excluídos e contados no relatório; cada descendente excluído também
+  precisa ser nó de MP suprimido.
+- O ID canônico sai do rótulo vigente (a fonte mantém o identificador antigo após renumeração).
+- O texto fica sem anotações; as notas da fonte (`publisherNote`) vão em `anotacoes`.
+
+Princípio (RN-503 aplicada à ingestão): o adaptador não resolve sozinho o que as RN não definem.
+Esses casos viram erro no relatório, e o pipeline não grava a base enquanto houver erro.
+"""
+
+import html
+import re
+from collections import Counter
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any
+
+from ipsis.dominio import Dispositivo, NivelDispositivo, StatusDispositivo, TipoDiploma
+from ipsis.ingestao.catalogo import EntradaCatalogo
+
+Json = Mapping[str, Any]
+
+NIVEIS: dict[str, NivelDispositivo] = {
+    "artigo": NivelDispositivo.ARTIGO,
+    "paragrafo": NivelDispositivo.PARAGRAFO,
+    "inciso": NivelDispositivo.INCISO,
+    "alinea": NivelDispositivo.ALINEA,
+    "item": NivelDispositivo.ITEM,
+}
+CAPUT = "caput"
+
+TIPOS_NORMA: dict[str, TipoDiploma] = {
+    "constituicao": TipoDiploma.CONSTITUICAO,
+    "lei": TipoDiploma.LEI,
+    "lei.complementar": TipoDiploma.LEI_COMPLEMENTAR,
+    "decreto.lei": TipoDiploma.DECRETO_LEI,
+}
+
+# Tipos de versão da fonte.
+JUDICIAL = "Court_Decision_Version"
+REVOGACAO = "Repeal_Version"
+SUPRESSAO = "Suppression_Version"
+VETO_DE_INCLUSAO = "Vetoed_Insertion_Version"
+ORIGINAL = "Original_Version"
+RENUMERACAO = "Renumbering_Version"
+RESTAURACAO = "Text_Restoration_Version"
+# RN-107: redação dada ou inclusão por outra norma.
+ALTERACOES = {
+    "Insertion_Version",
+    "Text_Change_Version",
+    "Reinsertion_Version",
+    "Text_Indirect_Change_Version",
+}
+
+# RN-106: marcações do texto oficial.
+MARCA_REVOGADO = re.compile(r"^\(\s*revogad[oa]\b", re.IGNORECASE)
+MARCA_SUPRIMIDO = re.compile(r"^\(\s*suprimid[oa]\b", re.IGNORECASE)
+MARCA_VETADO = re.compile(r"^\(\s*vetad[oa]\s*\)", re.IGNORECASE)
+
+_URN = re.compile(r"(urn:lex:[^@!&\s]+)")
+_DATA_URN = re.compile(r"urn:lex:br:[^;@]*?:(\d{4}-\d{2}-\d{2});")
+_DATA_NOME = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
+_ROMANO = re.compile(r"^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
+_VALORES_ROMANOS = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+
+
+class MetadadosDivergentes(ValueError):
+    """RN-103: metadados da fonte não conferem com o catálogo; a ingestão é interrompida."""
+
+
+class _Recusa(Exception):
+    """Caso que o adaptador não resolve sozinho; vira erro no relatório."""
+
+    def __init__(self, motivo: str, id_fonte: str | None = None) -> None:
+        super().__init__(motivo)
+        self.motivo = motivo
+        self.id_fonte = id_fonte
+
+
+@dataclass(frozen=True, slots=True)
+class MetadadosFonte:
+    """Metadados do diploma como vieram da fonte (RN-103)."""
+
+    urn: str
+    tipo: TipoDiploma | None
+    numero: int | None
+    data: date
+    revogado: bool
+    nome: str
+
+
+@dataclass(slots=True)
+class RelatorioIngestao:
+    """Contagens e problemas de uma ingestão; vai para `dados/base/relatorio_ingestao.json`."""
+
+    diploma_id: str
+    total_dispositivos: int = 0
+    por_nivel: dict[str, int] = field(default_factory=dict)
+    por_status: dict[str, int] = field(default_factory=dict)
+    versoes_judiciais_ignoradas: int = 0
+    excluidos_mp: list[str] = field(default_factory=list)
+    supressoes_fora_de_mp: list[str] = field(default_factory=list)
+    sem_data_alteracao: list[str] = field(default_factory=list)
+    rotulos_ausentes: list[str] = field(default_factory=list)
+    revogados_com_filhos_vigentes: list[str] = field(default_factory=list)
+    conflitos_artigo_caput: list[str] = field(default_factory=list)
+    erros: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoConversao:
+    metadados: MetadadosFonte
+    dispositivos: list[Dispositivo]
+    relatorio: RelatorioIngestao
+
+
+# --- Metadados (RN-103) ---------------------------------------------------------------------
+
+
+def _ultimo_segmento(tipo: Any) -> str:
+    id_tipo = tipo.get("@id", "") if isinstance(tipo, Mapping) else str(tipo or "")
+    return str(id_tipo).rsplit(":", 1)[-1]
+
+
+def extrair_metadados(bruto: Json) -> MetadadosFonte:
+    """RN-103: URN, tipo, número e data vêm da fonte, nunca do catálogo.
+
+    A fonte marca `legislationLegalForce = NotInForce` no topo dos diplomas revogados e omite o
+    campo nos vigentes; a conferência de `revogado` depende dessa convenção.
+    """
+    urn = str(bruto["legislationIdentifier"])
+    tipo = TIPOS_NORMA.get(_ultimo_segmento(bruto.get("legislationType")))
+    m = re.search(r";(\d+)$", urn.split("@")[0].split("!")[0])
+    numero = int(m.group(1)) if m and tipo is not TipoDiploma.CONSTITUICAO else None
+    return MetadadosFonte(
+        urn=urn,
+        tipo=tipo,
+        numero=numero,
+        data=date.fromisoformat(str(bruto["legislationDate"])),
+        revogado=bruto.get("legislationLegalForce") == "NotInForce",
+        nome=str(bruto.get("headline") or bruto.get("name") or ""),
+    )
+
+
+def conferir_metadados(meta: MetadadosFonte, entrada: EntradaCatalogo) -> None:
+    """RN-103: tipo, número, data e situação devem bater com o catálogo (RN-101/RN-102)."""
+    diferencas = [
+        f"{campo}: catálogo={esperado!r}, fonte={obtido!r}"
+        for campo, esperado, obtido in (
+            ("tipo", entrada.tipo, meta.tipo),
+            ("numero", entrada.numero, meta.numero),
+            ("data", entrada.data, meta.data),
+            ("revogado", entrada.revogado, meta.revogado),
+        )
+        if esperado != obtido
+    ]
+    if diferencas:
+        raise MetadadosDivergentes(f"{entrada.id}: " + "; ".join(diferencas))
+
+
+# --- Versões ------------------------------------------------------------------------------
+
+
+def _lista(x: Any) -> list[Any]:
+    return x if isinstance(x, list) else ([] if x is None else [x])
+
+
+def _tokens(versao: Json) -> set[str]:
+    return {t.strip() for t in str(versao.get("legislationType", "")).split(",")}
+
+
+def _id_fonte(no: Json) -> str:
+    return str(no.get("legislationIdentifier", "")).split("!")[-1]
+
+
+@dataclass(frozen=True, slots=True)
+class _Versoes:
+    """Versões legislativas de um nó e o índice da efetiva (RN-106, RN-108)."""
+
+    legislativas: list[Json]
+    indice: int
+
+    @property
+    def efetiva(self) -> Json:
+        return self.legislativas[self.indice]
+
+
+def _versoes(no: Json) -> _Versoes:
+    """Ignora versões por decisão judicial (RN-106) e escolhe a vigente.
+
+    Se a vigente na fonte for judicial, vale a última legislativa. Qualquer outra situação
+    (nenhuma legislativa, mais de uma vigente, nenhuma vigente sem decisão judicial) é recusada.
+    """
+    todas = _lista(no.get("workExample"))
+    legislativas = [v for v in todas if JUDICIAL not in _tokens(v)]
+    if not legislativas:
+        raise _Recusa("só há versões por decisão judicial")
+    vigentes = [
+        i for i, v in enumerate(legislativas) if v.get("legislationLegalForce") != "NotInForce"
+    ]
+    if len(vigentes) > 1:
+        raise _Recusa("mais de uma versão vigente na fonte")
+    if vigentes:
+        return _Versoes(legislativas, vigentes[0])
+    if len(legislativas) == len(todas):
+        raise _Recusa("nenhuma versão vigente na fonte")
+    return _Versoes(legislativas, len(legislativas) - 1)
+
+
+def _norma(versao: Json) -> str | None:
+    """Norma que produziu a versão: nome dado pela fonte ou, sem nome, a URN que ela traz."""
+    consolida = versao.get("legislationConsolidates")
+    if not isinstance(consolida, Mapping):
+        return None
+    if consolida.get("name"):
+        return str(consolida["name"]).strip()
+    m = _URN.search(str(consolida.get("@id", "")))
+    return m.group(1) if m else None
+
+
+def _de_medida_provisoria(versao: Json) -> bool:
+    """Versão produzida por medida provisória (pelo nome ou pela URN da norma)."""
+    consolida = versao.get("legislationConsolidates")
+    if not isinstance(consolida, Mapping):
+        return False
+    return str(consolida.get("name", "")).startswith("Medida Provisória") or (
+        ":medida.provisoria:" in str(consolida.get("@id", ""))
+    )
+
+
+def _data_norma(versao: Json) -> date | None:
+    """RN-107: data da norma alteradora, tirada da URN ou do nome que a fonte traz."""
+    consolida = versao.get("legislationConsolidates")
+    if not isinstance(consolida, Mapping):
+        return None
+    m = _DATA_URN.search(str(consolida.get("@id", "")))
+    if m:
+        return date.fromisoformat(m.group(1))
+    m = _DATA_NOME.search(str(consolida.get("name", "")))
+    if m:
+        return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class _Alteracao:
+    norma: str | None
+    data: date | None
+    encontrada: bool  # houve redação dada/inclusão, mesmo sem norma ou data na fonte
+
+
+_SEM_ALTERACAO = _Alteracao(None, None, encontrada=False)
+
+
+def _alteracao(v: _Versoes) -> _Alteracao:
+    """RN-107: norma que deu a redação vigente e a data dela.
+
+    Anda para trás a partir da versão efetiva. Renumeração, veto de alteração e supressão de
+    aplicabilidade não dão redação e são pulados. Redação restaurada vale pela norma que deu a
+    redação restaurada: a versão anterior às versões de MP que a restauração desfaz, que precisa
+    ter o mesmo texto; se for a original, fica vazia. Qualquer outro caso é recusado.
+    """
+    i = v.indice
+    while i >= 0:
+        versao = v.legislativas[i]
+        tokens = _tokens(versao)
+        if RESTAURACAO in tokens:
+            # Desfaz as versões de MP imediatamente anteriores; vale a versão de antes delas.
+            j = i
+            while j > 0 and _de_medida_provisoria(v.legislativas[j - 1]):
+                j -= 1
+            if j == i or j == 0 or v.legislativas[j - 1].get("text") != versao.get("text"):
+                raise _Recusa("redação restaurada sem MP desfeita ou sem a redação anterior")
+            i = j - 1
+            continue
+        if tokens & ALTERACOES:
+            norma = _norma(versao)
+            return _Alteracao(norma, _data_norma(versao) if norma else None, encontrada=True)
+        if ORIGINAL in tokens:
+            return _SEM_ALTERACAO
+        i -= 1
+    return _SEM_ALTERACAO
+
+
+def _mais_recente(alteracoes: list[_Alteracao]) -> _Alteracao:
+    """RN-107: havendo mais de uma, vale a mais recente; se não dá para saber, recusa."""
+    com_norma = {a.norma: a for a in alteracoes if a.norma}
+    sem_norma = [a for a in alteracoes if a.encontrada and not a.norma]
+    if sem_norma and len(com_norma) + len(sem_norma) > 1:
+        raise _Recusa("alteração sem norma junto de outra: não dá para saber a mais recente")
+    if len(com_norma) > 1:
+        if any(a.data is None for a in com_norma.values()):
+            raise _Recusa("alterações sem data: não dá para saber a mais recente (RN-107)")
+        return max(com_norma.values(), key=lambda a: a.data or date.min)
+    if com_norma:
+        return next(iter(com_norma.values()))
+    encontradas = [a for a in alteracoes if a.encontrada]
+    return encontradas[0] if encontradas else _SEM_ALTERACAO
+
+
+@dataclass(frozen=True, slots=True)
+class _Status:
+    status: StatusDispositivo
+    revogado_por: str | None = None
+    supressao: bool = False
+
+
+def _status(versao: Json) -> _Status:
+    """RN-106: status pela versão efetiva e pelas marcações do texto oficial."""
+    tokens = _tokens(versao)
+    texto = str(versao.get("text") or "").strip()
+    if REVOGACAO in tokens or MARCA_REVOGADO.match(texto):
+        return _Status(StatusDispositivo.REVOGADO, _norma(versao))
+    if SUPRESSAO in tokens or MARCA_SUPRIMIDO.match(texto):
+        return _Status(StatusDispositivo.REVOGADO, _norma(versao), supressao=True)
+    if VETO_DE_INCLUSAO in tokens or MARCA_VETADO.match(texto):
+        return _Status(StatusDispositivo.VETADO)
+    return _Status(StatusDispositivo.VIGENTE)
+
+
+def _status_do_artigo(do_artigo: _Status, do_caput: _Status) -> tuple[_Status, bool]:
+    """RN-106 com caput ≡ artigo: vale sempre o status do caput vigente.
+
+    Decisão de 01/12/2026: quando o nó do artigo e o do caput divergem na fonte (ex.: artigo
+    marcado como revogado e caput reincluído), prevalece o caput. Devolve também se houve
+    divergência, para o relatório.
+    """
+    return do_caput, do_artigo.status is not StatusDispositivo.VIGENTE and (
+        do_artigo.status is not do_caput.status
+    )
+
+
+# --- Texto e rótulos (RN-303) ---------------------------------------------------------------
+
+
+def limpar_texto(texto: str) -> str:
+    """Retira marcação embutida (ex.: <span> com remissão) e normaliza espaços."""
+    sem_tags = re.sub(r"<[^>]+>", "", texto)
+    return re.sub(r"\s+", " ", html.unescape(sem_tags)).strip()
+
+
+def romano_para_int(romano: str) -> int | None:
+    """RN-304: converte romano válido; inválido devolve None."""
+    if not romano or not _ROMANO.match(romano):
+        return None
+    total = 0
+    for atual, seguinte in zip(romano, [*romano[1:], ""], strict=True):
+        valor = _VALORES_ROMANOS[atual]
+        total += -valor if seguinte and _VALORES_ROMANOS[seguinte] > valor else valor
+    return total
+
+
+def _sufixo(letra: str | None) -> str:
+    return letra.upper() if letra else ""
+
+
+def segmento_do_rotulo(nivel: NivelDispositivo, rotulo: str) -> str | None:
+    """RN-303 e RN-302: segmento do ID canônico a partir do rótulo da fonte."""
+    r = rotulo.strip()
+    if nivel is NivelDispositivo.ARTIGO:
+        m = re.match(r"^Art\.?\s*(\d{1,3}(?:\.\d{3})*|\d+)\s*[ºo°]?\s*(?:-\s*([A-Z]{1,2}))?\b", r)
+        return f"art{int(m.group(1).replace('.', ''))}{_sufixo(m.group(2))}" if m else None
+    if nivel is NivelDispositivo.PARAGRAFO:
+        if re.match(r"^Par[áa]grafo\s+[úu]nico", r, re.IGNORECASE):
+            return "parunico"
+        m = re.match(r"^§\s*(\d+)\s*[ºo°]?\s*(?:-\s*([A-Z]{1,2}))?", r)
+        return f"par{int(m.group(1))}{_sufixo(m.group(2))}" if m else None
+    if nivel is NivelDispositivo.INCISO:
+        m = re.match(r"^([IVXLCDM]+)\s*(?:-\s*([A-Z]{1,2}))?\s*[–—-]?\s*$", r)
+        n = romano_para_int(m.group(1)) if m else None
+        return f"inc{n}{_sufixo(m.group(2))}" if m and n else None
+    if nivel is NivelDispositivo.ALINEA:
+        m = re.match(r"^([a-z])\s*(?:-\s*([A-Z]{1,2}))?\s*\)", r)
+        return f"ali{m.group(1)}{_sufixo(m.group(2))}" if m else None
+    m = re.match(r"^(\d+)\s*(?:-\s*([A-Z]{1,2}))?\s*[.)–—-]?\s*$", r)
+    return f"item{int(m.group(1))}{_sufixo(m.group(2))}" if m else None
+
+
+def segmento_do_id_fonte(nivel: NivelDispositivo, id_fonte: str) -> str | None:
+    """Segmento equivalente lido do último trecho do identificador da fonte."""
+    ultimo = id_fonte.split(",")[0].split("_")[-1]
+    m = re.match(r"^(art|par|inc|ali|ite|item)(\d+)(u)?(?:-(\d+))?$", ultimo)
+    if not m:
+        return None
+    prefixo, n, unico, acrescimo = m.groups()
+    letra = chr(ord("A") + int(acrescimo) - 1) if acrescimo else ""
+    if nivel is NivelDispositivo.ARTIGO and prefixo == "art":
+        return f"art{n}{letra}"
+    if nivel is NivelDispositivo.PARAGRAFO and prefixo == "par":
+        return "parunico" if unico else f"par{n}{letra}"
+    if nivel is NivelDispositivo.INCISO and prefixo == "inc":
+        return f"inc{n}{letra}"
+    if nivel is NivelDispositivo.ALINEA and prefixo == "ali":
+        return f"ali{chr(ord('a') + int(n) - 1)}{letra}"
+    if nivel is NivelDispositivo.ITEM and prefixo in {"ite", "item"}:
+        return f"item{n}{letra}"
+    return None
+
+
+def _segmento(nivel: NivelDispositivo, id_fonte: str, v: _Versoes) -> tuple[str, str, bool]:
+    """RN-303: (segmento, rótulo, rótulo ausente). O rótulo vigente manda; diferença em relação
+    ao identificador da fonte só é aceita quando a fonte registra renumeração."""
+    segmento_fonte = segmento_do_id_fonte(nivel, id_fonte)
+    rotulo = str(v.efetiva.get("name") or "").strip()
+    ausente = not rotulo
+    if ausente:
+        anteriores = [str(x["name"]).strip() for x in v.legislativas[: v.indice] if x.get("name")]
+        rotulo = anteriores[-1] if anteriores else ""
+    segmento = segmento_do_rotulo(nivel, rotulo) if rotulo else segmento_fonte
+    if segmento is None:
+        raise _Recusa(f"rótulo não reconhecido ({rotulo!r})")
+    renumerado = any(RENUMERACAO in _tokens(x) for x in v.legislativas[: v.indice + 1])
+    if segmento != segmento_fonte and (ausente or not renumerado):
+        raise _Recusa(f"rótulo {rotulo!r} não corresponde ao identificador da fonte")
+    return segmento, rotulo or segmento, ausente
+
+
+# --- Percurso da árvore ---------------------------------------------------------------------
+
+
+def _filhos(no: Json) -> list[Json]:
+    return [f for f in _lista(no.get("hasPart")) if isinstance(f, Mapping)]
+
+
+def _tipo_no(no: Json) -> str:
+    return _ultimo_segmento(no.get("legislationType"))
+
+
+def _descendentes(no: Json) -> Iterator[Json]:
+    for filho in _filhos(no):
+        yield filho
+        yield from _descendentes(filho)
+
+
+def _mp_suprimida(no: Json) -> bool:
+    """Nó de MP caducada ou convertida: identificador de MP e versão efetiva de supressão."""
+    if ",mpv-" not in _id_fonte(no):
+        return False
+    try:
+        return SUPRESSAO in _tokens(_versoes(no).efetiva)
+    except _Recusa:
+        return False
+
+
+class _Conversor:
+    def __init__(self, diploma_id: str) -> None:
+        self.diploma_id = diploma_id
+        self.relatorio = RelatorioIngestao(diploma_id=diploma_id)
+        self.dispositivos: list[Dispositivo] = []
+        self._ids: set[str] = set()
+
+    def percorrer(self, no: Json, pai_id: str | None) -> None:
+        tipo = _tipo_no(no)
+        if tipo in NIVEIS:
+            try:
+                self._dispositivo(no, NIVEIS[tipo], pai_id)
+            except _Recusa as e:
+                self.relatorio.erros.append(f"{e.id_fonte or _id_fonte(no)}: {e.motivo}")
+            return
+        for filho in _filhos(no):
+            self.percorrer(filho, pai_id)
+
+    def _contar_judiciais(self, no: Json) -> None:
+        self.relatorio.versoes_judiciais_ignoradas += sum(
+            1 for v in _lista(no.get("workExample")) if JUDICIAL in _tokens(v)
+        )
+
+    def _excluir_mp(self, no: Json) -> None:
+        """Exclui o nó de MP e a subárvore, desde que todo descendente também seja MP suprimida."""
+        intrusos = [_id_fonte(d) for d in _descendentes(no) if not _mp_suprimida(d)]
+        if intrusos:
+            raise _Recusa(f"nó de MP suprimido com descendentes não suprimidos: {intrusos}")
+        self.relatorio.excluidos_mp.append(_id_fonte(no))
+        self.relatorio.excluidos_mp.extend(
+            _id_fonte(d) for d in _descendentes(no) if _tipo_no(d) in NIVEIS
+        )
+
+    def _dispositivo(self, no: Json, nivel: NivelDispositivo, pai_id: str | None) -> None:
+        id_fonte = _id_fonte(no)
+        self._contar_judiciais(no)
+        if _mp_suprimida(no):
+            self._excluir_mp(no)
+            return
+
+        v = _versoes(no)
+        filhos = _filhos(no)
+        caput = next((f for f in filhos if _tipo_no(f) == CAPUT), None)
+        status = _status(v.efetiva)
+        conflito = False
+        alteracoes = [_alteracao(v)]
+        texto = str(v.efetiva.get("text") or "")
+        notas = [v.efetiva.get("publisherNote")]
+        if caput is not None:
+            self._contar_judiciais(caput)
+            try:
+                vc = _versoes(caput)
+                alteracoes.append(_alteracao(vc))
+            except _Recusa as e:
+                raise _Recusa(e.motivo, _id_fonte(caput)) from e
+            status, conflito = _status_do_artigo(status, _status(vc.efetiva))
+            texto = str(vc.efetiva.get("text") or "")
+            notas.append(vc.efetiva.get("publisherNote"))
+            if conflito:
+                # RN-106 v1.2: no conflito, valem o texto, a norma e as anotações do caput.
+                alteracoes, notas = alteracoes[1:], notas[1:]
+
+        segmento, rotulo, ausente = _segmento(nivel, id_fonte, v)
+        if ausente:
+            self.relatorio.rotulos_ausentes.append(id_fonte)
+        id_canonico = f"{pai_id}.{segmento}" if pai_id else f"{self.diploma_id}:{segmento}"
+        if id_canonico in self._ids:
+            raise _Recusa(f"ID canônico repetido ({id_canonico})")
+
+        vigente = status.status is StatusDispositivo.VIGENTE
+        alteracao = _mais_recente(alteracoes) if vigente else _SEM_ALTERACAO
+        if status.supressao:
+            self.relatorio.supressoes_fora_de_mp.append(id_fonte)
+        if conflito:
+            self.relatorio.conflitos_artigo_caput.append(id_canonico)
+        if alteracao.encontrada and alteracao.data is None:
+            self.relatorio.sem_data_alteracao.append(id_canonico)
+
+        self._ids.add(id_canonico)
+        self.dispositivos.append(
+            Dispositivo(
+                id=id_canonico,
+                diploma_id=self.diploma_id,
+                pai_id=pai_id,
+                ordem=len(self.dispositivos) + 1,
+                rotulo=rotulo,
+                texto=limpar_texto(texto),
+                status=status.status,
+                revogado_por=status.revogado_por,
+                alterado_por=alteracao.norma,
+                data_ultima_alteracao=alteracao.data,
+                nivel=nivel,
+                id_fonte=id_fonte,
+                anotacoes=tuple(dict.fromkeys(limpar_texto(str(n)) for n in notas if n)),
+            )
+        )
+        netos = _filhos(caput) if caput is not None else []
+        for filho in [*netos, *(f for f in filhos if f is not caput)]:
+            self.percorrer(filho, id_canonico)
+
+    def fechar(self) -> RelatorioIngestao:
+        r = self.relatorio
+        r.total_dispositivos = len(self.dispositivos)
+        r.por_nivel = dict(sorted(Counter(d.nivel.value for d in self.dispositivos).items()))
+        r.por_status = dict(sorted(Counter(d.status.value for d in self.dispositivos).items()))
+        vigentes = [d.id for d in self.dispositivos if d.status is StatusDispositivo.VIGENTE]
+        r.revogados_com_filhos_vigentes = [
+            d.id
+            for d in self.dispositivos
+            if d.status is not StatusDispositivo.VIGENTE
+            and any(i.startswith(d.id + ".") for i in vigentes)
+        ]
+        return r
+
+
+def converter_arvore(bruto: Json, entrada: EntradaCatalogo) -> ResultadoConversao:
+    """Converte a árvore da fonte em dispositivos da base (RN-105 a RN-108, RN-303)."""
+    conversor = _Conversor(entrada.id)
+    for no in _filhos(bruto):
+        conversor.percorrer(no, None)
+    return ResultadoConversao(extrair_metadados(bruto), conversor.dispositivos, conversor.fechar())

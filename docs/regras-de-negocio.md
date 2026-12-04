@@ -1,6 +1,6 @@
 # Regras de negócio — Ipsis (RAG jurídico com autovalidação de citações)
 
-Versão 1.0 · 30/11/2026 · Origem: [documento de questões de produto](questoes-de-produto.md) (nove decisões fechadas em 30/11/2026).
+Versão 1.2 · 01/12/2026 · Origem: [documento de questões de produto](questoes-de-produto.md) (nove decisões fechadas em 30/11/2026).
 
 Este arquivo é a especificação do comportamento do sistema. Cada regra tem um ID estável (`RN-xxx`), e o código e os testes que a implementam citam esse ID. Mudar uma regra é uma decisão de produto: primeiro se atualiza este arquivo, depois o código.
 
@@ -67,9 +67,9 @@ Este arquivo é a especificação do comportamento do sistema. Cada regra tem um
 
 **RN-105 — Granularidade.** Cada dispositivo DEVE ser armazenado separadamente, até o nível de item, com sua posição na hierarquia (pai e filhos) e sua ordem.
 
-**RN-106 — Status do dispositivo.** Cada dispositivo DEVE ter `status` ∈ {`VIGENTE`, `REVOGADO`, `VETADO`}. A ingestão DEVE reconhecer as marcações do texto oficial, como "(Revogado)", "(Revogada pela Lei …)" e "(VETADO)". Quando a fonte indicar a norma revogadora, ela vai em `revogado_por`.
+**RN-106 — Status do dispositivo.** Cada dispositivo DEVE ter `status` ∈ {`VIGENTE`, `REVOGADO`, `VETADO`}. A ingestão DEVE reconhecer as marcações do texto oficial, como "(Revogado)", "(Revogada pela Lei …)" e "(VETADO)". Quando a fonte indicar a norma revogadora, ela vai em `revogado_por`. Decisões judiciais não alteram texto nem status na base: versões da fonte geradas por decisão judicial são ignoradas (jurisprudência está fora de escopo, seção 13). Quando a fonte marcar o artigo e o seu caput com status diferentes (ex.: artigo revogado e caput reincluído), vale o status do caput vigente, com o texto, a norma e as anotações dele; o caso é listado no relatório da ingestão.
 
-**RN-107 — Última alteração.** Quando a fonte indicar redação dada por outra norma (ex.: "(Redação dada pela Lei nº …)"), a norma vai em `alterado_por` e a data dela em `data_ultima_alteracao`.
+**RN-107 — Última alteração.** Quando a fonte indicar que a redação do dispositivo foi dada por outra norma ou que o dispositivo foi incluído por outra norma (ex.: "(Redação dada pela Lei nº …)", "(Incluído pela Lei nº …)"), essa norma vai em `alterado_por` e a data dela em `data_ultima_alteracao`. Havendo mais de uma, vale a mais recente. Se a fonte não trouxer a data completa da norma, ela é buscada nos metadados do LexML; se ainda assim faltar, o campo fica vazio e o caso é contado no relatório da ingestão. Quando a fonte indicar redação restaurada (ex.: pela perda de eficácia de medida provisória), vale a norma que deu a redação restaurada; se for a redação original, `alterado_por` e `data_ultima_alteracao` ficam vazios.
 
 **RN-108 — Vigência.** A base representa só o texto vigente na `data_coleta`. Não há multivigência (texto na data dos fatos) no MVP.
 
@@ -79,20 +79,20 @@ Este arquivo é a especificação do comportamento do sistema. Cada regra tem um
 
 | Expressões | Resolve para |
 | --- | --- |
-| CF, CF/88, CRFB, CRFB/88, Constituição, Constituição Federal, Carta Magna | CF |
-| CC, CC/02, CC/2002, Código Civil, NCC | CC |
-| CC/16, CC/1916, Código Civil de 1916, antigo Código Civil | CC_1916 |
-| CPC, CPC/15, CPC/2015, NCPC, Código de Processo Civil | CPC |
-| CPC/73, CPC/1973, CPC de 1973, antigo CPC | CPC_1973 |
+| CF, CF/88, CRFB, CRFB/88, Constituição, Constituição Federal, Constituição Federal de 1988, Carta Magna, Constituição da República Federativa do Brasil | CF |
+| CC, CC/02, CC/2002, Código Civil, NCC, Novo Código Civil, Código Civil de 2002 | CC |
+| CC/16, CC/1916, Código Civil de 1916, antigo Código Civil, Código Civil dos Estados Unidos do Brasil | CC_1916 |
+| CPC, CPC/15, CPC/2015, NCPC, Novo CPC, CPC de 2015, Código de Processo Civil, Novo Código de Processo Civil, Código de Processo Civil de 2015 | CPC |
+| CPC/73, CPC/1973, CPC de 1973, antigo CPC, Código de Processo Civil de 1973 | CPC_1973 |
 | CP, Código Penal | CP |
 | CPP, Código de Processo Penal | CPP |
 | CLT, Consolidação das Leis do Trabalho | CLT |
-| CDC, Código de Defesa do Consumidor | CDC |
+| CDC, Código de Defesa do Consumidor, Código de Proteção e Defesa do Consumidor | CDC |
 | CTN, Código Tributário Nacional | CTN |
 | ECA, Estatuto da Criança e do Adolescente | ECA |
-| LGPD, Lei Geral de Proteção de Dados | LGPD |
+| LGPD, Lei Geral de Proteção de Dados, Lei Geral de Proteção de Dados Pessoais | LGPD |
 
-"Código Civil" e "CPC" sem ano resolvem para o diploma vigente; com ano antigo ou com o qualificador "antigo", para o revogado. Diplomas também são resolvidos por tipo + número + ano (RN-301).
+A tabela inclui o nome completo de cada diploma das RN-101 e RN-102. Quando o nome completo de um diploma revogado coincide com o de um vigente (o CPC/1973 também se chama "Código de Processo Civil"), vale a regra a seguir. "Código Civil" e "CPC" sem ano resolvem para o diploma vigente; com ano antigo ou com o qualificador "antigo", para o revogado. Diplomas também são resolvidos por tipo + número + ano (RN-301).
 
 ---
 
@@ -138,6 +138,7 @@ ResultadoValidacao
   estado: CONFERIDA | CORRIGIDA | DIVERGENTE | FORA_DA_BASE | REFERENCIA_GENERICA
   erros: list[T1..T9]
   dispositivo_id: str | None   # dispositivo efetivamente conferido
+  dispositivo_trecho_id: str | None  # descendente onde o texto citado foi achado (RN-402, passo 5a)
   correcao: Correcao | None    # só quando CORRIGIDA (RN-502)
   candidatos: list[str]        # até MAX_CANDIDATOS, quando DIVERGENTE
   avisos: list[ALTERACAO_RECENTE | VERIFICACAO_INCOMPLETA | REDACAO_ALTERADA]
@@ -234,8 +235,8 @@ Um inciso do caput omite o `cpt` (`CF:art5.inc78`); um inciso de parágrafo fica
    - d. Nenhum dos casos acima → T2, DIVERGENTE, com candidatos (RN-405).
 4. **O dispositivo existe, mas está REVOGADO ou VETADO** → T6, DIVERGENTE. A explicação inclui `revogado_por`, quando houver.
 5. **O dispositivo existe, está vigente e há texto citado.**
-   - a. O texto citado bate com o dispositivo → CONFERIDA.
-   - b. O texto citado bate com exatamente um outro dispositivo vigente → CORRIGIDA: T3 se for do mesmo diploma, T4 se for de outro.
+   - a. O texto citado bate com o dispositivo citado, inclusive quando o trecho pertence a um descendente dele (ex.: trecho de um inciso citado só como "art. 5º") → CONFERIDA. O `dispositivo_id` é o do dispositivo citado, e `dispositivo_trecho_id` aponta o descendente mais profundo onde o trecho foi achado (ou o próprio dispositivo citado). Esse caso nunca produz CORRIGIDA.
+   - b. O texto citado bate com exatamente um outro dispositivo vigente, que não seja descendente do citado → CORRIGIDA: T3 se for do mesmo diploma, T4 se for de outro.
    - c. A similaridade com o dispositivo citado é ≥ `LIMIAR_SIMILARIDADE_T5` e nenhum outro dispositivo bate → T5, CORRIGIDA: o texto citado é trocado pelo oficial. Se o dispositivo tiver `alterado_por`, entram também T6 e o aviso REDACAO_ALTERADA.
    - d. Nenhum dos casos acima → T5, DIVERGENTE.
 6. **O dispositivo existe, está vigente e não há texto citado** → CONFERIDA. Aqui se confere só existência e vigência; um número trocado sem texto citado só aparece no experimento T8 (RN-408).
@@ -243,7 +244,9 @@ Um inciso do caput omite o `cpt` (`CF:art5.inc78`); um inciso de parágrafo fica
 
 **RN-403 — Listas e intervalos.** Cada citação expandida (RN-203) é validada separadamente.
 
-**RN-404 — Quando o texto citado "bate".** Primeiro, os dois textos são normalizados: Unicode NFC, minúsculas, espaços colapsados, aspas e travessões unificados, pontuação final removida e anotações como "(Redação dada…)" retiradas. O texto citado bate quando, depois disso, é um trecho contínuo do texto oficial e tem pelo menos `MIN_PALAVRAS_TEXTO_CITADO` palavras. Um texto citado mais curto pode confirmar o próprio dispositivo citado (passo 5a), mas NÃO DEVE ser usado para procurar outro dispositivo (passos 3b e 5b).
+**RN-404 — Quando o texto citado "bate".** Primeiro, os dois textos são normalizados: Unicode NFC, minúsculas, espaços colapsados, aspas e travessões unificados, pontuação final removida, anotações como "(Redação dada…)" retiradas e rótulos de dispositivo ("Art. 5º", "§ 1º", "Parágrafo único", "I –", "a)") retirados. O texto citado bate quando, depois disso, é um trecho contínuo do texto oficial e tem pelo menos `MIN_PALAVRAS_TEXTO_CITADO` palavras. Um texto citado mais curto pode confirmar o próprio dispositivo citado (passo 5a), mas NÃO DEVE ser usado para procurar outro dispositivo (passos 3b e 5b).
+
+O texto citado é comparado com o texto integral do dispositivo: o seu próprio texto seguido do texto dos seus descendentes, na ordem da base. Ao procurar outro dispositivo (passos 3b e 5b), conta só o dispositivo mais profundo cujo texto integral contém o texto citado; os ascendentes dele não contam como outro dispositivo para a RN-406.
 
 **RN-405 — Candidatos.** Quando o resultado for DIVERGENTE, o sistema mostra até `MAX_CANDIDATOS` candidatos, nesta ordem de prioridade: maior similaridade com o texto citado; busca lexical e semântica da frase da afirmação no mesmo diploma; dispositivos vizinhos (dois artigos antes e dois depois). Um candidato nunca vira correção automática.
 
@@ -383,3 +386,5 @@ Ficam de fora: jurisprudência e súmulas; legislação estadual e municipal; te
 ## Histórico
 
 - 1.0 — 30/11/2026 — Versão inicial, a partir das decisões do documento de produto.
+- 1.1 — 30/11/2026 — RN-106 (versões por decisão judicial ignoradas), RN-107 (inclusão por outra norma, data da norma alteradora, mais recente), RN-110 (nomes completos e por extenso), RN-402/RN-404 (texto integral, descendentes, `dispositivo_trecho_id` e rótulos retirados na normalização).
+- 1.2 — 01/12/2026 — RN-106 (status do caput vigente prevalece sobre o do artigo), RN-107 (redação restaurada).

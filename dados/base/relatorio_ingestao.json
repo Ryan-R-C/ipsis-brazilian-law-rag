@@ -1,0 +1,62 @@
+{
+  "CC": {
+    "conflitos_artigo_caput": [
+      "CC:art1768",
+      "CC:art1769",
+      "CC:art1771",
+      "CC:art1772"
+    ],
+    "data_coleta": "2026-11-30",
+    "diploma_id": "CC",
+    "erros": [],
+    "excluidos_mp": [
+      "art50_par1,mpv-881-2019-04-30",
+      "art50_par2,mpv-881-2019-04-30",
+      "art50_par2_inc1,mpv-881-2019-04-30",
+      "art50_par2_inc2,mpv-881-2019-04-30",
+      "art50_par2_inc3,mpv-881-2019-04-30",
+      "art50_par3,mpv-881-2019-04-30",
+      "art50_par4,mpv-881-2019-04-30",
+      "art50_par5,mpv-881-2019-04-30",
+      "art206-1,mpv-1040-2021-03-29",
+      "art421_par1u,mpv-881-2019-04-30",
+      "art423_par1u,mpv-881-2019-04-30",
+      "art480-1,mpv-881-2019-04-30",
+      "art480-2,mpv-881-2019-04-30",
+      "art980-1_par7,mpv-881-2019-04-30",
+      "art1052_par1u,mpv-881-2019-04-30",
+      "art1080-1,mpv-931-2020-03-30",
+      "art1358-1_par2_inc1,mpv-1085-2021-12-27",
+      "art1358-1_par2_inc2,mpv-1085-2021-12-27",
+      "art1368-3,mpv-881-2019-04-30",
+      "art1368-3_par1u,mpv-881-2019-04-30",
+      "art1368-4,mpv-881-2019-04-30",
+      "art1368-4_cpt_inc1,mpv-881-2019-04-30",
+      "art1368-4_cpt_inc2,mpv-881-2019-04-30",
+      "art1368-5,mpv-881-2019-04-30"
+    ],
+    "hash_fonte": "80e6805f2e1bef9f936c75e017e62c017f49b533c2c9367cab1ebed093ae9bcf",
+    "por_nivel": {
+      "ALINEA": 14,
+      "ARTIGO": 2092,
+      "INCISO": 871,
+      "PARAGRAFO": 945
+    },
+    "por_status": {
+      "REVOGADO": 70,
+      "VETADO": 7,
+      "VIGENTE": 3845
+    },
+    "revogados_com_filhos_vigentes": [
+      "CC:art227"
+    ],
+    "rotulos_ausentes": [
+      "art1769_cpt_inc1",
+      "art1769_cpt_inc3"
+    ],
+    "sem_data_alteracao": [],
+    "supressoes_fora_de_mp": [],
+    "total_dispositivos": 3922,
+    "versoes_judiciais_ignoradas": 8
+  }
+}

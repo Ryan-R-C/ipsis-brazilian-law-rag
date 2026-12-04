@@ -67,19 +67,21 @@ ipsis-brazilian-law-rag/
 
 ## Comandos
 
-São os comandos previstos; ajuste esta seção quando eles existirem.
+Os que ainda não existem estão marcados como *(previsto)*.
 
 ```bash
 cd backend
 uv sync
-uv run pytest
+uv run pytest                                   # testes `fonte` pulam sem dados/cache/
 uv run ruff check . && uv run ruff format --check . && uv run mypy src
-uv run python -m ipsis.ingestao --diploma CC    # reconstrói um diploma
+uv run python -m ipsis.ingestao --diploma CC    # baixa a fonte e reconstrói um diploma
 uv run python -m ipsis.ingestao --todos         # reconstrói a base inteira
-uv run python -m avaliacao.rodar                # grava avaliacao/relatorios/<data>.md
-uv run fastapi dev src/ipsis/api/main.py
+uv run python -m ipsis.ingestao --diploma CC --usar-cache   # reconstrói sem baixar de novo
+uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
+uv run python -m avaliacao.rodar                # (previsto) grava avaliacao/relatorios/<data>.md
+uv run fastapi dev src/ipsis/api/main.py        # (previsto)
 
-cd ../frontend && npm install && npm run dev
+cd ../frontend && npm install && npm run dev    # (previsto)
 ```
 
 ## Convenções
@@ -122,7 +124,13 @@ cd ../frontend && npm install && npm run dev
 
 ## Estado atual
 
-- 30/11/2026: decisões de produto e regras de negócio (v1.0) fechadas; stack confirmada; repositório criado com a documentação e a configuração do Claude Code. Ainda não há código. Próximo passo: etapa 1.
+- 30/11/2026: decisões de produto e regras de negócio (v1.0) fechadas; stack confirmada; repositório criado com a documentação e a configuração do Claude Code.
+- 01/12/2026: RN v1.1 e v1.2. **Etapa 1 concluída** (domínio e ingestão do CC). Detalhes, decisões e armadilhas em `docs/memoria/etapa-1.md`.
+  - Fonte do CC: API pública do normas.leg.br (árvore com versões por dispositivo). O Planalto recusa conexão a partir da nuvem e o LexML exige verificação anti-robô.
+  - Base: `dados/base/CC.jsonl` (3.922 dispositivos), `diplomas.json`, `relatorio_ingestao.json` (0 erros). O bruto fica em `dados/cache/` (fora do git).
+  - O adaptador recusa o que as RN não definem, e o pipeline não grava a base com erro no relatório.
+  - Perguntas abertas, que não bloqueiam: "alteração indireta" (só pontuação) conta como redação dada? Supressão de aplicabilidade mantém o dispositivo VIGENTE?
+  - Próximo passo: etapa 2 (CPC, CF e LGPD pelo mesmo adaptador; os oito sem árvore exigem decidir a fonte, medindo antes o atraso da compilação da Câmara).
 
 ## Fora de escopo agora
 

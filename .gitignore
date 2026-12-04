@@ -28,3 +28,9 @@ frontend/dist/
 Thumbs.db
 .idea/
 .vscode/
+
+# Cache das fontes brutas (reconstruível pela ingestão)
+dados/cache/
+
+# Base SQLite gerada a partir de dados/base/
+dados/*.sqlite
