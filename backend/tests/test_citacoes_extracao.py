@@ -376,3 +376,67 @@ def test_rn701_falha_do_llm_nao_vai_para_o_log_com_texto(caplog: pytest.LogCaptu
 
     extrair(texto, extrator_llm=Vazador())
     assert caplog.records and all("quinto" not in r.getMessage() for r in caplog.records)
+
+
+def test_rn203_artigos_no_plural_com_desdobramento_e_numero_solto() -> None:
+    """Lista mista: "arts." no plural com um só artigo lido, depois um desdobramento e números
+    soltos antes do diploma. Os números soltos são mais artigos da lista (decisão da etapa 6)."""
+    texto = "Ver arts. 5º, § 2º e 6º da CF."
+    cs = extrair_por_regra(texto)
+    assert [c.trecho for c in cs] == ["arts. 5º, § 2º e 6º da CF"] * 2
+    assert [c.tipo for c in cs] == [TipoCitacao.ESPECIFICA] * 2
+    assert ids(texto) == ["CF:art5.par2", "CF:art6"]
+    assert ids("Ver arts. 5º, LXXVIII, 6º e 7º da CF.") == ["CF:art5.inc78", "CF:art6", "CF:art7"]
+    assert ids("Ver arts. 5º, § LXXVIII e 6º da CF.") == ["CF:art5.par78", "CF:art6"]
+
+
+def test_rn203_numero_solto_sem_diploma_logo_depois_nao_vira_artigo() -> None:
+    # O segundo item é a CF solta (referência genérica).
+    assert ids("Ver arts. 5º, § 2º, e 6 meses depois a CF.") == [None, None]
+    # No singular, "§ 2º e 6º" pode ser lista de parágrafos: não vira artigo.
+    assert ids("Ver art. 5º, § 2º e 6º da CF.") == [None, None]
+
+
+def test_rn206_extracao_guarda_posicao_do_texto_citado() -> None:
+    """A correção do T5 troca só o que está entre as aspas (RN-505)."""
+    for texto in (
+        "Conforme o art. 186 do CC, “frase qualquer entre aspas”.",
+        "“frase qualquer” (art. 186 do CC).",
+    ):
+        c = unica(texto)
+        assert c.inicio_texto_citado is not None and c.fim_texto_citado is not None
+        assert texto[c.inicio_texto_citado : c.fim_texto_citado] == c.texto_citado
+    c = unica("O art. 186 do CC vale.")
+    assert (c.inicio_texto_citado, c.fim_texto_citado) == (None, None)
+
+
+def test_rn206_llm_texto_citado_com_posicao() -> None:
+    texto = "O artigo quinto da CF diz “frase qualquer”."
+    llm = ExtratorFalso(
+        resposta=[CitacaoLLM("artigo quinto da CF", "CF", "art. 5º", "frase qualquer")]
+    )
+    (c,) = [
+        c
+        for c in extrair(texto, extrator_llm=llm).citacoes
+        if c.metodo_extracao is MetodoExtracao.LLM
+    ]
+    assert c.inicio_texto_citado is not None and c.fim_texto_citado is not None
+    assert texto[c.inicio_texto_citado : c.fim_texto_citado] == "frase qualquer"
+
+
+def test_rn206_lista_mista_com_diploma_antes_nao_recebe_texto_citado() -> None:
+    """Achado da revisão da etapa 6: o item solto virava citação simples e levava as aspas."""
+    cs = extrair_por_regra(
+        "Na forma do CC, arts. 5º, parágrafo único e 6º do CC, “frase qualquer”."
+    )
+    especificas = [c for c in cs if c.tipo is TipoCitacao.ESPECIFICA]
+    assert len(especificas) == 2
+    assert [c.texto_citado for c in especificas] == [None, None]
+    assert len({(c.inicio, c.fim) for c in especificas}) == 1
+
+
+def test_rn203_numero_solto_com_milhar_ou_sufixo_e_ano_nao() -> None:
+    assert ids("Ver arts. 1.009, § 1º e 1.015 do CPC.") == ["CPC:art1009.par1", "CPC:art1015"]
+    assert ids("Ver arts. 5º, § 2º e 6º-A da CF.") == ["CF:art5.par2", "CF:art6A"]
+    # Número de quatro dígitos sem ponto é ano, não artigo.
+    assert "CF:art1988" not in ids("Ver arts. 5º, § 2º, 1988 da CF.")

@@ -34,6 +34,7 @@ class Motivo(StrEnum):
     CONFERIDA = "CONFERIDA"  # 6
     ERRO_INTERNO = "ERRO_INTERNO"  # RN-503
     CORRECAO_EM_LISTA = "CORRECAO_EM_LISTA"  # RN-503, item de lista
+    CORRECAO_NAO_APLICAVEL = "CORRECAO_NAO_APLICAVEL"  # RN-503 e RN-505
 
 
 _TEMPLATES: dict[Motivo, str] = {
@@ -74,6 +75,8 @@ _TEMPLATES: dict[Motivo, str] = {
     Motivo.ERRO_INTERNO: "Não foi possível conferir a citação.",
     Motivo.CORRECAO_EM_LISTA: "Pelo nível ou pelo texto, o dispositivo seria {novo}, mas a "
     "citação faz parte de uma lista. Sem correção automática.",
+    Motivo.CORRECAO_NAO_APLICAVEL: "O dispositivo seria {novo}, mas a correção não pôde ser "
+    "aplicada ao texto com segurança. Sem correção automática.",
 }
 
 _COMPLEMENTOS = {
@@ -98,3 +101,23 @@ def explicar(motivo: Motivo, **campos: object) -> str:
 def templates() -> list[str]:
     """Todos os templates e complementos (para os testes da RN-605)."""
     return [*_TEMPLATES.values(), *_COMPLEMENTOS.values()]
+
+
+# RN-602: erros e avisos em linguagem simples (nomes da seção 2 das RN).
+NOMES_DE_ERRO = {
+    "T1": "Diploma inexistente",
+    "T2": "Dispositivo inexistente",
+    "T3": "Número trocado",
+    "T4": "Diploma trocado",
+    "T5": "Texto citado divergente",
+    "T6": "Revogado ou alterado",
+    "T7": "Hierarquia errada",
+    "T8": "Afirmação sem suporte",
+    "T9": "Referência ambígua",
+}
+
+NOMES_DE_AVISO = {
+    "ALTERACAO_RECENTE": "Alterado recentemente",
+    "VERIFICACAO_INCOMPLETA": "Verificação incompleta",
+    "REDACAO_ALTERADA": "Redação alterada",
+}
