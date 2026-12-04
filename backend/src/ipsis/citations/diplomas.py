@@ -146,6 +146,8 @@ class LeitorDeDiploma:
         - Depois de "do/da" junto de um dispositivo, um nome com maiúscula ou "lei"/"código" com
           complemento ("da lei municipal nº 1.234/2010") é diploma fora do dicionário (passo 1d).
         """
+        if p >= limite:
+            return None  # nothing left: a reference at the end of the text has no statute after it
         if p > 0 and (self.f[p - 1].isalnum() or self.f[p - 1] == "/"):
             return None
         candidatos: list[Mencao] = []
