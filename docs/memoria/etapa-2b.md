@@ -221,9 +221,17 @@ Decisões do usuário sobre as três lacunas da v1.6 (todas na opção recomenda
 
 ## Parágrafo único renumerado (RN-106, 04/12/2026)
 
-- **Achado:** a página às vezes traz o "Parágrafo único" antigo, sem riscar, logo antes do "§ 1º" que o renumerou ("Renumerado…", às vezes com nova redação). A base ficava com os dois vigentes. Casos: CLT, art. 634 (vigente); CPC/1973, arts. 169, 285-B, 399, 417, 518, 982, 1.031 e 1.121; CC/1916, art. 9º.
-- **Regra** (`planalto_html._dispositivo`): § 1º logo depois do parágrafo único do mesmo dono (o parágrafo único é o último lido, sem filhos), com o § 1º nem vetado nem revogado, faz o parágrafo único sair da base. Ele vai a `paragrafos_unicos_renumerados` no relatório (RN-106: o deslocado fica só na posição nova).
-- **Exceção de propósito:** CTN, art. 205. O § 1º dado pela LC 236/2026 foi vetado, então a renumeração caiu com o veto, e o parágrafo único continua.
-- **Efeito:** saem 10 parágrafos únicos; o resto da base muda só no campo `ordem`. O gerador (semente fixa) reembaralhou `injetados.jsonl`, regenerado pelo script. Avaliação: 440/440, 75 correções e 0 indevidas.
+- **Achado:** a página às vezes traz o "Parágrafo único" antigo, sem riscar, logo antes do "§ 1º" que o renumerou. A base ficava com os dois vigentes. Casos: CLT, art. 634 (vigente); CPC/1973, arts. 169, 285-B, 399, 417, 518, 982, 1.031 e 1.121; CC/1916, art. 9º.
+- **Decisão do usuário (04/12/2026):** manter a regra, endurecida. A RN-106 decide o resultado (o deslocado fica só na posição nova), mas não diz como achar a posição antiga quando a fonte não marca. A revisão do revisor-rn tratou isso como regra nova; por isso a decisão foi pedida.
+- **Regra** (`planalto_html._paragrafo_unico_renumerado`), quando o parágrafo único sai da base e vai a `paragrafos_unicos_renumerados`:
+  - o § 1º vem logo depois do parágrafo único do mesmo dono, e o parágrafo único é o último lido, sem filhos;
+  - os dois têm texto, e nenhum é vetado nem revogado. CTN, art. 205: o § 1º dado pela LC 236/2026 foi vetado, a renumeração caiu com o veto, e o parágrafo único fica;
+  - nos diplomas vigentes, a página prova a renumeração: anotação "Renumerado" no § 1º ou o mesmo texto. Na CLT, art. 634, o texto é o mesmo.
+- **Histórico** ("com o histórico da anterior"):
+  - com o mesmo texto (só espaço ou ponto final repetido de diferença), o § 1º leva as anotações do parágrafo único. A renumeração não é alteração (RN-107), então vale a inclusão original;
+  - com outro texto, valem só as anotações do § 1º. No CPC/1973, art. 518, o § 1º diz "Renumerado", mas o texto antigo reaparece no § 2º. No art. 417, uma vírgula difere.
+  - "Renumerado … com nova redação" conta como alteração (RN-107; `_tipo`). Só o CPC/1973, art. 982, tem isso.
+- **Ano errado na anotação:** "Lei nº 11.965, de 20090" no CPC/1973. A tabela `CORRECOES_DE_ANOTACAO` corrige para 2009, conferido no link da página e no LexML. Cada uso vai a `anotacoes_corrigidas`. Sem data no CPC/1973: de 1 para 0.
+- **Efeito na validação (CLT, art. 634):** "parágrafo único" sem texto passa de CONFERIDA a DIVERGENTE (T2). Com o texto do § 1º, passa a CORRIGIDA para o § 1º (passos 3b e 5b), o que está certo só porque o parágrafo único não vale mais.
+- **Efeito na base:** saem 10 parágrafos únicos; o resto muda só em `ordem` e no histórico de 5 § 1º do CPC/1973. O gerador (semente fixa) reembaralhou `injetados.jsonl`, regenerado pelo script e conferido byte a byte pelo revisor. Avaliação: 440/440, 75 correções e 0 indevidas.
 - Base: CLT 2.956, CPC/1973 3.201 e CC/1916 3.058 dispositivos.
-

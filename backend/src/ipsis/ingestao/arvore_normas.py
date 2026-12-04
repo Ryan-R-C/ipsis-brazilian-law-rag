@@ -175,6 +175,8 @@ class RelatorioIngestao:
     linhas_fora_de_dispositivo: dict[str, int] = field(default_factory=dict)
     vigentes_sem_texto: list[str] = field(default_factory=list)
     rotulos_corrigidos: list[str] = field(default_factory=list)
+    # Anotação com ano digitado errado, corrigida pela tabela `planalto_html.CORRECOES_DE_ANOTACAO`.
+    anotacoes_corrigidas: list[str] = field(default_factory=list)
     artigos_ausentes: list[int] = field(default_factory=list)
     # Dispositivos que faltam na sequência dos irmãos (inciso, parágrafo, alínea, item).
     lacunas_de_sequencia: list[str] = field(default_factory=list)

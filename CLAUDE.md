@@ -211,7 +211,7 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
   - Próximo passo: o mesmo da entrada anterior; da 2b restam os parágrafos de continuação do CC/1916 e do CPC/1973 e a conferência humana por amostragem.
 - 04/12/2026: parágrafos de continuação do CC/1916 e do CPC/1973 (RN-105): a tabela fechada `SEM_ROTULO` vale também depois de ponto; 45 dispositivos ganharam o texto que faltava, e as notas de errata e as linhas entre incisos sem dono ficam fora, contadas. Detalhes em `docs/memoria/etapa-2b.md`.
   - Próximo passo: da 2b resta só a conferência humana por amostragem; o resto depende de chave do provedor (linhas de base, T8), de rotulagem humana (RN-802) ou de decisão de produto.
-- 04/12/2026: parágrafo único renumerado (RN-106): o "Parágrafo único" que a página deixa sem riscar logo antes do "§ 1º" que o renumerou sai da base e vai ao relatório (CLT, art. 634; 8 do CPC/1973; CC/1916, art. 9º; o CTN, art. 205, com § 1º vetado, fica). Base: CLT 2.956, CPC/1973 3.201, CC/1916 3.058. Conjunto injetado regenerado; avaliação 440/440, 75 correções, 0 indevidas. Detalhes em `docs/memoria/etapa-2b.md`.
+- 04/12/2026: parágrafo único renumerado (RN-106): o "Parágrafo único" que a página deixa sem riscar logo antes do "§ 1º" que o renumerou sai da base e vai ao relatório (CLT, art. 634; 8 do CPC/1973; CC/1916, art. 9º; o CTN, art. 205, com § 1º vetado, fica). Decisão do usuário: manter, endurecida (nos vigentes, exige "Renumerado" ou o mesmo texto; com o mesmo texto, o § 1º leva o histórico). Base: CLT 2.956, CPC/1973 3.201, CC/1916 3.058. Conjunto injetado regenerado; avaliação 440/440, 75 correções, 0 indevidas. Detalhes em `docs/memoria/etapa-2b.md`.
 
 ## Fora de escopo agora
 

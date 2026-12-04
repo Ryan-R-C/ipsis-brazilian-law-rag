@@ -63,6 +63,7 @@
     "versoes_judiciais_ignoradas": 8
   },
   "CC_1916": {
+    "anotacoes_corrigidas": [],
     "artigos_ausentes": [],
     "conflitos_artigo_caput": [],
     "data_coleta": "2026-12-03",
@@ -210,6 +211,7 @@
     "vigentes_sem_texto": []
   },
   "CDC": {
+    "anotacoes_corrigidas": [],
     "artigos_ausentes": [],
     "conflitos_artigo_caput": [],
     "data_coleta": "2026-12-03",
@@ -249,6 +251,7 @@
       "sem_rotulo": 31
     },
     "mp_repetidas_pela_lei": [],
+    "paragrafos_unicos_renumerados": [],
     "por_nivel": {
       "ALINEA": 8,
       "ARTIGO": 130,
@@ -348,6 +351,7 @@
     "versoes_judiciais_ignoradas": 50
   },
   "CLT": {
+    "anotacoes_corrigidas": [],
     "artigos_ausentes": [],
     "conflitos_artigo_caput": [],
     "data_coleta": "2026-12-03",
@@ -496,6 +500,7 @@
     ]
   },
   "CP": {
+    "anotacoes_corrigidas": [],
     "artigos_ausentes": [],
     "conflitos_artigo_caput": [],
     "data_coleta": "2026-12-03",
@@ -595,6 +600,7 @@
       "sem_rotulo": 559
     },
     "mp_repetidas_pela_lei": [],
+    "paragrafos_unicos_renumerados": [],
     "por_nivel": {
       "ALINEA": 80,
       "ARTIGO": 432,
@@ -692,6 +698,10 @@
     "versoes_judiciais_ignoradas": 28
   },
   "CPC_1973": {
+    "anotacoes_corrigidas": [
+      "'Lei nº 11.965, de 20090)' → 'Lei nº 11.965, de 2009)'",
+      "'Lei nº 11.965, de 20090)' → 'Lei nº 11.965, de 2009)'"
+    ],
     "artigos_ausentes": [],
     "conflitos_artigo_caput": [],
     "data_coleta": "2026-12-03",
@@ -1251,9 +1261,7 @@
       "CPC_1973:art1211C",
       "CPC_1973:art1215"
     ],
-    "sem_data_alteracao": [
-      "CPC_1973:art982.par2"
-    ],
+    "sem_data_alteracao": [],
     "supressoes_fora_de_mp": [],
     "tabelas_fora": [],
     "total_dispositivos": 3201,
@@ -1261,6 +1269,7 @@
     "vigentes_sem_texto": []
   },
   "CPP": {
+    "anotacoes_corrigidas": [],
     "artigos_ausentes": [
       194,
       611
@@ -1313,6 +1322,7 @@
       "so_riscado": 2
     },
     "mp_repetidas_pela_lei": [],
+    "paragrafos_unicos_renumerados": [],
     "por_nivel": {
       "ALINEA": 89,
       "ARTIGO": 851,
@@ -1348,6 +1358,7 @@
     ]
   },
   "CTN": {
+    "anotacoes_corrigidas": [],
     "artigos_ausentes": [],
     "conflitos_artigo_caput": [],
     "data_coleta": "2026-12-03",
@@ -1385,6 +1396,7 @@
       "tabela": 59
     },
     "mp_repetidas_pela_lei": [],
+    "paragrafos_unicos_renumerados": [],
     "por_nivel": {
       "ALINEA": 49,
       "ARTIGO": 245,
@@ -1422,6 +1434,7 @@
     "vigentes_sem_texto": []
   },
   "ECA": {
+    "anotacoes_corrigidas": [],
     "artigos_ausentes": [],
     "conflitos_artigo_caput": [],
     "data_coleta": "2026-12-03",
@@ -1493,6 +1506,7 @@
       "sem_rotulo": 76
     },
     "mp_repetidas_pela_lei": [],
+    "paragrafos_unicos_renumerados": [],
     "por_nivel": {
       "ALINEA": 71,
       "ARTIGO": 329,

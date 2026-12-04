@@ -683,6 +683,68 @@ def test_rn106_planalto_paragrafo_unico_renumerado_fica_so_no_par1() -> None:
     assert not r.relatorio.erros
 
 
+def test_rn106_planalto_paragrafo_unico_sem_prova_de_renumeracao_fica() -> None:
+    """Diploma vigente: sem "Renumerado" e com outro texto no § 1º, nada indica que o parágrafo
+    único foi renumerado; e um parágrafo único revogado convive com o § 1º (decisão de
+    04/12/2026)."""
+    r = _converter(
+        "Art. 1º Texto A.",
+        "Parágrafo único. Texto B.",
+        "§ 1º Texto C. (Redação dada pela Lei nº 1.111, de 5.6.2001)",
+        "Art. 2º Texto D.",
+        "Parágrafo único. (Revogado pela Lei nº 1.111, de 5.6.2001)",
+        "§ 1º Texto E. (Renumerado pela Lei nº 1.111, de 5.6.2001)",
+    )
+    d = _por_id(r)
+    assert "TESTE:art1.parunico" in d and "TESTE:art1.par1" in d
+    assert d["TESTE:art2.parunico"].status is StatusDispositivo.REVOGADO
+    assert not r.relatorio.paragrafos_unicos_renumerados
+
+
+def test_rn106_planalto_paragrafo_renumerado_leva_o_historico() -> None:
+    """RN-106/107: o § 1º leva o histórico do parágrafo único; a renumeração não é alteração,
+    mas "com nova redação" é."""
+    r = _converter(
+        "Art. 1º Texto A.",
+        "Parágrafo único. Texto B. (Incluído pela Lei nº 1.111, de 5.6.2001)",
+        "§ 1º Texto B. (Renumerado pela Lei nº 2.222, de 7.8.2015)",
+        "Art. 2º Texto C.",
+        "Parágrafo único. Texto D. (Incluído pela Lei nº 1.111, de 5.6.2001)",
+        "§ 1º Texto E. (Renumerado do parágrafo único com nova redação, pela Lei nº 2.222, de "
+        "7.8.2015)",
+        "Art. 3º Texto F.",
+        "Parágrafo único. Texto G. (Incluído pela Lei nº 1.111, de 5.6.2001)",
+        "§ 1º Texto H. (Renumerado pela Lei nº 2.222, de 7.8.2015)",
+    )
+    d = _por_id(r)
+    # Outro texto: a página não diz de onde veio o § 1º, e o histórico não passa.
+    assert "TESTE:art3.parunico" not in d and d["TESTE:art3.par1"].alterado_por is None
+    assert d["TESTE:art1.par1"].alterado_por == "Lei nº 1.111, de 5.6.2001"
+    assert d["TESTE:art2.par1"].alterado_por == "Lei nº 2.222, de 7.8.2015"
+    assert r.relatorio.paragrafos_unicos_renumerados == [
+        "TESTE:art1.parunico",
+        "TESTE:art2.parunico",
+        "TESTE:art3.parunico",
+    ]
+
+
+def test_rn107_planalto_ano_errado_na_anotacao_corrigido_pela_tabela(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ipsis.ingestao import planalto_html
+
+    monkeypatch.setitem(
+        planalto_html.CORRECOES_DE_ANOTACAO,
+        "TESTE",
+        {"Lei nº 2.222, de 20150)": "Lei nº 2.222, de 2015)"},
+    )
+    r = _converter("Art. 1º Texto A. (Redação dada pela Lei nº 2.222, de 20150)")
+    assert _por_id(r)["TESTE:art1"].alterado_por == "Lei nº 2.222, de 2015"
+    assert r.relatorio.anotacoes_corrigidas == [
+        "'Lei nº 2.222, de 20150)' → 'Lei nº 2.222, de 2015)'"
+    ]
+
+
 def test_rn106_planalto_sem_paragrafo_unico_ao_lado_do_par1_na_base() -> None:
     """Parágrafo único e § 1º do mesmo dono, ambos vigentes, não existem juntos."""
     for diploma_id in PLANALTO:

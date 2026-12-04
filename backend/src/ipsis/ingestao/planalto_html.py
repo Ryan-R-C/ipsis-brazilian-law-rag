@@ -375,6 +375,9 @@ def ler_anotacoes(texto: str) -> tuple[str, list[Anotacao]]:
 def _tipo(a: Anotacao) -> str:
     if re.match(_VERBOS_ALTERACAO, a.verbo, re.I):
         return "alteracao"
+    if re.match(r"Renumerad", a.verbo, re.I) and re.search(r"nova\s+reda", a.texto, re.I):
+        # RN-107: renumeração não é alteração, mas "com nova redação" é.
+        return "alteracao"
     if re.match(_VERBOS_REVOGACAO, a.verbo, re.I):
         return "revogacao"
     if re.match(_VERBOS_RETIFICACAO, a.verbo, re.I):
@@ -598,6 +601,10 @@ class _Conversor:
             if texto.startswith(errado):
                 self.relatorio.rotulos_corrigidos.append(f"{errado!r} → {certo!r}")
                 return certo + texto[len(errado) :]
+        for errado, certo in CORRECOES_DE_ANOTACAO.get(self.diploma_id, {}).items():
+            if errado in texto:
+                self.relatorio.anotacoes_corrigidas.append(f"{errado!r} → {certo!r}")
+                texto = texto.replace(errado, certo)
         if (m := _ROMANO_COM_L.match(texto)) and romano_para_int(m[1].replace("l", "I")):
             certo = m[1].replace("l", "I")
             self.relatorio.rotulos_corrigidos.append(f"{m[1]!r} → {certo!r}")
@@ -903,22 +910,15 @@ class _Conversor:
             self._remover(antigo)
             self.relatorio.rotulos_repetidos.append(id_canonico)
 
-        texto_novo = limpar(ler_anotacoes(rot.resto)[0])
-        if (
-            rot.segmento == "par1"
-            and anterior is not None
-            and anterior.id == f"{pai_id}.parunico"
-            and e.ultimo is anterior
-            and texto_novo
-            and not _VETADO.match(texto_novo)
-            and not _REVOGADO.match(texto_novo)
-        ):
+        renumerado, mesmo_texto = self._paragrafo_unico_renumerado(rot, anterior, pai_id)
+        if renumerado is not None:
             # RN-106: o "Parágrafo único" logo antes do "§ 1º" do mesmo dono é a posição
             # anterior do parágrafo renumerado (a página nem sempre a risca, ex.: CLT, art. 634).
-            # Parágrafo único e § 1º vigentes não convivem: fica só a posição nova. Com o § 1º
-            # vetado (CTN, art. 205: a renumeração caiu com o veto), o parágrafo único fica.
-            self._remover(anterior)
-            self.relatorio.paragrafos_unicos_renumerados.append(anterior.id)
+            # Fica só a posição nova; com o mesmo texto, ela leva o histórico da anterior
+            # (decisão de 04/12/2026). Com outro texto, a página não diz de onde veio o § 1º
+            # (CPC/1973, art. 518), e valem só as anotações dele.
+            self._remover(renumerado)
+            self.relatorio.paragrafos_unicos_renumerados.append(renumerado.id)
 
         resto, anotacoes = ler_anotacoes(rot.resto)
         no = _No(
@@ -931,6 +931,8 @@ class _Conversor:
             id_fonte=f"linha{n}",
             ordem=rot.ordem,
         )
+        if renumerado is not None and mesmo_texto:
+            no.anotacoes[:0] = renumerado.anotacoes
         e.nos[id_canonico] = no
         e.sequencia.append(no)
         e.pilha.append(no)
@@ -987,6 +989,36 @@ class _Conversor:
 
     def _ancestral(self, antigo: _No, outro: _No) -> bool:
         return outro.id.startswith(antigo.id + ".")
+
+    def _paragrafo_unico_renumerado(
+        self, rot: Rotulo, anterior: "_No | None", pai_id: str | None
+    ) -> "tuple[_No | None, bool]":
+        """RN-106 (decisão do usuário de 04/12/2026): o parágrafo único vigente lido logo antes
+        do § 1º do mesmo dono é a posição anterior do § 1º, quando o § 1º não é vetado nem
+        revogado (CTN, art. 205: a renumeração caiu com o veto). Nos diplomas vigentes, exige
+        também a prova na página: anotação "Renumerado" no § 1º ou o mesmo texto. Devolve o
+        parágrafo único (ou None) e se o texto é o mesmo (só espaço ou ponto final repetido)."""
+        nada: tuple[_No | None, bool] = (None, False)
+        if (
+            rot.segmento != "par1"
+            or anterior is None
+            or anterior.id != f"{pai_id}.parunico"
+            or self.e.ultimo is not anterior
+        ):
+            return nada
+        texto_novo, anot_novas = ler_anotacoes(rot.resto)
+        texto_novo, texto_antigo = limpar(texto_novo), limpar(" ".join(anterior.textos))
+        for texto in (texto_novo, texto_antigo):
+            if not texto or _VETADO.match(texto) or _REVOGADO.match(texto):
+                return nada
+        if any(_tipo(a) == "revogacao" for a in anterior.anotacoes):
+            return nada
+        mesmo = re.sub(r"\.+$", ".", texto_novo) == re.sub(r"\.+$", ".", texto_antigo)
+        if not self.ignorar_risco and not (
+            mesmo or any(re.match(r"Renumerad", a.verbo, re.I) for a in anot_novas)
+        ):
+            return nada
+        return anterior, mesmo
 
     def _remover(self, no: _No) -> None:
         for x in self.e.sequencia:
@@ -1186,6 +1218,13 @@ CORRECOES_DE_ROTULO: dict[str, dict[str, str]] = {
     "CPC_1973": {"I I - ": "II - ", "I II - ": "III - "},
     "CP": {"III perda": "III - perda"},
     "CLT": {"a. em zona urbana": "a) em zona urbana", "b. em zona rural": "b) em zona rural"},
+}
+
+# Ano digitado errado na anotação da página, conferido no link da própria página e no LexML
+# (RN-107). Só a anotação é corrigida; o texto do dispositivo fica como na fonte.
+CORRECOES_DE_ANOTACAO: dict[str, dict[str, str]] = {
+    # Link para .../2009/Lei/L11965.htm; LexML: urn:lex:br:federal:lei:2009;11965.
+    "CPC_1973": {"Lei nº 11.965, de 20090)": "Lei nº 11.965, de 2009)"},
 }
 
 # Linhas sem rótulo logo depois de um dispositivo, conferidas uma a uma na página (revisões de
