@@ -55,6 +55,19 @@ class Dispositivo:
 
 
 @dataclass(frozen=True, slots=True)
+class BlocoAlteracao:
+    """RN-105 v1.4: texto de outra norma reproduzido no dispositivo que a altera.
+
+    Fica fora da base de dispositivos; o validador o usa para bloquear correções (RN-402).
+    """
+
+    diploma_id: str
+    dispositivo_id: str  # dispositivo da base que contém o bloco
+    id_fonte: str  # identificador do bloco na fonte
+    texto: str  # texto integral dos dispositivos reproduzidos, em ordem e sem rótulos
+
+
+@dataclass(frozen=True, slots=True)
 class Citacao:
     """RN seção 4; extração nas RN-2xx."""
 

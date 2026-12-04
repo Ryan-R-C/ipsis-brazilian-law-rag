@@ -131,6 +131,12 @@ cd ../frontend && npm install && npm run dev    # (previsto)
   - O adaptador recusa o que as RN não definem, e o pipeline não grava a base com erro no relatório.
   - Perguntas abertas, que não bloqueiam: "alteração indireta" (só pontuação) conta como redação dada? Supressão de aplicabilidade mantém o dispositivo VIGENTE?
   - Próximo passo: etapa 2 (CPC, CF e LGPD pelo mesmo adaptador; os oito sem árvore exigem decidir a fonte, medindo antes o atraso da compilação da Câmara).
+- 01/12/2026: RN v1.3 e v1.4. **Etapa 2a concluída** (CF, CPC e LGPD pela árvore do normas.leg.br). Detalhes em `docs/memoria/etapa-2.md`.
+  - Base: CC 3.922, CF 2.705, CPC 3.914 e LGPD 457 dispositivos, 0 erros no relatório.
+  - Casos novos tratados: deslocamento (CF, EC 80), MP repetida pela lei de conversão, veto rejeitado, retificação, supressão por emenda e bloco de alteração de outra norma (fora da base, guardado em `<ID>.blocos.jsonl`; na etapa 5 bloqueia correções, RN-402 v1.4). Tipo de versão desconhecido agora vira erro.
+  - O LexML voltou a responder a partir da nuvem; o Planalto continua recusando conexão.
+  - **Etapa 2b adiada** por decisão do usuário: CP, CPP, CLT, CDC, CTN, ECA, CPC/1973 e CC/1916 não têm árvore, e a compilação da Câmara está atrasada em relação à árvore onde dá para comparar. A RN-102 depende da 2b.
+  - Próximo passo: etapa 3 (gerador de erros injetados e conjunto de teste, RN-801 a RN-803), com os quatro diplomas da base, ou a 2b, se a fonte for decidida antes.
 
 ## Fora de escopo agora
 

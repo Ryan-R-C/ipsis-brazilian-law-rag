@@ -7,10 +7,17 @@ from typing import Any
 
 import pytest
 
-from ipsis.base.arquivos import escrever_diploma, ler_diplomas, ler_dispositivos
+from ipsis.base.arquivos import escrever_diploma, ler_blocos, ler_diplomas, ler_dispositivos
 from ipsis.base.ids import canonizar_id
 from ipsis.base.repositorio import SqliteRepositorio, data_da_base
-from ipsis.dominio import Diploma, Dispositivo, NivelDispositivo, StatusDispositivo, TipoDiploma
+from ipsis.dominio import (
+    BlocoAlteracao,
+    Diploma,
+    Dispositivo,
+    NivelDispositivo,
+    StatusDispositivo,
+    TipoDiploma,
+)
 from ipsis.ingestao.arvore_normas import MetadadosDivergentes
 from ipsis.ingestao.catalogo import CATALOGO
 from ipsis.ingestao.coleta import (
@@ -65,9 +72,14 @@ DISPOSITIVOS_X = [
 ]
 
 
+BLOCOS_X = [BlocoAlteracao("X", "X:art2", "art2_cpt_alt1", "texto sintético de outra norma")]
+
+
 @pytest.fixture
 def dir_base(tmp_path: Path) -> Path:
-    escrever_diploma(tmp_path, _diploma("X", date(2026, 11, 30)), DISPOSITIVOS_X, {"total": 4})
+    escrever_diploma(
+        tmp_path, _diploma("X", date(2026, 11, 30)), DISPOSITIVOS_X, {"total": 4}, BLOCOS_X
+    )
     escrever_diploma(tmp_path, _diploma("Y", date(2026, 11, 20)), [], {"total": 0})
     return tmp_path
 
@@ -113,7 +125,9 @@ def test_arquivos_ida_e_volta(dir_base: Path) -> None:
 
 def test_arquivos_estaveis_para_diff(dir_base: Path) -> None:
     antes = {p.name: p.read_bytes() for p in dir_base.iterdir()}
-    escrever_diploma(dir_base, _diploma("X", date(2026, 11, 30)), DISPOSITIVOS_X, {"total": 4})
+    escrever_diploma(
+        dir_base, _diploma("X", date(2026, 11, 30)), DISPOSITIVOS_X, {"total": 4}, BLOCOS_X
+    )
     assert {p.name: p.read_bytes() for p in dir_base.iterdir()} == antes
     linhas = (dir_base / "X.jsonl").read_text(encoding="utf-8").splitlines()
     for linha in linhas:
@@ -130,6 +144,18 @@ def test_reescrever_um_diploma_preserva_os_outros(dir_base: Path) -> None:
     }
     relatorio = json.loads((dir_base / "relatorio_ingestao.json").read_text(encoding="utf-8"))
     assert sorted(relatorio) == ["X", "Y"]
+
+
+def test_rn105_blocos_de_alteracao_ida_e_volta_e_sem_arquivo_quando_vazio(
+    dir_base: Path,
+) -> None:
+    assert ler_blocos(dir_base, "X") == BLOCOS_X
+    assert ler_blocos(dir_base, "Y") == []
+    assert not (dir_base / "Y.blocos.jsonl").exists()
+    # Reingestão sem blocos apaga o arquivo antigo.
+    escrever_diploma(dir_base, _diploma("X", date(2026, 11, 30)), DISPOSITIVOS_X, {"total": 4})
+    assert ler_blocos(dir_base, "X") == []
+    assert not (dir_base / "X.blocos.jsonl").exists()
 
 
 # --- Repositório ---------------------------------------------------------------------------
@@ -162,6 +188,11 @@ def test_repositorio_filhos_e_listagem_em_ordem(dir_base: Path) -> None:
     repo = SqliteRepositorio.construir(dir_base)
     assert [d.id for d in repo.filhos("X:art1")] == ["X:art1.inc1", "X:art1.par1"]
     assert repo.listar_dispositivos("X") == DISPOSITIVOS_X
+
+
+def test_rn105_repositorio_lista_blocos_de_alteracao(dir_base: Path) -> None:
+    repo = SqliteRepositorio.construir(dir_base)
+    assert repo.blocos_alteracao() == BLOCOS_X
 
 
 def test_repositorio_em_arquivo_reabre(dir_base: Path, tmp_path: Path) -> None:

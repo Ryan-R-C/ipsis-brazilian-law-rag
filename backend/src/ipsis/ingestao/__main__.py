@@ -46,6 +46,9 @@ def main(argv: list[str] | None = None) -> int:
             f"rótulos ausentes: {len(rel.rotulos_ausentes)} | "
             f"revogados com filhos vigentes: {len(rel.revogados_com_filhos_vigentes)} | "
             f"artigo × caput (vale o caput): {len(rel.conflitos_artigo_caput)} | "
+            f"deslocados: {len(rel.deslocados)} | "
+            f"MP repetida pela lei: {len(rel.mp_repetidas_pela_lei)} | "
+            f"em blocos de alteração: {len(rel.em_blocos_de_alteracao)} | "
             f"erros: {len(rel.erros)}"
         )
         for erro in rel.erros:

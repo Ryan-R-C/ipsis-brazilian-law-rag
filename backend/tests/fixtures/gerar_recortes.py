@@ -33,6 +33,25 @@ ARTIGOS_CC = {
     "art1768",  # artigo revogado na fonte, mas caput reincluído (conflito de status)
 }
 
+# Artigos do CPC, da CF e da LGPD com os casos da etapa 2 (RN v1.3).
+ARTIGOS_CPC = {
+    "art1",  # original, sem alteração
+    "art833",  # supressão de aplicabilidade (inciso continua vigente)
+    "art1042",  # supressão por lei, fora de MP, com marca "(Revogada)"
+}
+ARTIGOS_CF = {
+    "art7",  # retificação de emenda (inciso XXIX)
+    "art40",  # supressão por emenda, fora de MP
+    "art42",  # supressão seguida de reinclusão, sem rótulo na versão vigente
+    "art134",  # deslocamento por emenda (nó antigo e nó novo)
+    "art135",  # deslocamento por emenda (nó antigo e nó novo)
+}
+ARTIGOS_LGPD = {
+    "art52",  # veto rejeitado
+    "art55-3",  # MP repetida pela lei de conversão (55-C, V-B) e MP suprimida
+}
+RECORTES = {"CC": ARTIGOS_CC, "CPC": ARTIGOS_CPC, "CF": ARTIGOS_CF, "LGPD": ARTIGOS_LGPD}
+
 CHAVES_TOPO = (
     "@id",
     "@type",
@@ -80,9 +99,11 @@ def gerar(diploma_id: str, artigos: set[str]) -> Path:
 
 
 if __name__ == "__main__":
-    if not (CACHE / "CC.json").exists():
+    ausentes = [d for d in RECORTES if not (CACHE / f"{d}.json").exists()]
+    if ausentes:
         sys.exit(
-            "cache ausente: rode antes a ingestão do CC "
-            "(uv run python -m ipsis.ingestao --diploma CC)"
+            f"cache ausente para {ausentes}: rode antes a ingestão "
+            "(uv run python -m ipsis.ingestao --todos)"
         )
-    print(gerar("CC", ARTIGOS_CC))
+    for diploma_id, artigos in RECORTES.items():
+        print(gerar(diploma_id, artigos))

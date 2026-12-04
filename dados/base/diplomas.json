@@ -12,6 +12,45 @@
       "tipo": "LEI",
       "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:lei:2002-01-10;10406&tipo_documento=maior-detalhe",
       "urn": "urn:lex:br:federal:lei:2002-01-10;10406"
+    },
+    {
+      "data": "1988-10-05",
+      "data_coleta": "2026-12-01",
+      "fonte": "normas.leg.br (Senado Federal)",
+      "hash_fonte": "ebfb01427d782f98f240d309e57b9dcb4226284257ad6a75bae4978d531cfa09",
+      "id": "CF",
+      "nome": "Constituição da República Federativa do Brasil",
+      "numero": null,
+      "revogado": false,
+      "tipo": "CONSTITUICAO",
+      "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:constituicao:1988-10-05;1988&tipo_documento=maior-detalhe",
+      "urn": "urn:lex:br:federal:constituicao:1988-10-05;1988"
+    },
+    {
+      "data": "2015-03-16",
+      "data_coleta": "2026-12-01",
+      "fonte": "normas.leg.br (Senado Federal)",
+      "hash_fonte": "467877d6aaab328b2ebb4b6b27fc64355c75d341a61b96b352efc7a75f37eafc",
+      "id": "CPC",
+      "nome": "Código de Processo Civil",
+      "numero": 13105,
+      "revogado": false,
+      "tipo": "LEI",
+      "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:lei:2015-03-16;13105&tipo_documento=maior-detalhe",
+      "urn": "urn:lex:br:federal:lei:2015-03-16;13105"
+    },
+    {
+      "data": "2018-08-14",
+      "data_coleta": "2026-12-01",
+      "fonte": "normas.leg.br (Senado Federal)",
+      "hash_fonte": "cf507e267013ff009896df1b2b2521311efff42ea80f4cdc44ebda585f83f5a2",
+      "id": "LGPD",
+      "nome": "Lei Geral de Proteção de Dados Pessoais",
+      "numero": 13709,
+      "revogado": false,
+      "tipo": "LEI",
+      "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:lei:2018-08-14;13709&tipo_documento=maior-detalhe",
+      "urn": "urn:lex:br:federal:lei:2018-08-14;13709"
     }
   ]
 }
