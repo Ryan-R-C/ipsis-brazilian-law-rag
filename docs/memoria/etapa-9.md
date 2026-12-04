@@ -37,6 +37,7 @@
   3. Playwright em 1280×900, `deviceScaleFactor` 2;
   4. recorte de `section.resultado` e de `article.detalhe`, este depois de clicar na segunda citação.
 - O script não foi versionado. Para refazer as capturas, repita os passos acima.
+- 04/12/2026: capturas refeitas com a base de 12 diplomas, mais a visão geral e o detalhe de uma Divergente. O script agora está em `frontend/scripts/capturas.cjs` (`node scripts/capturas.cjs`, com a API na porta 8000).
 
 ## Armadilhas
 
