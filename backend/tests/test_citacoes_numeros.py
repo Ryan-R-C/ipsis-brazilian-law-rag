@@ -3,6 +3,7 @@
 from datetime import date
 
 import pytest
+
 from ipsis.citacoes.numeros import ano_completo, de_romano, numero_legal, para_romano
 
 HOJE = date(2026, 12, 1)
