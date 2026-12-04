@@ -123,17 +123,11 @@ def relatorio_md(r: Mapping[str, Any], data: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o provedor
     from avaliacao.linhas_de_base import MedidorDeRodada
-    from ipsis.api.ambiente import (
-        carregar_ambiente,
-        chave_do_provedor,
-        criar_cliente_llm,
-        precos_por_modelo,
-    )
-    from ipsis.base.repositorio import SqliteRepositorio
+    from ipsis.assembly import build_index, create_llm_client
+    from ipsis.clock import today_in_brazil
     from ipsis.config import carregar_config
-    from ipsis.ingestao.coleta import hoje_no_brasil
+    from ipsis.environment import load_environment, prices_by_model, provider_key_env
     from ipsis.llm.juiz import JuizPorLLM
-    from ipsis.validador.indice import IndiceBase
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--rotulos", type=Path, default=ROTULOS)
@@ -143,24 +137,24 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
     if not config.t8_experimental:
         print("defina IPSIS_T8_EXPERIMENTAL=1 (RN-408)")
         return 2
-    chave = chave_do_provedor(carregar_ambiente())
+    ambiente = load_environment()
+    chave = provider_key_env(ambiente)
     if not os.environ.get(chave):
         print(f"defina {chave}: o juiz chama o provedor")
         return 2
     if not a.rotulos.exists():
         print(f"{a.rotulos} não existe: rotule a amostra das linhas de base primeiro (RN-802)")
         return 2
-    ambiente = carregar_ambiente()
-    precos = precos_por_modelo(ambiente)
-    if ambiente.llm_modelo not in precos:
+    precos = prices_by_model(ambiente)
+    if ambiente.llm_model not in precos:
         print("defina IPSIS_LLM_PRECO_ENTRADA_USD_MTOK e IPSIS_LLM_PRECO_SAIDA_USD_MTOK (RN-706)")
         return 2
     medidor = MedidorDeRodada(precos)
-    juiz = JuizPorLLM(criar_cliente_llm(ambiente, extracao=False, medidor=medidor.registrar))
-    indice = IndiceBase(SqliteRepositorio.construir(ambiente.dir_base))
+    juiz = JuizPorLLM(create_llm_client(ambiente, extraction=False, meter=medidor.registrar))
+    indice = build_index(ambiente.base_dir)
     r = avaliar_t8(ler_linhas(a.rotulos), juiz, config, texto_oficial=indice.texto_integral)
     r["custo_usd"] = medidor.total_usd
-    data = hoje_no_brasil().isoformat()
+    data = today_in_brazil().isoformat()
     a.saida.mkdir(parents=True, exist_ok=True)
     (a.saida / f"t8-{data}.md").write_text(relatorio_md(r, data), encoding="utf-8")
     print(

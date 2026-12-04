@@ -32,7 +32,7 @@ import html
 import re
 from collections import Counter
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
@@ -44,6 +44,13 @@ from ipsis.dominio import (
     TipoDiploma,
 )
 from ipsis.ingestao.catalogo import EntradaCatalogo
+from ipsis.ingestao.common import (
+    MetadadosDivergentes,
+    MetadadosFonte,
+    RelatorioIngestao,
+    ResultadoConversao,
+    romano_para_int,
+)
 
 Json = Mapping[str, Any]
 
@@ -120,12 +127,6 @@ _DATA_NOME = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
 # RN-107 v1.3: norma retificada e lei vetada, lidas do nome que a fonte dá à versão.
 _RETIFICADA = re.compile(r"^Retifica[çc][ãa]o (?:à|ao|a|da|do) (.+? de \d{2}/\d{2}/\d{4})")
 _VETADA = re.compile(r"\bVeto(?: \w+)* Rejeitado d[ao] (.+? de \d{2}/\d{2}/\d{4})")
-_ROMANO = re.compile(r"^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
-_VALORES_ROMANOS = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
-
-
-class MetadadosDivergentes(ValueError):
-    """RN-103: metadados da fonte não conferem com o catálogo; a ingestão é interrompida."""
 
 
 class _Recusa(Exception):
@@ -135,72 +136,6 @@ class _Recusa(Exception):
         super().__init__(motivo)
         self.motivo = motivo
         self.id_fonte = id_fonte
-
-
-@dataclass(frozen=True, slots=True)
-class MetadadosFonte:
-    """Metadados do diploma como vieram da fonte (RN-103)."""
-
-    urn: str
-    tipo: TipoDiploma | None
-    numero: int | None
-    data: date
-    revogado: bool
-    nome: str
-
-
-@dataclass(slots=True)
-class RelatorioIngestao:
-    """Contagens e problemas de uma ingestão; vai para `dados/base/relatorio_ingestao.json`."""
-
-    diploma_id: str
-    total_dispositivos: int = 0
-    por_nivel: dict[str, int] = field(default_factory=dict)
-    por_status: dict[str, int] = field(default_factory=dict)
-    versoes_judiciais_ignoradas: int = 0
-    excluidos_mp: list[str] = field(default_factory=list)
-    supressoes_fora_de_mp: list[str] = field(default_factory=list)
-    sem_data_alteracao: list[str] = field(default_factory=list)
-    # RN-107: norma alteradora (como na fonte) → data lida no LexML, quando a fonte só traz o ano.
-    datas_pelo_lexml: dict[str, str] = field(default_factory=dict)
-    rotulos_ausentes: list[str] = field(default_factory=list)
-    revogados_com_filhos_vigentes: list[str] = field(default_factory=list)
-    conflitos_artigo_caput: list[str] = field(default_factory=list)
-    deslocados: list[str] = field(default_factory=list)
-    mp_repetidas_pela_lei: list[str] = field(default_factory=list)
-    em_blocos_de_alteracao: list[str] = field(default_factory=list)
-    # Só no adaptador do Planalto (etapa 2b): rótulo repetido (vale a última ocorrência) e
-    # linhas da página que não são dispositivo, por categoria.
-    rotulos_repetidos: list[str] = field(default_factory=list)
-    linhas_fora_de_dispositivo: dict[str, int] = field(default_factory=dict)
-    vigentes_sem_texto: list[str] = field(default_factory=list)
-    rotulos_corrigidos: list[str] = field(default_factory=list)
-    # Anotação com ano digitado errado, corrigida pela tabela `planalto_html.CORRECOES_DE_ANOTACAO`.
-    anotacoes_corrigidas: list[str] = field(default_factory=list)
-    artigos_ausentes: list[int] = field(default_factory=list)
-    # Dispositivos que faltam na sequência dos irmãos (inciso, parágrafo, alínea, item).
-    lacunas_de_sequencia: list[str] = field(default_factory=list)
-    # Rótulo sem ID na RN-303 (ex.: sufixo duplo "359-M-A"): fica fora com os filhos.
-    rotulos_fora_da_rn303: list[str] = field(default_factory=list)
-    # Dispositivos seguidos de tabela (ver `planalto_html.SEM_ROTULO`): a tabela fica fora.
-    tabelas_fora: list[str] = field(default_factory=list)
-    # RN-106: "Parágrafo único" logo antes do "§ 1º" que o renumerou; fica só o § 1º.
-    paragrafos_unicos_renumerados: list[str] = field(default_factory=list)
-    # RN-105 v1.7: dispositivos postos pela fonte numa hierarquia fora da RN-303 (ex.: incisos
-    # dentro de uma alínea), guardados no nível mais próximo: ID na base → posição na fonte.
-    estrutura_fora_do_padrao: dict[str, str] = field(default_factory=dict)
-    # Informativo, não é lacuna: dispositivos cuja anotação de restauração leva à redação
-    # original (RN-107: campos vazios). Ver `planalto_html.RESTAURACOES`.
-    redacao_original_restaurada: int = 0
-    erros: list[str] = field(default_factory=list)
-
-
-@dataclass(frozen=True, slots=True)
-class ResultadoConversao:
-    metadados: MetadadosFonte
-    dispositivos: list[Dispositivo]
-    relatorio: RelatorioIngestao
-    blocos: list[BlocoAlteracao] = field(default_factory=list)
 
 
 # --- Metadados (RN-103) ---------------------------------------------------------------------
@@ -459,17 +394,6 @@ def limpar_texto(texto: str) -> str:
     """Retira marcação embutida (ex.: <span> com remissão) e normaliza espaços."""
     sem_tags = re.sub(r"<[^>]+>", "", texto)
     return re.sub(r"\s+", " ", html.unescape(sem_tags)).strip()
-
-
-def romano_para_int(romano: str) -> int | None:
-    """RN-304: converte romano válido; inválido devolve None."""
-    if not romano or not _ROMANO.match(romano):
-        return None
-    total = 0
-    for atual, seguinte in zip(romano, [*romano[1:], ""], strict=True):
-        valor = _VALORES_ROMANOS[atual]
-        total += -valor if seguinte and _VALORES_ROMANOS[seguinte] > valor else valor
-    return total
 
 
 def _sufixo(letra: str | None) -> str:

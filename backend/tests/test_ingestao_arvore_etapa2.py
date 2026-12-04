@@ -12,13 +12,9 @@ from typing import Any
 import pytest
 
 from ipsis.dominio import BlocoAlteracao, Dispositivo, StatusDispositivo
-from ipsis.ingestao.arvore_normas import (
-    ResultadoConversao,
-    conferir_metadados,
-    converter_arvore,
-    limpar_texto,
-)
+from ipsis.ingestao.arvore_normas import conferir_metadados, converter_arvore, limpar_texto
 from ipsis.ingestao.catalogo import CATALOGO
+from ipsis.ingestao.common import ResultadoConversao
 from tests.conftest import FIXTURES, no_da_fonte, versoes
 from tests.test_ingestao_arvore import (
     _artigo,

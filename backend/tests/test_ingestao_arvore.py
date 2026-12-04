@@ -13,13 +13,9 @@ from typing import Any
 import pytest
 
 from ipsis.dominio import Dispositivo, NivelDispositivo, StatusDispositivo, TipoDiploma
-from ipsis.ingestao.arvore_normas import (
-    MetadadosDivergentes,
-    ResultadoConversao,
-    conferir_metadados,
-    converter_arvore,
-)
+from ipsis.ingestao.arvore_normas import conferir_metadados, converter_arvore
 from ipsis.ingestao.catalogo import CATALOGO
+from ipsis.ingestao.common import MetadadosDivergentes, ResultadoConversao
 from tests.conftest import no_da_fonte, versoes
 
 CC = CATALOGO["CC"]

@@ -22,12 +22,11 @@ from pathlib import Path
 from typing import Any
 
 from avaliacao.modelo import Caso, CitacaoOuro, ler_casos
+from ipsis.assembly import build_index, build_validator
 from ipsis.base.lexml import ConsultaGuardada, ConsultaNormasLexml, ResolverLexml
-from ipsis.base.repositorio import SqliteRepositorio
+from ipsis.clock import today_in_brazil
 from ipsis.config import Config, carregar_config
 from ipsis.dominio import EstadoCitacao, ResultadoValidacao, TipoErro
-from ipsis.ingestao.coleta import hoje_no_brasil
-from ipsis.validador.indice import IndiceBase
 from ipsis.validador.validador import Validador
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -253,9 +252,9 @@ def relatorio_md(r: dict[str, Any], k: Contagens, data: str, casos: Path) -> str
 
 
 def montar_validador(*, rede: bool = False, config: Config | None = None) -> Validador:
-    indice = IndiceBase(SqliteRepositorio.construir(DIR_BASE))
+    """The validator over the versioned base, with the stored LexML answers (RN-806)."""
     guardada = ConsultaGuardada(CONSULTAS, ResolverLexml() if rede else None)
-    return Validador(indice, ConsultaNormasLexml(guardada), config or carregar_config())
+    return build_validator(build_index(DIR_BASE), ConsultaNormasLexml(guardada), config)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -272,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
     casos = ler_casos(a.casos)
     k = avaliar(casos, validador)
     r = resumo(k, config)
-    data = hoje_no_brasil().isoformat()
+    data = today_in_brazil().isoformat()
     if not a.sem_gravar:
         a.saida.mkdir(parents=True, exist_ok=True)
         (a.saida / f"{data}.md").write_text(relatorio_md(r, k, data, a.casos), encoding="utf-8")

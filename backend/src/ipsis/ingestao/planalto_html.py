@@ -39,14 +39,14 @@ from ipsis.dominio import (
     StatusDispositivo,
     TipoDiploma,
 )
-from ipsis.ingestao.arvore_normas import (
+from ipsis.ingestao.catalogo import EntradaCatalogo
+from ipsis.ingestao.common import (
     MetadadosDivergentes,
     MetadadosFonte,
     RelatorioIngestao,
     ResultadoConversao,
     romano_para_int,
 )
-from ipsis.ingestao.catalogo import EntradaCatalogo
 
 CODIFICACAO = "cp1252"
 

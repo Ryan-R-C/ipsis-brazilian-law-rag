@@ -35,6 +35,9 @@ DIPLOMAS_RN: tuple[IdentificacaoDiploma, ...] = (
 # RN-102: diplomas só para diagnóstico, revogados (RN-402, passo 2).
 DIPLOMAS_REVOGADOS = frozenset({"CPC_1973", "CC_1916"})
 
+# RN-101: the statutes in force, in the order of the RN table (candidates of RN-402, step 1e).
+RN_101_ORDER: tuple[str, ...] = tuple(d.id for d in DIPLOMAS_RN if d.id not in DIPLOMAS_REVOGADOS)
+
 
 def diplomas_por_numero(tipo: TipoDiploma, numero: int, ano: int | None) -> list[str]:
     """RN-301: IDs dos diplomas das RN-101/102 com esse tipo e número (e ano, se informado)."""

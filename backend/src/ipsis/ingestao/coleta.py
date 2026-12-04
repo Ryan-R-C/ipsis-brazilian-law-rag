@@ -3,42 +3,15 @@
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
-from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo
 
 import httpx
 
-# RN-104: só valem fontes oficiais (Planalto, Senado, LexML e Câmara).
-DOMINIOS_OFICIAIS = (
-    "planalto.gov.br",
-    "senado.leg.br",
-    "normas.leg.br",
-    "lexml.gov.br",
-    "camara.leg.br",
-)
+from ipsis.clock import today_in_brazil
+from ipsis.official_sources import require_official_source
 
 TIMEOUT_SEGUNDOS = 300.0
-FUSO_FONTES = ZoneInfo("America/Sao_Paulo")
-
-
-def hoje_no_brasil() -> date:
-    """Data corrente no fuso das fontes oficiais (data de coleta, RN-104)."""
-    return datetime.now(FUSO_FONTES).date()
-
-
-class FonteNaoOficial(ValueError):
-    """RN-104: URL fora dos domínios oficiais."""
-
-
-def exigir_fonte_oficial(url: str) -> None:
-    """RN-104: rejeita URL que não seja https de um domínio oficial."""
-    partes = urlsplit(url)
-    host = (partes.hostname or "").lower()
-    oficial = any(host == d or host.endswith("." + d) for d in DOMINIOS_OFICIAIS)
-    if partes.scheme != "https" or not oficial:
-        raise FonteNaoOficial(f"fonte não oficial (RN-104): {url}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,13 +53,13 @@ def baixar(url: str, cache: Path, *, usar_cache: bool = False, hoje: date | None
 
     Com `usar_cache`, reaproveita o bruto já baixado, com a data da coleta original (RN-109).
     """
-    exigir_fonte_oficial(url)
+    require_official_source(url)
     if usar_cache:
         return _ler_cache(url, cache)
 
     resposta = httpx.get(url, timeout=TIMEOUT_SEGUNDOS, follow_redirects=False)
     resposta.raise_for_status()
-    coleta = Coleta(url, resposta.content, hoje or hoje_no_brasil(), _hash(resposta.content))
+    coleta = Coleta(url, resposta.content, hoje or today_in_brazil(), _hash(resposta.content))
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_bytes(coleta.conteudo)
     metadados_do_cache(cache).write_text(
@@ -117,7 +90,7 @@ class FonteLocal:
 
 
 def _ler_local(dir_fontes: Path, registro: dict[str, str]) -> Coleta:
-    exigir_fonte_oficial(registro["url"])
+    require_official_source(registro["url"])
     caminho = dir_fontes / registro["arquivo"]
     if not caminho.is_file():
         raise FonteLocalInvalida(f"arquivo da fonte ausente: {caminho}")

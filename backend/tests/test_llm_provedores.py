@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from ipsis.api.ambiente import ConfiguracaoInvalida, carregar_ambiente
+from ipsis.environment import InvalidConfiguration, load_environment
 from ipsis.llm import RecusaDoModelo, RespostaIncompleta, Uso
 from ipsis.llm.compativel_openai import ClienteCompativelOpenAI
 from ipsis.llm.provedores import PROVEDORES, criar_cliente, provedor
@@ -155,17 +155,17 @@ def test_provedor_pelo_nome_do_ambiente(nome: str, id_: str) -> None:
 
 
 def test_provedor_desconhecido_nao_sobe() -> None:
-    with pytest.raises(ConfiguracaoInvalida):
-        carregar_ambiente({"IPSIS_LLM_PROVEDOR": "Outro"})
+    with pytest.raises(InvalidConfiguration):
+        load_environment({"IPSIS_LLM_PROVEDOR": "Outro"})
 
 
 def test_fora_da_anthropic_o_modelo_e_obrigatorio_e_o_esforco_opcional() -> None:
-    with pytest.raises(ConfiguracaoInvalida):
-        carregar_ambiente({"IPSIS_LLM_PROVEDOR": "OpenAI"})
-    a = carregar_ambiente({"IPSIS_LLM_PROVEDOR": "Kimi", "IPSIS_LLM_MODELO": "modelo-k"})
-    assert a.llm_modelo == a.llm_modelo_extracao == "modelo-k"
-    assert a.llm_esforco == a.llm_esforco_extracao == ""
-    assert a.provedor_llm == "Kimi (Moonshot AI)"  # RN-702: o nome mostrado no aviso
+    with pytest.raises(InvalidConfiguration):
+        load_environment({"IPSIS_LLM_PROVEDOR": "OpenAI"})
+    a = load_environment({"IPSIS_LLM_PROVEDOR": "Kimi", "IPSIS_LLM_MODELO": "modelo-k"})
+    assert a.llm_model == a.llm_extraction_model == "modelo-k"
+    assert a.llm_effort == a.llm_extraction_effort == ""
+    assert a.llm_provider == "Kimi (Moonshot AI)"  # RN-702: o nome mostrado no aviso
 
 
 def test_criar_cliente_escolhe_a_classe_do_provedor() -> None:

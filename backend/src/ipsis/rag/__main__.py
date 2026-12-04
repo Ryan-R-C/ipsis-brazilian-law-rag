@@ -1,27 +1,26 @@
-"""Pré-calcula os embeddings da base para o RAG: `uv run python -m ipsis.rag`.
+"""Precomputes the RAG embeddings of the base: `uv run python -m ipsis.rag`.
 
-Sem isso, a API calcula na primeira subida (cerca de um minuto e meio). O modelo e os vetores
-ficam em `dados/cache/` (fora do git) e são recalculados quando a base muda.
+Without it, the API computes them on first start (about a minute and a half). The model and the
+vectors live in `dados/cache/` (outside git) and are recomputed when the base changes.
 """
 
 import logging
 
-from ipsis.api.ambiente import AmbienteApi, carregar_ambiente
-from ipsis.base.repositorio import SqliteRepositorio
+from ipsis.assembly import build_index
+from ipsis.environment import Environment, load_environment
 from ipsis.rag.busca import BuscaHibrida, EmbutidorFastembed
-from ipsis.validador.indice import IndiceBase
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
-        ambiente = carregar_ambiente()
+        env = load_environment()
     except Exception:
-        ambiente = AmbienteApi("-")  # o provedor só importa para a API (RN-702)
-    indice = IndiceBase(SqliteRepositorio.construir(ambiente.dir_base))
-    embutidor = EmbutidorFastembed(ambiente.modelo_embeddings, ambiente.dir_cache / "modelos")
-    busca = BuscaHibrida(indice, embutidor, dir_cache=ambiente.dir_cache / "rag")
-    print(f"{len(busca.ids)} artigos indexados com {ambiente.modelo_embeddings}")
+        env = Environment("-")  # the provider only matters for the API (RN-702)
+    index = build_index(env.base_dir)
+    embedder = EmbutidorFastembed(env.embedding_model, env.cache_dir / "modelos")
+    search = BuscaHibrida(index, embedder, dir_cache=env.cache_dir / "rag")
+    print(f"{len(search.ids)} artigos indexados com {env.embedding_model}")
 
 
 if __name__ == "__main__":

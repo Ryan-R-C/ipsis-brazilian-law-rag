@@ -16,9 +16,9 @@ import pytest
 from ipsis.base.arquivos import ler_blocos, ler_diplomas, ler_dispositivos
 from ipsis.base.lexml import DatasGuardadas
 from ipsis.dominio import NivelDispositivo, StatusDispositivo, TipoDiploma
-from ipsis.ingestao.arvore_normas import MetadadosDivergentes, MetadadosFonte
 from ipsis.ingestao.catalogo import CATALOGO, Adaptador, EntradaCatalogo
 from ipsis.ingestao.coleta import FonteLocalInvalida, ler_fonte_local
+from ipsis.ingestao.common import MetadadosDivergentes, MetadadosFonte
 from ipsis.ingestao.planalto_html import (
     converter_planalto,
     decodificar,

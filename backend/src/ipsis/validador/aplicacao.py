@@ -16,6 +16,14 @@ class TextoVerificado:
     texto_corrigido: str
 
 
+def count_by_state(results: tuple[ResultadoValidacao, ...]) -> dict[EstadoCitacao, int]:
+    """RN-607: citations per state, every state present (zero when absent)."""
+    counts = dict.fromkeys(EstadoCitacao, 0)
+    for r in results:
+        counts[r.estado] += 1
+    return counts
+
+
 def _intervalo(r: ResultadoValidacao) -> tuple[int, int] | None:
     """Onde a correção entra: o texto entre aspas no T5; o trecho da citação no T3, T4 e T7."""
     c, correcao = r.citacao, r.correcao

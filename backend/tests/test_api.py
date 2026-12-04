@@ -12,12 +12,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ipsis.api import textos
-from ipsis.api.ambiente import AmbienteApi, ConfiguracaoInvalida, carregar_ambiente
 from ipsis.api.limites import LimitePorIP
 from ipsis.api.main import Contexto, criar_app
 from ipsis.api.reportes import Acao, Reportes
 from ipsis.config import Config
 from ipsis.dominio import EstadoCitacao
+from ipsis.environment import Environment, InvalidConfiguration, load_environment
 from ipsis.validador.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
 from ipsis.validador.indice import IndiceBase
 from ipsis.validador.validador import Validador
@@ -42,14 +42,14 @@ def relogio() -> Relogio:
 
 def _contexto(tmp_path: Path, relogio: Relogio, **config: Any) -> Contexto:
     cfg = Config(**config)
-    ambiente = AmbienteApi(
-        PROVEDOR, caminho_reportes=tmp_path / "r.sqlite", dir_frontend=tmp_path / "sem"
+    ambiente = Environment(
+        PROVEDOR, reports_path=tmp_path / "r.sqlite", frontend_dir=tmp_path / "sem"
     )
     return Contexto(
         Validador(IndiceBase(_repo()), ConsultaFalsa(None), cfg),
         ambiente,
         LimitePorIP(cfg.limite_requisicoes_por_ip_dia, relogio),
-        Reportes(ambiente.caminho_reportes),
+        Reportes(ambiente.reports_path),
         relogio,
     )
 
@@ -93,11 +93,11 @@ def test_rn603_rn604_rn702_base(cliente: TestClient) -> None:
 
 
 def test_rn702_api_nao_sobe_sem_provedor() -> None:
-    with pytest.raises(ConfiguracaoInvalida):
-        carregar_ambiente({})
-    with pytest.raises(ConfiguracaoInvalida):
-        carregar_ambiente({"IPSIS_LLM_PROVEDOR": "  "})
-    assert carregar_ambiente({"IPSIS_LLM_PROVEDOR": "anthropic"}).provedor_llm == "Anthropic"
+    with pytest.raises(InvalidConfiguration):
+        load_environment({})
+    with pytest.raises(InvalidConfiguration):
+        load_environment({"IPSIS_LLM_PROVEDOR": "  "})
+    assert load_environment({"IPSIS_LLM_PROVEDOR": "anthropic"}).llm_provider == "Anthropic"
 
 
 def test_rn607_resumo_conta_por_estado(cliente: TestClient) -> None:
@@ -170,7 +170,7 @@ def test_rn704_x_forwarded_for_so_com_proxy_confiavel(tmp_path: Path, relogio: R
     assert cliente.post("/api/verificar", json={"texto": "a"}, headers=outro).status_code == 429
 
     ctx = _contexto(tmp_path, relogio, limite_requisicoes_por_ip_dia=1)
-    ctx.ambiente = AmbienteApi(PROVEDOR, confiar_proxy=True, dir_frontend=tmp_path / "sem")
+    ctx.ambiente = Environment(PROVEDOR, trust_proxy=True, frontend_dir=tmp_path / "sem")
     cliente = TestClient(criar_app(ctx))
     um = {"X-Forwarded-For": "9.9.9.9, 1.1.1.1"}
     dois = {"X-Forwarded-For": "9.9.9.9, 2.2.2.2"}
@@ -287,7 +287,7 @@ def test_rn704_corpo_chunked_tambem_tem_limite(tmp_path: Path, relogio: Relogio)
 
 def test_rn704_ipv6_conta_por_bloco_64(tmp_path: Path, relogio: Relogio) -> None:
     ctx = _contexto(tmp_path, relogio, limite_requisicoes_por_ip_dia=1)
-    ctx.ambiente = AmbienteApi(PROVEDOR, confiar_proxy=True, dir_frontend=tmp_path / "sem")
+    ctx.ambiente = Environment(PROVEDOR, trust_proxy=True, frontend_dir=tmp_path / "sem")
     cliente = TestClient(criar_app(ctx))
 
     def post(ip: str) -> int:
