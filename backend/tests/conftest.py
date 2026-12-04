@@ -39,12 +39,16 @@ class ConsultaLexmlFalsa:
 
 
 @pytest.fixture(scope="session")
-def indice_base() -> IndiceBase:
+def indice_base() -> Iterator[IndiceBase]:
     """The validator's view of the versioned base (`dados/base/`), built once per session.
     Shared: tests must not change it; a test that needs other provisions builds its own."""
     from ipsis.assembly import build_index
 
-    return build_index(DIR_BASE)
+    index = build_index(DIR_BASE)
+    provisions, statutes = dict(index.dispositivos), dict(index.diplomas)
+    yield index
+    # Shared: a test that changed it would contaminate the others without notice.
+    assert index.dispositivos == provisions and index.diplomas == statutes, "indice_base mudou"
 
 
 def _lista(x: Any) -> list[Any]:

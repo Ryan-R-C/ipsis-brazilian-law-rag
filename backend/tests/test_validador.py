@@ -652,28 +652,23 @@ def test_rn608_explicacao_tem_ate_200_caracteres(indice: IndiceBase) -> None:
 # --- v1.6 na base real ------------------------------------------------------------------------
 
 
-@pytest.fixture
-def indice_real(indice_base: IndiceBase) -> IndiceBase:
-    return indice_base
-
-
-def test_rn402_v16_casos_da_revisao_na_base_real(indice_real: IndiceBase) -> None:
+def test_rn402_v16_casos_da_revisao_na_base_real(indice_base: IndiceBase) -> None:
     """CP, art. 359-M-A (sufixo encadeado) e CLT, art. 652 (incisos da alínea a). O texto citado
     vem da base, nunca digitado (RN-806)."""
     from ipsis.citations.extracao import extrair_por_regra
     from ipsis.citations.normalizacao import normalizar
 
-    v = _validador(indice_real, consulta=None)
+    v = _validador(indice_base, consulta=None)
     (c,) = extrair_por_regra("O art. 359-M-A do CP diz.")
     r = v.validar(normalizar(c, hoje=BASE))
     assert (r.estado, r.avisos) == (C.FORA_DA_BASE, (Aviso.VERIFICACAO_INCOMPLETA,))
-    vizinho = indice_real.dispositivos["CP:art359N"].texto
+    vizinho = indice_base.dispositivos["CP:art359N"].texto
     for escrito in ("359-M–A", "359-M -A", "359-M-AB"):  # nunca CORRIGIDA para o vizinho
         (c,) = extrair_por_regra(f"O CP, art. {escrito}, diz “{vizinho}”.")
         r = v.validar(normalizar(c, hoje=BASE))
         assert (r.estado, r.correcao) == (C.FORA_DA_BASE, None), escrito
-    assert set(indice_real.estrutura_fora_do_padrao) == {f"CLT:art652.inc{i}" for i in range(1, 6)}
-    d = indice_real.dispositivos
+    assert set(indice_base.estrutura_fora_do_padrao) == {f"CLT:art652.inc{i}" for i in range(1, 6)}
+    d = indice_base.dispositivos
     inc1, inc2 = d["CLT:art652.inc1"].texto, d["CLT:art652.inc2"].texto
     alia = d["CLT:art652.alia"].texto
     casos = [  # (escrito, texto citado, estado, erros, candidatos)

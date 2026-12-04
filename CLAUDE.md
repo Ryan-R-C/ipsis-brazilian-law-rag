@@ -146,7 +146,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 
 ### Erros, logs e privacidade (RN-701)
 
-- **O log registra só o tipo da exceção** (`type(exc).__name__`), nunca a mensagem, `str(exc)` nem o traceback, porque eles podem conter texto do usuário. Isso vale por um helper único, `ipsis.privacy.log_failure`; um teste barra `log.warning`/`log.error` direto e `exc_info` em `src/` e `avaliacao/`.
+- **O log registra só o tipo da exceção** (`type(exc).__name__`), nunca a mensagem, `str(exc)` nem o traceback, porque eles podem conter texto do usuário. Isso vale por um helper único, `ipsis.privacy.log_failure`, com a mensagem sempre constante. `tests/test_privacy.py` varre `src/` e `avaliacao/` e barra log de falha fora dele, `exc_info`/`stack_info` e `info`/`debug` com argumento que não seja constante ou contagem.
 - **Respostas de erro da API** usam textos fixos de `api/textos.py` e não repetem a entrada.
 - **Falha externa degrada, não derruba:**
   - LexML indisponível → `None` → VERIFICACAO_INCOMPLETA;
@@ -165,7 +165,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 
 - O nome do teste cita a RN (`test_rnXXX_...`).
 - Texto legal só vem dos recortes ou da base (RN-806).
-- Testes sobre a base real usam o índice de escopo de sessão `indice_base` do `conftest.py`, que nenhum teste altera. As versões falsas compartilhadas (`ConsultaFalsa`, `ConsultaLexmlFalsa`) também ficam lá. Testes que dependem do cache da fonte são marcados com `fonte` e pulam sem ele.
+- Testes sobre a base real usam o índice de escopo de sessão `indice_base` do `conftest.py`, que nenhum teste pode alterar (o fixture confere no fim da sessão). As versões falsas compartilhadas (`ConsultaFalsa`, `ConsultaLexmlFalsa`) também ficam lá. Testes que dependem do cache da fonte são marcados com `fonte` e pulam sem ele.
 - Cada bug corrigido ganha um teste que falhava antes.
 
 ### Glossário (português → inglês no código)
