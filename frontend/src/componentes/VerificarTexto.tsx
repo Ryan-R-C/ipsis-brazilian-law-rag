@@ -5,67 +5,67 @@ import { TEXTOS } from "../textos";
 import { PainelResultado } from "./PainelResultado";
 import { Selo } from "./Selo";
 
-// RN-505: sem regeneração; o texto só muda nas correções marcadas. O texto do usuário fica só
-// na memória da página, fora do histórico (RN-701, RN-705).
+// RN-505: no regeneration; the text only changes in the marked corrections. The user's text stays
+// only in the page's memory, out of the history (RN-701, RN-705).
 export function VerificarTexto({ base }: { base: RespostaBase }) {
-  const [texto, setTexto] = useState("");
-  const [enviado, setEnviado] = useState("");
-  const [resultado, setResultado] = useState<RespostaVerificar | null>(null);
-  const [rodada, setRodada] = useState(0);
-  const [conferindo, setConferindo] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const tamanho = contarCaracteres(texto); // como o backend conta (RN-704)
-  const longo = tamanho > base.limite_caracteres;
+  const [text, setText] = useState("");
+  const [sentText, setSentText] = useState("");
+  const [result, setResult] = useState<RespostaVerificar | null>(null);
+  const [round, setRound] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const length = contarCaracteres(text); // as the backend counts (RN-704)
+  const tooLong = length > base.limite_caracteres;
 
-  const enviar = async (ev: FormEvent) => {
+  const submit = async (ev: FormEvent) => {
     ev.preventDefault();
-    if (!texto.trim() || longo) return;
-    setConferindo(true);
-    setErro(null);
+    if (!text.trim() || tooLong) return;
+    setChecking(true);
+    setError(null);
     try {
-      const r = await verificar(texto);
-      setEnviado(texto);
-      setResultado(r);
-      setRodada((n) => n + 1);
+      const r = await verificar(text);
+      setSentText(text);
+      setResult(r);
+      setRound((n) => n + 1);
     } catch (e) {
-      setErro((e as Error).message);
+      setError((e as Error).message);
     } finally {
-      setConferindo(false);
+      setChecking(false);
     }
   };
 
   return (
     <div className="verificar">
-      <form onSubmit={enviar} className="entrada">
+      <form onSubmit={submit} className="entrada">
         <label htmlFor="texto">{TEXTOS.rotuloEntrada}</label>
         {/* RN-702 */}
         <p className="aviso-privacidade">{base.aviso_privacidade}</p>
-        {/* RN-706: com o LLM desligado, a extração é só por regras. */}
+        {/* RN-706: with the LLM off, extraction is by rules only. */}
         {!base.extracao_llm && <p className="aviso-llm">{TEXTOS.soRegras}</p>}
         <textarea
           id="texto"
-          value={texto}
+          value={text}
           placeholder={TEXTOS.marcador}
-          onChange={(e) => setTexto(e.target.value)}
+          onChange={(e) => setText(e.target.value)}
           rows={10}
         />
         <div className="entrada-rodape">
-          <span className={longo ? "contador excedido" : "contador"} aria-live="polite">
-            {TEXTOS.caracteres(tamanho, base.limite_caracteres)}
+          <span className={tooLong ? "contador excedido" : "contador"} aria-live="polite">
+            {TEXTOS.caracteres(length, base.limite_caracteres)}
           </span>
-          <button type="submit" disabled={conferindo || !texto.trim() || longo}>
-            {conferindo ? TEXTOS.verificando : TEXTOS.botaoVerificar}
+          <button type="submit" disabled={checking || !text.trim() || tooLong}>
+            {checking ? TEXTOS.verificando : TEXTOS.botaoVerificar}
           </button>
         </div>
       </form>
 
-      {conferindo && (
+      {checking && (
         <p role="status">
           <Selo estado="CONFERINDO" />
         </p>
       )}
-      {erro && <p role="alert" className="erro">{erro}</p>}
-      {resultado && <PainelResultado key={rodada} base={base} texto={enviado} resultado={resultado} />}
+      {error && <p role="alert" className="erro">{error}</p>}
+      {result && <PainelResultado key={round} base={base} text={sentText} result={result} />}
     </div>
   );
 }

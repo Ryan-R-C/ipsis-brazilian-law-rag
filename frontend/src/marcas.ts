@@ -1,13 +1,13 @@
 import type { Citacao, Estado } from "./api";
 
 export interface Marca {
-  inicio: number;
-  fim: number;
-  indices: number[]; // citações que dividem o trecho (itens de lista)
-  tipo: "citacao" | "texto_citado";
+  start: number;
+  end: number;
+  indices: number[]; // citations that share the span (list items)
+  kind: "citation" | "quoted_text";
 }
 
-const GRAVIDADE: Record<Estado, number> = {
+const SEVERITY: Record<Estado, number> = {
   DIVERGENTE: 4,
   CORRIGIDA: 3,
   FORA_DA_BASE: 2,
@@ -15,60 +15,62 @@ const GRAVIDADE: Record<Estado, number> = {
   REFERENCIA_GENERICA: 0,
 };
 
-/** Estado mostrado num trecho com vários itens: o que pede mais atenção. */
+/** State shown on a span with several items: the one that needs the most attention. */
 export function estadoDoGrupo(citacoes: Citacao[], indices: number[]): Estado {
   return indices
     .map((i) => citacoes[i].estado)
-    .reduce((a, b) => (GRAVIDADE[b] > GRAVIDADE[a] ? b : a));
+    .reduce((a, b) => (SEVERITY[b] > SEVERITY[a] ? b : a));
 }
 
-/** Trechos a marcar no texto, em ordem e sem sobreposição. A correção do T5 marca o texto
- * entre aspas, à parte do trecho da citação. */
+/** Spans to mark in the text, in order and without overlap. The T5 correction marks the quoted
+ * text, apart from the citation's span. */
 export function marcas(citacoes: Citacao[]): Marca[] {
-  const porChave = new Map<string, Marca>();
+  const byKey = new Map<string, Marca>();
   citacoes.forEach((c, i) => {
-    const chave = `${c.inicio}:${c.fim}`;
-    const m = porChave.get(chave) ?? { inicio: c.inicio, fim: c.fim, indices: [], tipo: "citacao" };
+    const key = `${c.inicio}:${c.fim}`;
+    const m = byKey.get(key) ?? { start: c.inicio, end: c.fim, indices: [], kind: "citation" };
     m.indices.push(i);
-    porChave.set(chave, m);
+    byKey.set(key, m);
     const corr = c.correcao;
     if (corr && (corr.inicio !== c.inicio || corr.fim !== c.fim)) {
-      porChave.set(`t${i}`, { inicio: corr.inicio, fim: corr.fim, indices: [i], tipo: "texto_citado" });
+      byKey.set(`t${i}`, { start: corr.inicio, end: corr.fim, indices: [i], kind: "quoted_text" });
     }
   });
-  const ordenadas = [...porChave.values()].sort((a, b) => a.inicio - b.inicio || b.fim - a.fim);
-  const saida: Marca[] = [];
-  let fim = 0;
-  for (const m of ordenadas) {
-    if (m.inicio < fim) continue; // sobreposta: a citação continua na lista abaixo do texto
-    saida.push(m);
-    fim = m.fim;
+  const sorted = [...byKey.values()].sort((a, b) => a.start - b.start || b.end - a.end);
+  const out: Marca[] = [];
+  let end = 0;
+  for (const m of sorted) {
+    if (m.start < end) continue; // overlapping: the citation stays in the list below the text
+    out.push(m);
+    end = m.end;
   }
-  return saida;
+  return out;
 }
 
-/** Quantos caracteres o backend conta (code points, como `len()` no Python). */
+/** How many characters the backend counts (code points, like Python's `len()`). */
 export function contarCaracteres(texto: string): number {
   let n = 0;
   for (const _ of texto) n++;
   return n;
 }
 
-/** As posições da API são em code points; `String.slice` usa unidades UTF-16. Um emoji antes
- * de uma citação deslocaria as marcas sem esta conversão. */
+/** API positions are in code points; `String.slice` uses UTF-16 units. Without this conversion,
+ * an emoji before a citation would shift the marks. */
 export function paraUtf16(texto: string, citacoes: Citacao[]): Citacao[] {
-  const mapa: number[] = [];
+  const map: number[] = [];
   let u = 0;
   for (const ch of texto) {
-    mapa.push(u);
+    map.push(u);
     u += ch.length;
   }
-  mapa.push(u);
-  const conv = (p: number) => mapa[Math.min(p, mapa.length - 1)];
+  map.push(u);
+  const convert = (p: number) => map[Math.min(p, map.length - 1)];
   return citacoes.map((c) => ({
     ...c,
-    inicio: conv(c.inicio),
-    fim: conv(c.fim),
-    correcao: c.correcao ? { ...c.correcao, inicio: conv(c.correcao.inicio), fim: conv(c.correcao.fim) } : null,
+    inicio: convert(c.inicio),
+    fim: convert(c.fim),
+    correcao: c.correcao
+      ? { ...c.correcao, inicio: convert(c.correcao.inicio), fim: convert(c.correcao.fim) }
+      : null,
   }));
 }

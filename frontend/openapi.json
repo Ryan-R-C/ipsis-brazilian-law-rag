@@ -1,0 +1,693 @@
+{
+  "components": {
+    "schemas": {
+      "Acao": {
+        "enum": [
+          "ACEITAR",
+          "REPORTAR"
+        ],
+        "title": "Acao",
+        "type": "string"
+      },
+      "CitacaoSaida": {
+        "properties": {
+          "avisos": {
+            "items": {
+              "$ref": "#/components/schemas/Nomeado"
+            },
+            "title": "Avisos",
+            "type": "array"
+          },
+          "candidatos": {
+            "items": {
+              "$ref": "#/components/schemas/DispositivoDetalhe"
+            },
+            "title": "Candidatos",
+            "type": "array"
+          },
+          "correcao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CorrecaoSaida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dispositivo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DispositivoDetalhe"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "erros": {
+            "items": {
+              "$ref": "#/components/schemas/Nomeado"
+            },
+            "title": "Erros",
+            "type": "array"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCitacao"
+          },
+          "explicacao": {
+            "title": "Explicacao",
+            "type": "string"
+          },
+          "fim": {
+            "title": "Fim",
+            "type": "integer"
+          },
+          "inicio": {
+            "title": "Inicio",
+            "type": "integer"
+          },
+          "metodo_extracao": {
+            "$ref": "#/components/schemas/MetodoExtracao"
+          },
+          "rotulo": {
+            "title": "Rotulo",
+            "type": "string"
+          },
+          "trecho": {
+            "title": "Trecho",
+            "type": "string"
+          }
+        },
+        "required": [
+          "inicio",
+          "fim",
+          "trecho",
+          "metodo_extracao",
+          "estado",
+          "rotulo",
+          "erros",
+          "avisos",
+          "explicacao",
+          "dispositivo",
+          "correcao",
+          "candidatos"
+        ],
+        "title": "CitacaoSaida",
+        "type": "object"
+      },
+      "CorrecaoSaida": {
+        "description": "RN-502: original e novo; `inicio` e `fim` dizem onde o original está no texto enviado.",
+        "properties": {
+          "dispositivo_id": {
+            "title": "Dispositivo Id",
+            "type": "string"
+          },
+          "fim": {
+            "title": "Fim",
+            "type": "integer"
+          },
+          "inicio": {
+            "title": "Inicio",
+            "type": "integer"
+          },
+          "motivo": {
+            "$ref": "#/components/schemas/TipoErro"
+          },
+          "novo": {
+            "title": "Novo",
+            "type": "string"
+          },
+          "original": {
+            "title": "Original",
+            "type": "string"
+          }
+        },
+        "required": [
+          "original",
+          "novo",
+          "motivo",
+          "dispositivo_id",
+          "inicio",
+          "fim"
+        ],
+        "title": "CorrecaoSaida",
+        "type": "object"
+      },
+      "Diploma": {
+        "properties": {
+          "data_coleta": {
+            "format": "date",
+            "title": "Data Coleta",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "url",
+          "data_coleta"
+        ],
+        "title": "Diploma",
+        "type": "object"
+      },
+      "DispositivoDetalhe": {
+        "description": "RN-602: texto oficial e link para a fonte.",
+        "properties": {
+          "diploma": {
+            "title": "Diploma",
+            "type": "string"
+          },
+          "escrito": {
+            "title": "Escrito",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "linhas": {
+            "items": {
+              "$ref": "#/components/schemas/Linha"
+            },
+            "title": "Linhas",
+            "type": "array"
+          },
+          "linhas_omitidas": {
+            "default": 0,
+            "title": "Linhas Omitidas",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusDispositivo"
+          },
+          "url_fonte": {
+            "title": "Url Fonte",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "escrito",
+          "diploma",
+          "status",
+          "url_fonte",
+          "linhas"
+        ],
+        "title": "DispositivoDetalhe",
+        "type": "object"
+      },
+      "EstadoCitacao": {
+        "description": "RN seção 4, `ResultadoValidacao.estado`; RN-601.",
+        "enum": [
+          "CONFERIDA",
+          "CORRIGIDA",
+          "DIVERGENTE",
+          "FORA_DA_BASE",
+          "REFERENCIA_GENERICA"
+        ],
+        "title": "EstadoCitacao",
+        "type": "string"
+      },
+      "EstadoRotulado": {
+        "properties": {
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCitacao"
+          },
+          "rotulo": {
+            "title": "Rotulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "estado",
+          "rotulo"
+        ],
+        "title": "EstadoRotulado",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Linha": {
+        "description": "Um dispositivo do texto oficial: o rótulo, o texto e a profundidade abaixo do citado.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "nivel": {
+            "title": "Nivel",
+            "type": "integer"
+          },
+          "rotulo": {
+            "title": "Rotulo",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rotulo",
+          "texto",
+          "nivel"
+        ],
+        "title": "Linha",
+        "type": "object"
+      },
+      "MetodoExtracao": {
+        "description": "RN-201.",
+        "enum": [
+          "REGRA",
+          "LLM"
+        ],
+        "title": "MetodoExtracao",
+        "type": "string"
+      },
+      "Nomeado": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo",
+          "nome"
+        ],
+        "title": "Nomeado",
+        "type": "object"
+      },
+      "PedidoPerguntar": {
+        "additionalProperties": false,
+        "properties": {
+          "pergunta": {
+            "title": "Pergunta",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pergunta"
+        ],
+        "title": "PedidoPerguntar",
+        "type": "object"
+      },
+      "PedidoReporte": {
+        "additionalProperties": false,
+        "description": "RN-703: só estes campos; nenhum texto.",
+        "properties": {
+          "acao": {
+            "$ref": "#/components/schemas/Acao"
+          },
+          "dispositivo_id": {
+            "maxLength": 80,
+            "pattern": "^[A-Z0-9_]+:[A-Za-z0-9.]+$",
+            "title": "Dispositivo Id",
+            "type": "string"
+          },
+          "erros": {
+            "items": {
+              "$ref": "#/components/schemas/TipoErro"
+            },
+            "maxItems": 9,
+            "title": "Erros",
+            "type": "array"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoCitacao"
+          }
+        },
+        "required": [
+          "dispositivo_id",
+          "estado",
+          "erros",
+          "acao"
+        ],
+        "title": "PedidoReporte",
+        "type": "object"
+      },
+      "PedidoVerificar": {
+        "additionalProperties": false,
+        "properties": {
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "texto"
+        ],
+        "title": "PedidoVerificar",
+        "type": "object"
+      },
+      "RespostaBase": {
+        "properties": {
+          "aviso_llm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso Llm"
+          },
+          "aviso_privacidade": {
+            "title": "Aviso Privacidade",
+            "type": "string"
+          },
+          "aviso_resultados": {
+            "title": "Aviso Resultados",
+            "type": "string"
+          },
+          "data_base": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Base"
+          },
+          "diplomas": {
+            "items": {
+              "$ref": "#/components/schemas/Diploma"
+            },
+            "title": "Diplomas",
+            "type": "array"
+          },
+          "estados": {
+            "items": {
+              "$ref": "#/components/schemas/EstadoRotulado"
+            },
+            "title": "Estados",
+            "type": "array"
+          },
+          "extracao_llm": {
+            "title": "Extracao Llm",
+            "type": "boolean"
+          },
+          "limite_caracteres": {
+            "title": "Limite Caracteres",
+            "type": "integer"
+          },
+          "perguntar_disponivel": {
+            "title": "Perguntar Disponivel",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "data_base",
+          "diplomas",
+          "estados",
+          "aviso_resultados",
+          "aviso_privacidade",
+          "limite_caracteres",
+          "perguntar_disponivel",
+          "extracao_llm",
+          "aviso_llm"
+        ],
+        "title": "RespostaBase",
+        "type": "object"
+      },
+      "RespostaVerificar": {
+        "properties": {
+          "citacoes": {
+            "items": {
+              "$ref": "#/components/schemas/CitacaoSaida"
+            },
+            "title": "Citacoes",
+            "type": "array"
+          },
+          "data_base": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Base"
+          },
+          "resumo": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/EstadoCitacao"
+            },
+            "title": "Resumo",
+            "type": "object"
+          },
+          "texto_corrigido": {
+            "title": "Texto Corrigido",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data_base",
+          "resumo",
+          "citacoes",
+          "texto_corrigido"
+        ],
+        "title": "RespostaVerificar",
+        "type": "object"
+      },
+      "StatusDispositivo": {
+        "description": "RN-106.",
+        "enum": [
+          "VIGENTE",
+          "REVOGADO",
+          "VETADO"
+        ],
+        "title": "StatusDispositivo",
+        "type": "string"
+      },
+      "TipoErro": {
+        "description": "RN seção 2.",
+        "enum": [
+          "T1",
+          "T2",
+          "T3",
+          "T4",
+          "T5",
+          "T6",
+          "T7",
+          "T8",
+          "T9"
+        ],
+        "title": "TipoErro",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Ipsis",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/base": {
+      "get": {
+        "description": "RN-109, RN-601, RN-603, RN-604, RN-702.",
+        "operationId": "base_api_base_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaBase"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Base"
+      }
+    },
+    "/api/perguntar": {
+      "post": {
+        "description": "RN-606: resposta em SSE (texto, conferindo, resultado, regenerando, final). RN-704 e\nRN-706. RN-701: a pergunta e a resposta não vão para log.",
+        "operationId": "perguntar_api_perguntar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoPerguntar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Perguntar"
+      }
+    },
+    "/api/reportes": {
+      "post": {
+        "description": "RN-703.",
+        "operationId": "reportar_api_reportes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoReporte"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reportar"
+      }
+    },
+    "/api/verificar": {
+      "post": {
+        "description": "RN-505 (sem regeneração) e RN-704. RN-706: com o teto atingido, só regras.",
+        "operationId": "verificar_api_verificar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoVerificar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaVerificar"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verificar"
+      }
+    }
+  }
+}

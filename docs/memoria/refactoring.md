@@ -58,6 +58,38 @@ The review found nothing blocking. Its suggestions were applied as tests:
 
 Left as is: `avaliacao/rodar.py` now imports `ipsis.assembly`, which pulls `fastapi` and the LLM modules into the deterministic evaluation without calling them. Splitting the validator wiring from the LLM wiring is an option for phase 2.
 
+## Phase 2: API in modules (04/12/2026)
+
+- `api/main.py` only wires the app. `criar_app`, `criar_app_padrao` and `Contexto` stay importable from it.
+- New modules: `context.py` (`Contexto`, `ask_available`), `middleware.py` (`BodySizeLimit`, RN-704; `ErrorsWithoutText`, RN-701), `request_limits.py` (`client_ip`, `refuse_over_limit`), `serialization.py` (`VerificationSerializer`) and `routes/` with one `APIRouter` per endpoint, included in the old order.
+- Each provision's detail is built once per response, cached by ID (`test_rn602_detail_built_once_per_response`).
+- The 413 text moved to `api/textos.py` (`CORPO_GRANDE_DEMAIS`), same wording.
+- Safety net: the OpenAPI schema and the smoke-test responses (base, verificar, 413, 422, 503) are byte-identical before and after. Route function names and docstrings stay in Portuguese, because FastAPI builds operation IDs and descriptions from them.
+- The two RN-701 log lines now come from the loggers `ipsis.api.middleware` and `ipsis.api.routes.ask`; the messages are the same, and nothing configures loggers by name.
+## Phase 7: frontend (04/12/2026)
+
+- **API types from OpenAPI.** `frontend/scripts/api-types.mjs` builds the app with `criar_app_padrao()` (smoke-test env), writes `frontend/openapi.json` (sorted keys) and generates `frontend/src/api.gen.ts` with `openapi-typescript` (pinned). `api.ts` re-exports the generated types under the old names.
+  - `npm run gen:api` regenerates; `check:api` (uv + Node) fails when either file is stale; `check:api:types` (Node only) checks `api.gen.ts` against the committed `openapi.json`. CI runs both.
+  - The schema carries the route and model docstrings as descriptions, so changing a route docstring or function name means running `gen:api`.
+  - Kept hand-written: the SSE events of `/api/perguntar` (not in the schema) and the report body (the frontend sends error codes typed as `string`).
+  - `resumo` is narrowed to `Partial<Record<Estado, number>>`; `Correcao.motivo` became `TipoErro`.
+- **Perguntar.** The stream state is a reducer in `hooks/useAskStream.ts`; the form and history state are a second reducer in `Perguntar.tsx`. The rendered DOM was compared byte for byte with main's at 8 points of both tabs.
+- Internals translated; every exported name, the test files and the CSS classes stay for phase 8.
+## Phase 3: validator (04/12/2026)
+
+- `validator/outcomes.py`: `incomplete_out_of_base` (FORA_DA_BASE with VERIFICACAO_INCOMPLETA, formerly built in four places: 1c, statute not ingested, chained suffix, nonstandard structure) and `demote_correction` (CORRIGIDA → DIVERGENTE). The latter replaces the three demotion helpers, including `_sem_correcao`; each caller passes its own reason (CORRECAO_LLM, CORRECAO_EM_LISTA, CORRECAO_NAO_APLICAVEL), and the list case passes the target as written in the correction.
+- One method per RN-402 step, called in the rule's order. The chain of deciding checks compares with `is not None`, never truthiness, so a future `__len__` on `ResultadoValidacao` cannot skip a step.
+- Safety net: every validator result compared field by field on 880+ texts (main vs branch), identical; `resumo.json` identical.
+- Review (revisor-rn): nothing blocking. Applied: explicit `is not None` chain, an explicit raise instead of `assert` in `demote_correction`, and the three demotion tests now pin their explanation reason.
+- Left: step 7 builds the "Alterado nos últimos {n} dias." text inline; the same text exists as a supplement in `explicacoes.py`.
+## Phase 5: extraction (04/12/2026)
+
+- `_extrair_paragrafo` (complexity 25) became the private class `_ParagraphExtractor`. `extract()` calls the six steps in the original order: chains with the statute after them, statutes before a chain, statute shared by a list, inheritance (RN-204), quoted text (RN-206, `_quoted_text`) and citations. The LLM checks (`_check_llm_item`, `_quoted_text_position`) and `_has_uncovered_hint` were split out; the highest complexity left in the file is 10.
+- Tests in `test_citacoes_extracao.py` keep their `test_rnXXX_` prefix, with the rest in English; inputs unchanged.
+- An invalid LLM response now logs the type `_InvalidFormat` (was `_FormatoInvalido`).
+- Safety net: extraction output compared on more than 30,000 texts (tests, evaluation set, questions, every provision text), identical; round-trip tests pass; `resumo.json` identical.
+- Review (revisor-rn): nothing blocking, confirmed by its own differential run on 47,785 texts. Applied: `_Span` made private and step 5 became the method `_quoted_text`.
+- Found on main, fixed in its own PR: a provision at the very end of a text followed by a space raised `IndexError` (`/api/verificar` answered 500).
 ## Phase 4: Planalto adapter as a package (04/12/2026)
 
 - `ingestion/planalto_html/` replaces the 1,428-line module: `page` (cp1252 decoding, `html.parser`; not `html.py`, which would shadow the standard library), `labels`, `annotations`, `metadata`, `tables` (the closed tables, data and decision comments unchanged), `converter` and `provisions`. Every public name is re-exported by the package's `__init__.py`.
