@@ -209,12 +209,13 @@ Decisões do usuário sobre as três lacunas da v1.6 (todas na opção recomenda
 
 ## Parágrafos de continuação (RN-105, 04/12/2026)
 
-- **Achado:** no CC/1916 e no CPC/1973, um artigo ou parágrafo às vezes tem um segundo parágrafo sem rótulo (ou a linha "Excetuam-se:" antes dos incisos). O adaptador o tratava como epígrafe e o descartava, e o texto ficava truncado. Nos seis vigentes do Planalto, as linhas sem rótulo logo depois de um dispositivo são todas epígrafes (conferido por script).
+- **Achado:** no CC/1916 e no CPC/1973, um artigo ou parágrafo às vezes tem um segundo parágrafo sem rótulo (ou a linha "Excetuam-se:" antes dos incisos). O adaptador o tratava como epígrafe e o descartava, e o texto ficava truncado. Nos seis vigentes do Planalto, fora as continuações depois de "…:" que já estavam na tabela (CPP, arts. 472 e 483, § 2º; CLT, art. 674), as linhas sem rótulo logo depois de um dispositivo são todas epígrafes (conferido por script).
 - **Regra:** a tabela fechada `SEM_ROTULO` passou a valer também depois de ponto, não só depois de "…:". Cada caso foi conferido na página.
   - `continuacao`: 43 novos no CC/1916 (além dos arts. 178, § 8º, e 194, que já estavam) e 3 no CPC/1973. Junta as linhas até o próximo rótulo; anotação na linha vai para o dispositivo (RN-107).
   - `retificacao`: 3 notas de errata da página no CC/1916 (arts. 10, 137 e 642). Ficam fora do texto, contadas em `nota_de_retificacao`. A errata não é aplicada ao texto.
   - `sem_dono`: 2 linhas entre incisos no CC/1916 (art. 178, § 10, depois do inciso VI; art. 1.081, depois do inciso I), sem dono certo. Ficam fora, contadas em `continuacao_sem_dono`.
   - Fora da tabela, nada muda: depois de "…:" vira erro; depois de ponto, é epígrafe.
+  - Revisão do revisor-rn: sem bloqueante (nos passos 3b e 5b, o texto de diploma revogado nunca é alvo de correção). Ajustes feitos: a continuação só junta linha que termina em pontuação (uma epígrafe solta depois dela fica fora), e errata ou linha sem dono fecha o trecho até o próximo rótulo. A base saiu igual.
 - O CPC/1973, art. 690, § 1º, está na tabela, mas a redação antiga que tinha a linha é substituída pela da Lei 11.382/2006 (vale a última ocorrência). Na base, nada muda.
 - **Efeito:** 45 dispositivos com texto completo (43 no CC/1916, 2 no CPC/1973); ids iguais; vigentes idênticos. Avaliação: 440/440, 75 correções e 0 indevidas; o conjunto injetado sai igual.
 

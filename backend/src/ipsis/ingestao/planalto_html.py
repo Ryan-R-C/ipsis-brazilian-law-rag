@@ -789,8 +789,15 @@ class _Conversor:
             self.fora["hierarquia"] += 1
             return
         if e.continuacao is not None and not e.depois_de_titulo:
-            e.continuacao.textos.append(resto)
-            e.continuacao.anotacoes.extend(anotacoes)
+            if re.search(r"[.;:,]$", resto):
+                e.continuacao.textos.append(resto)
+                e.continuacao.anotacoes.extend(anotacoes)
+                return
+            # Só linha de prosa (termina em pontuação) continua o texto; epígrafe solta logo
+            # depois de uma continuação (sem palavra de título) fica fora, como epígrafe.
+            e.continuacao = None
+            self.fora["sem_rotulo"] += 1
+            e.depois_de_titulo = True
             return
         if e.ultimo and not e.depois_de_titulo and not e.apos_pena:
             # Linha sem rótulo logo depois de um dispositivo: continuação do texto, tabela,
@@ -799,6 +806,7 @@ class _Conversor:
             tratamento = SEM_ROTULO.get(self.diploma_id, {}).get(e.ultimo.id)
             if tratamento in _FORA_CONFERIDO:
                 self.fora[_FORA_CONFERIDO[tratamento]] += 1
+                e.depois_de_titulo = True  # o que vier depois, até o próximo rótulo, fica fora
                 return
             if tratamento == "continuacao":
                 e.continuacao = e.ultimo

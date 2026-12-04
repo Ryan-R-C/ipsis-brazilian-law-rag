@@ -602,6 +602,7 @@ def test_rn105_planalto_paragrafo_de_continuacao_conferido(
             "TESTE:art2.par1": "continuacao",
             "TESTE:art3": "retificacao",
             "TESTE:art4.inc1": "sem_dono",
+            "TESTE:art7": "continuacao",
         },
     )
     r = _converter(
@@ -623,6 +624,10 @@ def test_rn105_planalto_paragrafo_de_continuacao_conferido(
         "Art. 5º Texto P.",
         "Epígrafe Q",
         "Art. 6º Texto R.",
+        "Art. 7º Texto S.",
+        "Linha T.",
+        "Epígrafe U",
+        "Art. 8º Texto V.",
     )
     d = _por_id(r)
     assert d["TESTE:art1"].texto == "Texto A. Linha B. Linha C:"
@@ -633,6 +638,7 @@ def test_rn105_planalto_paragrafo_de_continuacao_conferido(
     assert d["TESTE:art4.inc1"].texto == "texto M;"
     assert d["TESTE:art4"].texto == "Texto L:"
     assert d["TESTE:art5"].texto == "Texto P."
+    assert d["TESTE:art7"].texto == "Texto S. Linha T."  # a epígrafe seguinte fica fora
     fora = r.relatorio.linhas_fora_de_dispositivo
     assert fora["nota_de_retificacao"] == 1 and fora["continuacao_sem_dono"] == 1
     assert not r.relatorio.erros
