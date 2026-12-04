@@ -9,10 +9,10 @@ import sys
 from pathlib import Path
 
 from avaliacao.composicao import problemas_de_composicao, problemas_de_rotulo
-from avaliacao.gerador.lexml import ConsultaGuardada, ResolverLexml
 from avaliacao.gerador.transformacoes import Gerador
 from avaliacao.gerador.trechos import IndiceBase
 from avaliacao.modelo import Caso, gravar_casos
+from ipsis.base.lexml import ConsultaGuardada, ResolverLexml
 from ipsis.config import carregar_config
 
 RAIZ = Path(__file__).resolve().parents[3]

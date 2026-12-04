@@ -1,0 +1,51 @@
+# RN-808: testes e avaliação em todo PR. O PR falha se a contagem de correções indevidas subir
+# em relação ao resumo da avaliação no branch de destino.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  testes-e-avaliacao:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dependências
+        run: uv sync
+
+      - name: Lint e tipos
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy
+
+      - name: Testes
+        run: uv run pytest
+
+      - name: Avaliação (RN-804) comparada com o branch de destino (RN-808)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          referencia="$RUNNER_TEMP/resumo_referencia.json"
+          # Num push, não há destino: só roda a avaliação (o PR já comparou).
+          if [ -n "$BASE_REF" ] && git show "origin/$BASE_REF:backend/avaliacao/relatorios/resumo.json" > "$referencia" 2>/dev/null; then
+            uv run python -m avaliacao.rodar --sem-gravar --comparar-com "$referencia"
+          else
+            echo "Sem resumo de referência em $BASE_REF; rodando sem comparação."
+            uv run python -m avaliacao.rodar --sem-gravar
+          fi

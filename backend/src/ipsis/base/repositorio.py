@@ -31,6 +31,8 @@ def data_da_base(diplomas: Iterable[Diploma]) -> date | None:
 class RepositorioBase(Protocol):
     """Interface usada pelo validador (que não faz I/O direto)."""
 
+    def listar_diplomas(self) -> list[Diploma]: ...
+
     def obter_diploma(self, diploma_id: str) -> Diploma | None: ...
 
     def obter_dispositivo(self, dispositivo_id: str) -> Dispositivo | None: ...
@@ -105,6 +107,10 @@ class SqliteRepositorio:
         if not caminho_db.exists():
             raise FileNotFoundError(caminho_db)
         return cls(sqlite3.connect(caminho_db))
+
+    def listar_diplomas(self) -> list[Diploma]:
+        linhas = self._con.execute("SELECT dados FROM diploma ORDER BY id")
+        return [diploma_de_dict(json.loads(dados)) for (dados,) in linhas]
 
     def obter_diploma(self, diploma_id: str) -> Diploma | None:
         linha = self._con.execute(

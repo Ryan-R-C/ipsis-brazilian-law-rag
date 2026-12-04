@@ -79,7 +79,7 @@ uv run python -m ipsis.ingestao --todos         # reconstrói a base inteira
 uv run python -m ipsis.ingestao --diploma CC --usar-cache   # reconstrói sem baixar de novo
 uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
 uv run python -m avaliacao.gerador              # regenera avaliacao/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
-uv run python -m avaliacao.rodar                # (previsto) grava avaliacao/relatorios/<data>.md
+uv run python -m avaliacao.rodar                # grava avaliacao/relatorios/<data>.md e resumo.json (RN-804); --comparar-com <resumo.json> falha se as indevidas subirem (RN-808)
 uv run fastapi dev src/ipsis/api/main.py        # (previsto)
 
 cd ../frontend && npm install && npm run dev    # (previsto)
@@ -150,6 +150,12 @@ cd ../frontend && npm install && npm run dev    # (previsto)
   - Ida e volta: todo dispositivo da base, nas três formas, volta ao mesmo ID; recall da extração no conjunto injetado = 100%.
   - Pendentes: cliente LLM real (etapa 7); recall em texto livre depende das respostas de LLM rotuladas (RN-802).
   - Próximo passo: etapa 5 (validador e correção, script de avaliação e CI). O validador canoniza `.cpt` (`base.ids.canonizar_id`).
+- 02/12/2026: RN v1.5. **Etapa 5 concluída** (validador e correção, RN-401 a RN-407 e RN-501 a RN-506; avaliação RN-804/805; CI RN-808). Detalhes em `docs/memoria/etapa-5.md`.
+  - `ipsis.validador`: `Validador(IndiceBase(repo), ConsultaNormas, Config)`, com os passos da RN-402 em ordem, o bloqueio por bloco e as explicações por template. `ConsultaNormasLexml` fica em `ipsis.base.lexml`.
+  - RN v1.5 (decisões do usuário): diploma não ingerido vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA; 3a exige que o texto bata com a leitura alternativa; 5c exige o mínimo de palavras; métrica do T5 = M ÷ maior lado; hierarquia impossível com as duas leituras na base vira T7 DIVERGENTE, salvo se o texto citado decidir.
+  - Avaliação: 440/440 iguais ao ouro, 75 correções e 0 indevidas. Isso mede a coerência com as RN, porque o conjunto vem do gerador. O CI compara o `portao_rn808` com o branch de destino.
+  - Pendentes: aplicar as correções ao texto (etapa 6); regeneração e busca semântica nos candidatos (etapa 7); LexML para LC e DL; o "6º da CF" em lista mista vira genérica (extração).
+  - Próximo passo: etapa 6 (API e aba Verificar texto).
 
 ## Fora de escopo agora
 

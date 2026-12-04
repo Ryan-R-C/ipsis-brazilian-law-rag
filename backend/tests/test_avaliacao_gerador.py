@@ -10,13 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from avaliacao.gerador.lexml import (
-    ConsultaGuardada,
-    RespostaLexml,
-    SemConsulta,
-    interpretar,
-    urn_lei,
-)
 from avaliacao.gerador.transformacoes import Gerador, montar_paragrafo
 from avaliacao.gerador.trechos import (
     IndiceBase,
@@ -26,6 +19,13 @@ from avaliacao.gerador.trechos import (
 )
 from avaliacao.modelo import INEXISTENTE, Caso, Transformacao
 from ipsis.base.apelidos import expressoes_do_diploma
+from ipsis.base.lexml import (
+    ConsultaGuardada,
+    RespostaLexml,
+    SemConsulta,
+    interpretar,
+    urn_lei,
+)
 from ipsis.dominio import Dispositivo, EstadoCitacao, NivelDispositivo, StatusDispositivo, TipoErro
 
 V, R = StatusDispositivo.VIGENTE, StatusDispositivo.REVOGADO

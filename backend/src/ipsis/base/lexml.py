@@ -1,4 +1,4 @@
-"""Consulta ao LexML para o T1 e o FORA_DA_BASE do gerador (RN-803).
+"""Consulta ao LexML: T1 e FORA_DA_BASE do gerador (RN-803) e do validador (RN-402, passo 1).
 
 Usa o resolvedor de URN (`/urn/urn:lex:br:federal:lei:{ano};{numero}`): a busca SRU do LexML
 cai na verificação anti-robô a partir da nuvem, mas o resolvedor responde (achado de 01/12/2026).
@@ -14,6 +14,7 @@ from typing import Any, Protocol
 
 import httpx
 
+from ipsis.dominio import TipoDiploma
 from ipsis.ingestao.coleta import exigir_fonte_oficial, hoje_no_brasil
 
 URL_RESOLVER = "https://www.lexml.gov.br/urn/"
@@ -120,3 +121,22 @@ class ConsultaGuardada:
             json.dumps(dict(sorted(dados.items())), ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
+
+
+class ConsultaNormasLexml:
+    """`ConsultaNormas` do validador (RN-402, passo 1) sobre uma `ConsultaLexml`.
+
+    Só leis têm consulta por enquanto; outro tipo, norma sem ano, resposta inconclusiva ou
+    falha na consulta devolvem None, que o validador trata como LexML indisponível (passo 1c).
+    """
+
+    def __init__(self, consulta: ConsultaLexml) -> None:
+        self._consulta = consulta
+
+    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None:
+        if tipo is not TipoDiploma.LEI:
+            return None
+        try:
+            return self._consulta.consultar_lei(numero, ano).existe
+        except Exception:  # RN-503: falha na consulta não decide nada
+            return None
