@@ -90,3 +90,10 @@ Left as is: `avaliacao/rodar.py` now imports `ipsis.assembly`, which pulls `fast
 - Safety net: extraction output compared on more than 30,000 texts (tests, evaluation set, questions, every provision text), identical; round-trip tests pass; `resumo.json` identical.
 - Review (revisor-rn): nothing blocking, confirmed by its own differential run on 47,785 texts. Applied: `_Span` made private and step 5 became the method `_quoted_text`.
 - Found on main, fixed in its own PR: a provision at the very end of a text followed by a space raised `IndexError` (`/api/verificar` answered 500).
+## Phase 4: Planalto adapter as a package (04/12/2026)
+
+- `ingestion/planalto_html/` replaces the 1,428-line module: `page` (cp1252 decoding, `html.parser`; not `html.py`, which would shadow the standard library), `labels`, `annotations`, `metadata`, `tables` (the closed tables, data and decision comments unchanged), `converter` and `provisions`. Every public name is re-exported by the package's `__init__.py`.
+- Split: `_linha` → `_line` plus one handler per step; `_sem_rotulo` → `_unlabeled` and five helpers; `_dispositivo` → `_provision`, `_parent`, `_check_sequence`, `_settle_pending_penalty`; `_montar` → `ProvisionBuilder`. Report side effects keep their order. Every function is at or under complexity 15.
+- Two simplifications, both proven equivalent by the review: an unreachable second collective-label check removed, and `not ignorar_risco or nivel is ARTIGO` reduced to `nivel is ARTIGO` (only reached when `ignorar_risco` is true).
+- Safety net: base rebuilt byte-identical to the main-code reference. The review also ran `converter_planalto` from main and from the branch on 496 inputs (the 8 real pages, the same with `revogado` flipped, and 480 perturbed copies), with 0 differences in provisions, report and blocks.
+- Review (revisor-rn): nothing blocking. Applied: tests patch the tables in `planalto_html.tables`, the comments in `ingestion/common.py` point there, a comment marks the deliberate fall-through after `_after_provision`, and the docs name the new modules.

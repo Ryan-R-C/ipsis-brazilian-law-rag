@@ -56,14 +56,15 @@ class RelatorioIngestao:
     linhas_fora_de_dispositivo: dict[str, int] = field(default_factory=dict)
     vigentes_sem_texto: list[str] = field(default_factory=list)
     rotulos_corrigidos: list[str] = field(default_factory=list)
-    # Anotação com ano digitado errado, corrigida pela tabela `planalto_html.CORRECOES_DE_ANOTACAO`.
+    # Anotação com ano digitado errado, corrigida pela tabela
+    # `planalto_html.tables.CORRECOES_DE_ANOTACAO`.
     anotacoes_corrigidas: list[str] = field(default_factory=list)
     artigos_ausentes: list[int] = field(default_factory=list)
     # Dispositivos que faltam na sequência dos irmãos (inciso, parágrafo, alínea, item).
     lacunas_de_sequencia: list[str] = field(default_factory=list)
     # Rótulo sem ID na RN-303 (ex.: sufixo duplo "359-M-A"): fica fora com os filhos.
     rotulos_fora_da_rn303: list[str] = field(default_factory=list)
-    # Dispositivos seguidos de tabela (ver `planalto_html.SEM_ROTULO`): a tabela fica fora.
+    # Dispositivos seguidos de tabela (ver `planalto_html.tables.SEM_ROTULO`): a tabela fica fora.
     tabelas_fora: list[str] = field(default_factory=list)
     # RN-106: "Parágrafo único" logo antes do "§ 1º" que o renumerou; fica só o § 1º.
     paragrafos_unicos_renumerados: list[str] = field(default_factory=list)
@@ -71,7 +72,7 @@ class RelatorioIngestao:
     # dentro de uma alínea), guardados no nível mais próximo: ID na base → posição na fonte.
     estrutura_fora_do_padrao: dict[str, str] = field(default_factory=dict)
     # Informativo, não é lacuna: dispositivos cuja anotação de restauração leva à redação
-    # original (RN-107: campos vazios). Ver `planalto_html.RESTAURACOES`.
+    # original (RN-107: campos vazios). Ver `planalto_html.tables.RESTAURACOES`.
     redacao_original_restaurada: int = 0
     erros: list[str] = field(default_factory=list)
 
