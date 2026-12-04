@@ -66,3 +66,12 @@ Left as is: `avaliacao/rodar.py` now imports `ipsis.assembly`, which pulls `fast
 - The 413 text moved to `api/textos.py` (`CORPO_GRANDE_DEMAIS`), same wording.
 - Safety net: the OpenAPI schema and the smoke-test responses (base, verificar, 413, 422, 503) are byte-identical before and after. Route function names and docstrings stay in Portuguese, because FastAPI builds operation IDs and descriptions from them.
 - The two RN-701 log lines now come from the loggers `ipsis.api.middleware` and `ipsis.api.routes.ask`; the messages are the same, and nothing configures loggers by name.
+## Phase 7: frontend (04/12/2026)
+
+- **API types from OpenAPI.** `frontend/scripts/api-types.mjs` builds the app with `criar_app_padrao()` (smoke-test env), writes `frontend/openapi.json` (sorted keys) and generates `frontend/src/api.gen.ts` with `openapi-typescript` (pinned). `api.ts` re-exports the generated types under the old names.
+  - `npm run gen:api` regenerates; `check:api` (uv + Node) fails when either file is stale; `check:api:types` (Node only) checks `api.gen.ts` against the committed `openapi.json`. CI runs both.
+  - The schema carries the route and model docstrings as descriptions, so changing a route docstring or function name means running `gen:api`.
+  - Kept hand-written: the SSE events of `/api/perguntar` (not in the schema) and the report body (the frontend sends error codes typed as `string`).
+  - `resumo` is narrowed to `Partial<Record<Estado, number>>`; `Correcao.motivo` became `TipoErro`.
+- **Perguntar.** The stream state is a reducer in `hooks/useAskStream.ts`; the form and history state are a second reducer in `Perguntar.tsx`. The rendered DOM was compared byte for byte with main's at 8 points of both tabs.
+- Internals translated; every exported name, the test files and the CSS classes stay for phase 8.

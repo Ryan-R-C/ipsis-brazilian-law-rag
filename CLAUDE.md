@@ -94,6 +94,7 @@ IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn --factory ipsis.api.main:criar_app_padr
 
 cd ../frontend && npm install && npm run dev    # Vite, com /api apontando para a porta 8000
 npm run typecheck && npm test && npm run build  # o build em frontend/dist é servido pela API em /
+npm run gen:api                                 # regenera openapi.json e src/api.gen.ts a partir da API (check:api confere no CI)
 ```
 
 ## Convenções
@@ -337,6 +338,7 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
   - Achado: a base versionada está defasada em metadados (data de coleta dos 4 diplomas do normas.leg.br e campos novos do relatório); os dispositivos estão iguais. Fica para um PR próprio.
 - 04/12/2026: **refatoração, renomeação dos pacotes** (onda B): `ipsis.dominio` → `ipsis.domain`, `ipsis.ingestao` → `ipsis.ingestion`, `ipsis.citacoes` → `ipsis.citations`, `ipsis.validador` → `ipsis.validator`, com os imports, os comandos (`python -m ipsis.ingestion`) e os caminhos em `.claude/`. Só renomeação: os módulos internos, o pacote `avaliacao`, as chaves JSON e os dados não mudaram. Avaliação e base iguais.
 - 04/12/2026: **refatoração, fase 2 concluída** (API em módulos: middlewares, serialização e rotas com `APIRouter`; detalhe de cada dispositivo montado uma vez por resposta). Esquema OpenAPI e respostas idênticos; avaliação igual. Detalhes em `docs/memoria/refactoring.md`.
+- 04/12/2026: **refatoração, fase 7 concluída** (frontend: tipos gerados do OpenAPI com `npm run gen:api`, conferidos no CI; Perguntar com `useReducer` e o hook `useAskStream`). DOM igual ao anterior. Detalhes em `docs/memoria/refactoring.md`.
 
 ## Fora de escopo agora
 

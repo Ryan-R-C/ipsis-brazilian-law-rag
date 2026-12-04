@@ -1,10 +1,10 @@
-import type { Estado } from "../api";
+import type { RespostaVerificar } from "../api";
 import { ORDEM } from "../estados";
 import { TEXTOS } from "../textos";
 import { Selo } from "./Selo";
 
-// RN-607: contagem de citações por estado, no topo do resultado.
-export function Resumo({ resumo }: { resumo: Record<Estado, number> }) {
+// RN-607: count of citations by state, at the top of the result.
+export function Resumo({ resumo }: { resumo: RespostaVerificar["resumo"] }) {
   return (
     <section aria-label={TEXTOS.resumo} className="resumo">
       <ul>

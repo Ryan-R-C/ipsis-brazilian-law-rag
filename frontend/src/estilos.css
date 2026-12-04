@@ -91,7 +91,7 @@ h3 { font-size: 0.95rem; margin-bottom: 0.25rem; }
 .reporte button { padding: 0.3rem 0.75rem; border-radius: 6px; border: 1px solid var(--borda); background: var(--superficie); color: var(--texto); }
 details summary { cursor: pointer; }
 
-/* Etapa 7: Perguntar, CONFERINDO (RN-606), avisos do LLM (RN-706) e histórico (RN-705). */
+/* Stage 7: Perguntar, CONFERINDO (RN-606), LLM notices (RN-706) and history (RN-705). */
 .aviso-llm { margin: 0 0 1rem; padding: 0.5rem 0.75rem; border-left: 3px solid var(--cinza); background: var(--cinza-fundo); color: var(--texto); font-size: 0.92rem; }
 .aviso-versao { margin: 0.5rem 0; color: var(--suave); font-size: 0.92rem; }
 .em-curso { margin-top: 1rem; }
