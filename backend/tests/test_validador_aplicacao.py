@@ -3,6 +3,7 @@
 Base sintética de `test_validador` (frases inventadas, sem texto de lei, RN-806).
 """
 
+from ipsis.citations.escrita import escrever_id
 from ipsis.config import Config
 from ipsis.domain import (
     Citacao,
@@ -14,6 +15,7 @@ from ipsis.domain import (
     TipoErro,
 )
 from ipsis.validator.aplicacao import aplicar_correcoes
+from ipsis.validator.explicacoes import Motivo, explicar
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
 from tests.test_validador import F_ART1, F_ART2, ConsultaFalsa, _repo
@@ -84,6 +86,10 @@ def test_rn503_correcoes_sobrepostas_viram_divergente() -> None:
     resultados, corrigido = aplicar_correcoes(texto, [a, b], max_candidatos=3)
     assert [r.estado for r in resultados] == [C.DIVERGENTE, C.DIVERGENTE]
     assert all(r.correcao is None and r.candidatos == ("CC:art2",) for r in resultados)
+    novo = escrever_id("CC:art2")
+    assert all(
+        r.explicacao == explicar(Motivo.CORRECAO_NAO_APLICAVEL, novo=novo) for r in resultados
+    )
     assert corrigido == texto
 
 

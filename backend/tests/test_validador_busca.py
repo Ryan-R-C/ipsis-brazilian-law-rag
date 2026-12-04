@@ -8,9 +8,11 @@ from collections.abc import Sequence
 
 import pytest
 
+from ipsis.citations.escrita import escrever_id
 from ipsis.citations.extracao import CitacaoLLM
 from ipsis.config import Config
 from ipsis.domain import EstadoCitacao, MetodoExtracao, TipoErro
+from ipsis.validator.explicacoes import Motivo, explicar
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
 from tests.test_validador import F_REPETIDA, ConsultaFalsa, _repo
@@ -127,6 +129,7 @@ def test_rn503_citacao_do_llm_que_seria_corrigida_vira_divergente(indice: Indice
     assert (r.estado, r.correcao, r.dispositivo_id) == (C.DIVERGENTE, None, None)
     assert r.erros == (TipoErro.T3,) and r.candidatos == ("CC:art2",)
     assert "LLM" in r.explicacao and len(r.explicacao) <= 200
+    assert r.explicacao == explicar(Motivo.CORRECAO_LLM, novo=escrever_id("CC:art2"))
     assert v.texto_corrigido == texto
 
 

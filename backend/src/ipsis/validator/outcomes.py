@@ -30,7 +30,8 @@ def demote_correction(
     to CONFERIDA and CORRIGIDA, RN-402 step 7) and the explanation says why there is no
     correction. `new` is the target as shown in the explanation; by default, the target's ID
     written out (`escrever_id`)."""
-    assert result.correcao is not None
+    if result.correcao is None:  # kept under `python -O`; `validar` turns it into DIVERGENTE
+        raise ValueError("demote_correction needs a CORRIGIDA")
     target = result.correcao.dispositivo_id
     return replace(
         result,

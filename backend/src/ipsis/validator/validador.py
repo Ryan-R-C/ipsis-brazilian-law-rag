@@ -134,12 +134,14 @@ class Validador:
             )
         if n.diploma_id is None:
             return self._step_1(n)
-        decided = (
-            self._step_2(n, n.diploma_id)
-            or self._statute_not_ingested(n, n.diploma_id)
-            or self._without_canonical_id(n)
-            or self._nonstandard_structure(n, n.diploma_id)
-        )
+        # The first check that decides wins (RN-402); `is not None`, never truthiness.
+        decided = self._step_2(n, n.diploma_id)
+        if decided is None:
+            decided = self._statute_not_ingested(n, n.diploma_id)
+        if decided is None:
+            decided = self._without_canonical_id(n)
+        if decided is None:
+            decided = self._nonstandard_structure(n, n.diploma_id)
         if decided is not None:
             return decided
         quoted = normalizar_citado(c.texto_citado) if c.texto_citado else ""
@@ -152,7 +154,9 @@ class Validador:
         provision_id = canonizar_id(f"{n.diploma_id}:{n.caminho}")
         if provision_id not in self.indice.dispositivos:
             return self._step_3(n, quoted, sentence)
-        decided = self._two_readings(n, provision_id, quoted) or self._step_4(c, provision_id)
+        decided = self._two_readings(n, provision_id, quoted)
+        if decided is None:
+            decided = self._step_4(c, provision_id)
         if decided is not None:
             return decided
         if quoted:
