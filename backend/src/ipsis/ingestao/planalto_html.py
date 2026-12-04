@@ -792,15 +792,14 @@ class _Conversor:
             e.continuacao.textos.append(resto)
             e.continuacao.anotacoes.extend(anotacoes)
             return
-        if (
-            e.ultimo
-            and not e.depois_de_titulo
-            and not e.apos_pena
-            and "".join(e.ultimo.textos).endswith(":")
-        ):
-            # Linha sem rótulo depois de "…:": continuação do texto, tabela ou epígrafe. Só a
-            # tabela fechada `SEM_ROTULO` decide; o resto vira erro, para não truncar o texto.
+        if e.ultimo and not e.depois_de_titulo and not e.apos_pena:
+            # Linha sem rótulo logo depois de um dispositivo: continuação do texto, tabela,
+            # epígrafe ou nota. Só a tabela fechada `SEM_ROTULO` decide. Depois de "…:", fora
+            # dela, vira erro, para não truncar o texto; depois de ponto, é epígrafe.
             tratamento = SEM_ROTULO.get(self.diploma_id, {}).get(e.ultimo.id)
+            if tratamento in _FORA_CONFERIDO:
+                self.fora[_FORA_CONFERIDO[tratamento]] += 1
+                return
             if tratamento == "continuacao":
                 e.continuacao = e.ultimo
                 e.ultimo.textos.append(resto)
@@ -811,11 +810,13 @@ class _Conversor:
                 self.relatorio.tabelas_fora.append(e.ultimo.id)
                 self.fora["tabela"] += 1
                 return
-            if tratamento != "epigrafe":
+            dois_pontos = "".join(e.ultimo.textos).endswith(":")
+            if dois_pontos and tratamento != "epigrafe":
                 self._erro(n, f"linha sem rótulo depois de {e.ultimo.id} (termina em ':')")
                 e.depois_de_titulo = True
                 return
-            self.fora["epigrafe_apos_dois_pontos"] += 1
+            if dois_pontos:
+                self.fora["epigrafe_apos_dois_pontos"] += 1
         # Epígrafe, nome de título: não é dispositivo, e a anotação solta que vier depois vale
         # para ela.
         self.fora["sem_rotulo"] += 1
@@ -1162,10 +1163,14 @@ CORRECOES_DE_ROTULO: dict[str, dict[str, str]] = {
     "CLT": {"a. em zona urbana": "a) em zona urbana", "b. em zona rural": "b) em zona rural"},
 }
 
-# Linhas sem rótulo depois de um dispositivo que termina em ":", conferidas uma a uma na página
-# (revisão de 03/12/2026). "continuacao": as linhas seguintes, até o próximo rótulo, são texto do
-# dispositivo; "tabela": a tabela fica fora (o dispositivo vai a `tabelas_fora`); "epigrafe": a
-# linha é a epígrafe do dispositivo seguinte. Fora desta tabela, a linha vira erro.
+# Linhas sem rótulo logo depois de um dispositivo, conferidas uma a uma na página (revisões de
+# 03/12/2026). "continuacao": as linhas seguintes, até o próximo rótulo, são texto do dispositivo
+# (no CC/1916 e no CPC/1973, parágrafos do caput ou do parágrafo sem rótulo próprio); "tabela": a
+# tabela fica fora (o dispositivo vai a `tabelas_fora`); "epigrafe": a linha é a epígrafe do
+# dispositivo seguinte; "retificacao": nota de errata da página ("Diga-se … em vez de …"), fora
+# do texto; "sem_dono": texto entre incisos sem dono certo (inciso anterior ou dono da lista),
+# fora da base. Fora desta tabela, a linha depois de "…:" vira erro, e a depois de ponto é
+# epígrafe.
 SEM_ROTULO: dict[str, dict[str, str]] = {
     "CP": {
         i: "epigrafe"
@@ -1183,8 +1188,69 @@ SEM_ROTULO: dict[str, dict[str, str]] = {
     "CPP": {"CPP:art472": "continuacao", "CPP:art483.par2": "continuacao"},
     "CLT": {"CLT:art580.inc3": "tabela", "CLT:art674": "continuacao"},
     "CTN": {"CTN:art90": "tabela", "CTN:art91.par1.alia": "tabela", "CTN:art91.par2": "tabela"},
-    "CC_1916": {"CC_1916:art178.par8": "continuacao", "CC_1916:art194": "continuacao"},
+    "CC_1916": {
+        **{
+            f"CC_1916:{i}": "continuacao"
+            for i in (
+                "art20.par1",
+                "art120",
+                "art148",
+                "art161",
+                "art178.par8",
+                "art194",
+                "art195",
+                "art233",
+                "art306",
+                "art412",
+                "art416",
+                "art683",
+                "art736",
+                "art737",
+                "art811",
+                "art815.par1",
+                "art816.par3",
+                "art818",
+                "art825",
+                "art848",
+                "art865",
+                "art887",
+                "art927",
+                "art960",
+                "art964",
+                "art991",
+                "art994",
+                "art1057",
+                "art1092",
+                "art1230",
+                "art1262",
+                "art1286",
+                "art1288",
+                "art1307",
+                "art1407",
+                "art1466",
+                "art1468",
+                "art1487",
+                "art1510",
+                "art1514",
+                "art1586",
+                "art1686",
+                "art1720",
+                "art1732",
+                "art1779",
+            )
+        },
+        "CC_1916:art10": "retificacao",
+        "CC_1916:art137": "retificacao",
+        "CC_1916:art642": "retificacao",
+        "CC_1916:art178.par10.inc6": "sem_dono",
+        "CC_1916:art1081.inc1": "sem_dono",
+    },
+    "CPC_1973": {
+        i: "continuacao"
+        for i in ("CPC_1973:art13", "CPC_1973:art99.parunico", "CPC_1973:art690.par1")
+    },
 }
+_FORA_CONFERIDO = {"retificacao": "nota_de_retificacao", "sem_dono": "continuacao_sem_dono"}
 
 _MARCA_VAZIA = {StatusDispositivo.VETADO: "(VETADO)", StatusDispositivo.REVOGADO: "(Revogado)"}
 

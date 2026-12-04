@@ -587,6 +587,71 @@ def test_rn105_planalto_trechos_sem_rotulo_conferidos(monkeypatch: pytest.Monkey
     assert not r.relatorio.erros
 
 
+def test_rn105_planalto_paragrafo_de_continuacao_conferido(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Linha sem rótulo depois de um dispositivo que termina em ponto: só a tabela fechada
+    `SEM_ROTULO` a junta ao texto; fora dela, continua como epígrafe (fora da base)."""
+    from ipsis.ingestao import planalto_html
+
+    monkeypatch.setitem(
+        planalto_html.SEM_ROTULO,
+        "TESTE",
+        {
+            "TESTE:art1": "continuacao",
+            "TESTE:art2.par1": "continuacao",
+            "TESTE:art3": "retificacao",
+            "TESTE:art4.inc1": "sem_dono",
+        },
+    )
+    r = _converter(
+        "Art. 1º Texto A.",
+        "Linha B.",
+        "Linha C:",
+        "I - texto D.",
+        "Art. 2º Texto E.",
+        "§ 1º Texto F.",
+        "Linha G. (Redação dada pela Lei nº 1.111, de 5.6.2001)",
+        "CAPÍTULO II",
+        "Epígrafe H",
+        "Art. 3º Texto I.",
+        "Diga-se J em vez de K.",
+        "Art. 4º Texto L:",
+        "I - texto M;",
+        "Linha N.",
+        "II - texto O.",
+        "Art. 5º Texto P.",
+        "Epígrafe Q",
+        "Art. 6º Texto R.",
+    )
+    d = _por_id(r)
+    assert d["TESTE:art1"].texto == "Texto A. Linha B. Linha C:"
+    assert d["TESTE:art1.inc1"].texto == "texto D."
+    assert d["TESTE:art2.par1"].texto == "Texto F. Linha G."
+    assert d["TESTE:art2.par1"].alterado_por == "Lei nº 1.111, de 5.6.2001"
+    assert d["TESTE:art3"].texto == "Texto I."
+    assert d["TESTE:art4.inc1"].texto == "texto M;"
+    assert d["TESTE:art4"].texto == "Texto L:"
+    assert d["TESTE:art5"].texto == "Texto P."
+    fora = r.relatorio.linhas_fora_de_dispositivo
+    assert fora["nota_de_retificacao"] == 1 and fora["continuacao_sem_dono"] == 1
+    assert not r.relatorio.erros
+
+
+def test_rn105_planalto_paragrafos_de_continuacao_na_base() -> None:
+    """CC/1916 e CPC/1973: as linhas de continuação conferidas na página estão no texto (casos
+    da tabela `SEM_ROTULO`, sem texto de lei)."""
+    relatorio = json.loads((DIR_BASE / "relatorio_ingestao.json").read_text())
+    assert relatorio["CC_1916"]["linhas_fora_de_dispositivo"]["nota_de_retificacao"] == 3
+    assert relatorio["CC_1916"]["linhas_fora_de_dispositivo"]["continuacao_sem_dono"] == 2
+    cc = {d.id: d for d in ler_dispositivos(DIR_BASE, "CC_1916")}
+    assert cc["CC_1916:art233"].texto.endswith(":") and "CC_1916:art233.inc1" in cc
+    cpc = {d.id: d for d in ler_dispositivos(DIR_BASE, "CPC_1973")}
+    # O art. 690, § 1º, também está na tabela, mas a redação antiga (com a linha) é substituída.
+    for i in ("CPC_1973:art13", "CPC_1973:art99.parunico"):
+        assert cpc[i].texto.endswith(":") and f"{i}.inc1" in cpc, i
+
+
 def test_rn106_planalto_revogado_com_ponto_solto_fica_com_a_marca() -> None:
     r = _converter("Art. 1º Texto A.", "Art. 2º (Revogado pela Lei nº 1.111, de 5.6.2001).")
     d = _por_id(r)["TESTE:art2"]

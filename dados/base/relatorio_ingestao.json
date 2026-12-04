@@ -97,9 +97,11 @@
     "lacunas_de_sequencia": [],
     "linhas_fora_de_dispositivo": {
       "antes_do_art1": 49,
+      "continuacao_sem_dono": 2,
       "depois_da_assinatura": 4,
       "hierarquia": 302,
-      "sem_rotulo": 378
+      "nota_de_retificacao": 3,
+      "sem_rotulo": 328
     },
     "mp_repetidas_pela_lei": [],
     "por_nivel": {
@@ -731,7 +733,7 @@
       "antes_do_art1": 16,
       "depois_da_assinatura": 5,
       "hierarquia": 258,
-      "sem_rotulo": 279
+      "sem_rotulo": 276
     },
     "mp_repetidas_pela_lei": [],
     "por_nivel": {

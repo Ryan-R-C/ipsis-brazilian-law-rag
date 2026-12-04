@@ -209,6 +209,8 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
   - Próximo passo: rodar as linhas de base e o T8 (precisa de chave do provedor); RN-802 (rotulagem humana); pendências da 2b; casos em aberto da revisão da v1.7 (decisão de produto).
 - 03/12/2026: RN-107 nos 8 diplomas do Planalto: a data da norma alteradora escrita só com o ano vem do resolvedor do LexML (respostas versionadas em `dados/fontes/lexml/datas_normas.json`), e as datas com "1º." ou sem o "de" passaram a ser lidas. Sem data: de 3.751 para 23 dispositivos. Detalhes em `docs/memoria/etapa-2b.md`.
   - Próximo passo: o mesmo da entrada anterior; da 2b restam os parágrafos de continuação do CC/1916 e do CPC/1973 e a conferência humana por amostragem.
+- 04/12/2026: parágrafos de continuação do CC/1916 e do CPC/1973 (RN-105): a tabela fechada `SEM_ROTULO` vale também depois de ponto; 45 dispositivos ganharam o texto que faltava, e as notas de errata e as linhas entre incisos sem dono ficam fora, contadas. Detalhes em `docs/memoria/etapa-2b.md`.
+  - Próximo passo: da 2b resta só a conferência humana por amostragem; o resto depende de chave do provedor (linhas de base, T8), de rotulagem humana (RN-802) ou de decisão de produto.
 
 ## Fora de escopo agora
 
