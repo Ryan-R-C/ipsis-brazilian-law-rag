@@ -13,7 +13,7 @@ from avaliacao.gerador.trechos import IndiceBase, normalizar_forte
 from avaliacao.modelo import INEXISTENTE, Caso, Transformacao, ler_casos, serializar
 from ipsis.base.arquivos import ler_blocos, ler_diplomas
 from ipsis.config import carregar_config
-from ipsis.dominio import EstadoCitacao, StatusDispositivo, TipoErro
+from ipsis.domain import EstadoCitacao, StatusDispositivo, TipoErro
 
 from .conftest import DIR_BASE
 

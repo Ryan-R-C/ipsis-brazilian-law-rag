@@ -9,9 +9,9 @@ from avaliacao.gerador.escrita import Forma, escrever_citacao, escrever_t7
 from avaliacao.modelo import Caso, Transformacao, ler_casos
 from ipsis.base.apelidos import expressoes_do_diploma
 from ipsis.base.arquivos import ler_diplomas, ler_dispositivos
-from ipsis.citacoes.extracao import extrair_por_regra
-from ipsis.citacoes.normalizacao import NormaEscrita, normalizar
-from ipsis.dominio import TipoDiploma
+from ipsis.citations.extracao import extrair_por_regra
+from ipsis.citations.normalizacao import NormaEscrita, normalizar
+from ipsis.domain import TipoDiploma
 
 from .conftest import DIR_BASE
 

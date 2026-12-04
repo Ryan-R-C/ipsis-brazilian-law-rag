@@ -17,14 +17,14 @@ from ipsis.api.custo import ControleDeCusto
 from ipsis.api.limites import LimitePorIP
 from ipsis.api.main import Contexto, criar_app
 from ipsis.api.reportes import Reportes
-from ipsis.citacoes.extracao import CitacaoLLM
+from ipsis.citations.extracao import CitacaoLLM
 from ipsis.config import Config
 from ipsis.environment import Environment
 from ipsis.llm import Precos, Uso
 from ipsis.rag.assistente import Assistente
 from ipsis.rag.busca import BuscaHibrida
-from ipsis.validador.indice import IndiceBase
-from ipsis.validador.validador import Validador
+from ipsis.validator.indice import IndiceBase
+from ipsis.validator.validador import Validador
 from tests.test_rag_assistente import CERTA, ERRADA, ModeloFalso
 from tests.test_validador import ConsultaFalsa, _repo
 from tests.test_validador_busca import ExtratorFalso

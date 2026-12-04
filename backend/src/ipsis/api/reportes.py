@@ -8,7 +8,7 @@ from datetime import date
 from enum import StrEnum
 from pathlib import Path
 
-from ipsis.dominio import EstadoCitacao, TipoErro
+from ipsis.domain import EstadoCitacao, TipoErro
 
 
 class Acao(StrEnum):

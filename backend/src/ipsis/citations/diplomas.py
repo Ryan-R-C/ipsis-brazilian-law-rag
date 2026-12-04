@@ -14,9 +14,9 @@ from enum import StrEnum
 
 from ipsis.base.apelidos import APELIDOS, expressoes_do_diploma, normalizar_nome, resolver_apelido
 from ipsis.base.diplomas_rn import diplomas_por_numero
-from ipsis.citacoes.numeros import ano_completo
-from ipsis.citacoes.texto import dobrar
-from ipsis.dominio import TipoDiploma
+from ipsis.citations.numeros import ano_completo
+from ipsis.citations.texto import dobrar
+from ipsis.domain import TipoDiploma
 
 
 class TipoMencao(StrEnum):

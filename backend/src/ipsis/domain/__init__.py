@@ -1,6 +1,6 @@
 """Domínio do Ipsis (RN seção 4)."""
 
-from ipsis.dominio.enums import (
+from ipsis.domain.enums import (
     Aviso,
     EstadoCitacao,
     MetodoExtracao,
@@ -10,7 +10,7 @@ from ipsis.dominio.enums import (
     TipoDiploma,
     TipoErro,
 )
-from ipsis.dominio.modelos import (
+from ipsis.domain.modelos import (
     BlocoAlteracao,
     Citacao,
     Correcao,

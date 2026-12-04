@@ -10,7 +10,7 @@ from datetime import date
 from enum import StrEnum
 from urllib.parse import quote
 
-from ipsis.dominio import TipoDiploma
+from ipsis.domain import TipoDiploma
 
 FONTE_NORMAS = "normas.leg.br (Senado Federal)"
 FONTE_PLANALTO = "Planalto (Presidência da República)"

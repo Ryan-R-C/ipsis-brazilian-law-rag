@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import IntEnum
 
-from ipsis.citacoes.numeros import de_romano, numero_legal, para_romano
+from ipsis.citations.numeros import de_romano, numero_legal, para_romano
 
 
 class Nivel(IntEnum):

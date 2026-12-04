@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ipsis.base.apelidos import APELIDOS
 from ipsis.base.arquivos import ler_blocos, ler_diplomas, ler_dispositivos
-from ipsis.dominio import Dispositivo, StatusDispositivo
+from ipsis.domain import Dispositivo, StatusDispositivo
 
 _NAO_ALFANUM = re.compile(r"[^0-9a-zº°ª]+")
 _PALAVRA = re.compile(r"\S+")

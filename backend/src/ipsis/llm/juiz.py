@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, StrictStr, ValidationError
 
-from ipsis.citacoes.escrita import escrever_id
+from ipsis.citations.escrita import escrever_id
 from ipsis.llm.cliente import ModeloDeTexto
 
 SISTEMA = """\

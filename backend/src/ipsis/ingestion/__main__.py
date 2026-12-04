@@ -1,9 +1,9 @@
 """Reconstrói a base a partir das fontes oficiais (RN-109).
 
-    uv run python -m ipsis.ingestao --diploma CC
-    uv run python -m ipsis.ingestao --todos
-    uv run python -m ipsis.ingestao --diploma CC --usar-cache   # sem baixar de novo
-    uv run python -m ipsis.ingestao --diploma CLT --sem-rede-lexml  # só as datas guardadas
+    uv run python -m ipsis.ingestion --diploma CC
+    uv run python -m ipsis.ingestion --todos
+    uv run python -m ipsis.ingestion --diploma CC --usar-cache   # sem baixar de novo
+    uv run python -m ipsis.ingestion --diploma CLT --sem-rede-lexml  # só as datas guardadas
 
 Nos diplomas do Planalto, a data da norma alteradora escrita só com o ano vem do LexML
 (RN-107). As respostas ficam em dados/fontes/lexml/datas_normas.json, versionado, e só o que
@@ -17,8 +17,8 @@ import sys
 from pathlib import Path
 
 from ipsis.base.lexml import DatasGuardadas, ResolverLexml
-from ipsis.ingestao.catalogo import CATALOGO
-from ipsis.ingestao.pipeline import IngestaoComErros, ingerir
+from ipsis.ingestion.catalogo import CATALOGO
+from ipsis.ingestion.pipeline import IngestaoComErros, ingerir
 
 RAIZ = Path(__file__).resolve().parents[4]
 DIR_BASE = RAIZ / "dados" / "base"
@@ -28,7 +28,7 @@ DATAS_LEXML = RAIZ / "dados" / "fontes" / "lexml" / "datas_normas.json"
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m ipsis.ingestao", description=__doc__)
+    parser = argparse.ArgumentParser(prog="python -m ipsis.ingestion", description=__doc__)
     grupo = parser.add_mutually_exclusive_group(required=True)
     grupo.add_argument("--diploma", choices=sorted(CATALOGO), help="ID do diploma")
     grupo.add_argument("--todos", action="store_true", help="todos os diplomas do catálogo")

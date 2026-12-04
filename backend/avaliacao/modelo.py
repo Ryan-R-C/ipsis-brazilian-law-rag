@@ -6,7 +6,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from ipsis.dominio import EstadoCitacao, TipoErro
+from ipsis.domain import EstadoCitacao, TipoErro
 
 INEXISTENTE = "inexistente"  # RN-801: o dispositivo correto não existe
 

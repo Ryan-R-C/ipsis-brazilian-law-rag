@@ -6,8 +6,8 @@ import pytest
 
 from ipsis.base.arquivos import ler_diplomas
 from ipsis.base.diplomas_rn import DIPLOMAS_RN
-from ipsis.citacoes.normalizacao import CitacaoNormalizada, NormaEscrita, normalizar
-from ipsis.dominio import Citacao, MetodoExtracao, TipoCitacao, TipoDiploma
+from ipsis.citations.normalizacao import CitacaoNormalizada, NormaEscrita, normalizar
+from ipsis.domain import Citacao, MetodoExtracao, TipoCitacao, TipoDiploma
 
 from .conftest import DIR_BASE
 

@@ -16,7 +16,7 @@ from typing import Any, Protocol
 import httpx
 
 from ipsis.clock import today_in_brazil
-from ipsis.dominio import TipoDiploma
+from ipsis.domain import TipoDiploma
 from ipsis.official_sources import require_official_source
 
 URL_RESOLVER = "https://www.lexml.gov.br/urn/"

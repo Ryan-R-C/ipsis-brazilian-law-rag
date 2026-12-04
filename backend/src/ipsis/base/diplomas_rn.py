@@ -6,7 +6,7 @@ Transcreve as tabelas das RN (não é texto de lei). Os diplomas já ingeridos s
 
 from dataclasses import dataclass
 
-from ipsis.dominio import TipoDiploma
+from ipsis.domain import TipoDiploma
 
 
 @dataclass(frozen=True, slots=True)

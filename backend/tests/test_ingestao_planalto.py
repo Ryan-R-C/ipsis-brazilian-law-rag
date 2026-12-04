@@ -15,11 +15,11 @@ import pytest
 
 from ipsis.base.arquivos import ler_blocos, ler_diplomas, ler_dispositivos
 from ipsis.base.lexml import DatasGuardadas
-from ipsis.dominio import NivelDispositivo, StatusDispositivo, TipoDiploma
-from ipsis.ingestao.catalogo import CATALOGO, Adaptador, EntradaCatalogo
-from ipsis.ingestao.coleta import FonteLocalInvalida, ler_fonte_local
-from ipsis.ingestao.common import MetadadosDivergentes, MetadadosFonte
-from ipsis.ingestao.planalto_html import (
+from ipsis.domain import NivelDispositivo, StatusDispositivo, TipoDiploma
+from ipsis.ingestion.catalogo import CATALOGO, Adaptador, EntradaCatalogo
+from ipsis.ingestion.coleta import FonteLocalInvalida, ler_fonte_local
+from ipsis.ingestion.common import MetadadosDivergentes, MetadadosFonte
+from ipsis.ingestion.planalto_html import (
     converter_planalto,
     decodificar,
     ler_rotulo,
@@ -549,7 +549,7 @@ def test_rn105_planalto_linha_sem_rotulo_depois_de_dois_pontos_vira_erro() -> No
 
 
 def test_rn105_planalto_trechos_sem_rotulo_conferidos(monkeypatch: pytest.MonkeyPatch) -> None:
-    from ipsis.ingestao import planalto_html
+    from ipsis.ingestion import planalto_html
 
     monkeypatch.setitem(
         planalto_html.SEM_ROTULO,
@@ -592,7 +592,7 @@ def test_rn105_planalto_paragrafo_de_continuacao_conferido(
 ) -> None:
     """Linha sem rótulo depois de um dispositivo que termina em ponto: só a tabela fechada
     `SEM_ROTULO` a junta ao texto; fora dela, continua como epígrafe (fora da base)."""
-    from ipsis.ingestao import planalto_html
+    from ipsis.ingestion import planalto_html
 
     monkeypatch.setitem(
         planalto_html.SEM_ROTULO,
@@ -731,7 +731,7 @@ def test_rn106_planalto_paragrafo_renumerado_leva_o_historico() -> None:
 def test_rn107_planalto_ano_errado_na_anotacao_corrigido_pela_tabela(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from ipsis.ingestao import planalto_html
+    from ipsis.ingestion import planalto_html
 
     monkeypatch.setitem(
         planalto_html.CORRECOES_DE_ANOTACAO,

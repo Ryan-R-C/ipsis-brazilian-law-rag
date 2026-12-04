@@ -13,9 +13,9 @@ from typing import Any
 import pytest
 
 from ipsis.base.arquivos import ler_blocos, ler_diplomas, ler_dispositivos
-from ipsis.dominio import Dispositivo, NivelDispositivo, StatusDispositivo
-from ipsis.ingestao.arvore_normas import NIVEIS, converter_arvore, limpar_texto
-from ipsis.ingestao.catalogo import CATALOGO
+from ipsis.domain import Dispositivo, NivelDispositivo, StatusDispositivo
+from ipsis.ingestion.arvore_normas import NIVEIS, converter_arvore, limpar_texto
+from ipsis.ingestion.catalogo import CATALOGO
 from tests.conftest import DIR_BASE, DIR_CACHE, id_fonte, nos_da_fonte, versoes
 
 DIPLOMAS = sorted(CATALOGO)

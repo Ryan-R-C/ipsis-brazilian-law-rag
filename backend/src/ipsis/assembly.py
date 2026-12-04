@@ -26,8 +26,8 @@ from ipsis.llm.cliente import Medidor
 from ipsis.llm.provedores import criar_cliente
 from ipsis.rag.assistente import Assistente
 from ipsis.rag.busca import BuscaHibrida, Embutidor, EmbutidorFastembed
-from ipsis.validador.indice import IndiceBase
-from ipsis.validador.validador import ConsultaNormas, Validador
+from ipsis.validator.indice import IndiceBase
+from ipsis.validator.validador import ConsultaNormas, Validador
 
 log = logging.getLogger(__name__)
 

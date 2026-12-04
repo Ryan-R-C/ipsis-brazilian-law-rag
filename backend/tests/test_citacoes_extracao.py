@@ -8,9 +8,9 @@ from datetime import date
 
 import pytest
 
-from ipsis.citacoes.extracao import CitacaoLLM, extrair, extrair_por_regra
-from ipsis.citacoes.normalizacao import normalizar
-from ipsis.dominio import Citacao, MetodoExtracao, TipoCitacao
+from ipsis.citations.extracao import CitacaoLLM, extrair, extrair_por_regra
+from ipsis.citations.normalizacao import normalizar
+from ipsis.domain import Citacao, MetodoExtracao, TipoCitacao
 
 HOJE = date(2026, 12, 1)
 

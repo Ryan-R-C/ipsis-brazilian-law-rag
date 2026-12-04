@@ -1,6 +1,6 @@
 ---
 name: revisor-rn
-description: Revisa mudanças do Ipsis contra docs/regras-de-negocio.md, sem ter escrito o código. Use antes de concluir qualquer mudança em base/, citacoes/ ou validador/, ou quando pedirem uma revisão das RN.
+description: Revisa mudanças do Ipsis contra docs/regras-de-negocio.md, sem ter escrito o código. Use antes de concluir qualquer mudança em base/, citations/ ou validator/, ou quando pedirem uma revisão das RN.
 tools: Read, Grep, Glob, Bash
 ---
 

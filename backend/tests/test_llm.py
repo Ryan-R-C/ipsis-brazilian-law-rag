@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from ipsis.citacoes.extracao import CitacaoLLM, extrair
+from ipsis.citations.extracao import CitacaoLLM, extrair
 from ipsis.llm import ClienteAnthropic, ExtratorPorLLM, Precos, RecusaDoModelo, Uso
 from ipsis.llm.cliente import MAX_TOKENS_GERACAO, RespostaIncompleta
 

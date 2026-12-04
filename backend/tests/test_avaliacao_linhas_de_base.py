@@ -30,8 +30,8 @@ from ipsis.config import Config
 from ipsis.llm import Mensagem, Precos, Uso
 from ipsis.rag.assistente import Assistente
 from ipsis.rag.busca import BuscaHibrida
-from ipsis.validador.indice import IndiceBase
-from ipsis.validador.validador import Validador
+from ipsis.validator.indice import IndiceBase
+from ipsis.validator.validador import Validador
 from tests.test_validador import F_ART1, ConsultaFalsa, _repo
 
 CERTA = "Segundo o art. 1º do CC, vale a regra."

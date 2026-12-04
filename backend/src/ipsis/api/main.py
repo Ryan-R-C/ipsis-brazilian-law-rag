@@ -35,10 +35,10 @@ from ipsis.api.textos import (
     PERGUNTAR_DESLIGADO,
     ROTULOS_DE_ESTADO,
 )
-from ipsis.citacoes.escrita import escrever_id
-from ipsis.citacoes.extracao import ExtratorLLM
+from ipsis.citations.escrita import escrever_id
+from ipsis.citations.extracao import ExtratorLLM
 from ipsis.clock import today_in_brazil
-from ipsis.dominio import ResultadoValidacao, TipoErro
+from ipsis.domain import ResultadoValidacao, TipoErro
 from ipsis.environment import Environment
 from ipsis.rag.assistente import (
     Assistente,
@@ -49,9 +49,9 @@ from ipsis.rag.assistente import (
     Resultado,
     Texto,
 )
-from ipsis.validador.aplicacao import TextoVerificado, count_by_state
-from ipsis.validador.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
-from ipsis.validador.validador import Validador
+from ipsis.validator.aplicacao import TextoVerificado, count_by_state
+from ipsis.validator.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
+from ipsis.validator.validador import Validador
 
 log = logging.getLogger(__name__)
 

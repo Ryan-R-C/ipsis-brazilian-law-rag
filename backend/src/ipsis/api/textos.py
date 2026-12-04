@@ -1,6 +1,6 @@
 """Textos fixos da interface (RN-601, RN-604, RN-702). Nenhum deles vem de LLM."""
 
-from ipsis.dominio import EstadoCitacao
+from ipsis.domain import EstadoCitacao
 
 # RN-604: exatamente assim.
 AVISO_RESULTADOS = (

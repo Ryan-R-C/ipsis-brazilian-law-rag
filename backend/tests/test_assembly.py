@@ -7,10 +7,10 @@ from typing import Any
 from ipsis.assembly import build_validator, create_llm_client, norm_lookup
 from ipsis.base.diplomas_rn import DIPLOMAS_REVOGADOS, RN_101_ORDER
 from ipsis.base.lexml import MemoizedNormLookup, NoNormLookup
-from ipsis.dominio import EstadoCitacao, TipoDiploma
+from ipsis.domain import EstadoCitacao, TipoDiploma
 from ipsis.environment import Environment, load_environment, prices_by_model
 from ipsis.llm import ClienteAnthropic
-from ipsis.validador.aplicacao import count_by_state
+from ipsis.validator.aplicacao import count_by_state
 
 from .conftest import DIR_BASE
 

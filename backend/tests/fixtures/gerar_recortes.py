@@ -103,7 +103,7 @@ if __name__ == "__main__":
     if ausentes:
         sys.exit(
             f"cache ausente para {ausentes}: rode antes a ingestão "
-            "(uv run python -m ipsis.ingestao --todos)"
+            "(uv run python -m ipsis.ingestion --todos)"
         )
     for diploma_id, artigos in RECORTES.items():
         print(gerar(diploma_id, artigos))
