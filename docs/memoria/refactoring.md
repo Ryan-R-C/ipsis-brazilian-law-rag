@@ -58,6 +58,14 @@ The review found nothing blocking. Its suggestions were applied as tests:
 
 Left as is: `avaliacao/rodar.py` now imports `ipsis.assembly`, which pulls `fastapi` and the LLM modules into the deterministic evaluation without calling them. Splitting the validator wiring from the LLM wiring is an option for phase 2.
 
+## Phase 2: API in modules (04/12/2026)
+
+- `api/main.py` only wires the app. `criar_app`, `criar_app_padrao` and `Contexto` stay importable from it.
+- New modules: `context.py` (`Contexto`, `ask_available`), `middleware.py` (`BodySizeLimit`, RN-704; `ErrorsWithoutText`, RN-701), `request_limits.py` (`client_ip`, `refuse_over_limit`), `serialization.py` (`VerificationSerializer`) and `routes/` with one `APIRouter` per endpoint, included in the old order.
+- Each provision's detail is built once per response, cached by ID (`test_rn602_detail_built_once_per_response`).
+- The 413 text moved to `api/textos.py` (`CORPO_GRANDE_DEMAIS`), same wording.
+- Safety net: the OpenAPI schema and the smoke-test responses (base, verificar, 413, 422, 503) are byte-identical before and after. Route function names and docstrings stay in Portuguese, because FastAPI builds operation IDs and descriptions from them.
+- The two RN-701 log lines now come from the loggers `ipsis.api.middleware` and `ipsis.api.routes.ask`; the messages are the same, and nothing configures loggers by name.
 ## Phase 7: frontend (04/12/2026)
 
 - **API types from OpenAPI.** `frontend/scripts/api-types.mjs` builds the app with `criar_app_padrao()` (smoke-test env), writes `frontend/openapi.json` (sorted keys) and generates `frontend/src/api.gen.ts` with `openapi-typescript` (pinned). `api.ts` re-exports the generated types under the old names.
