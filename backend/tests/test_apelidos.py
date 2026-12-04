@@ -1,6 +1,7 @@
 """RN-110: dicionário fechado de apelidos."""
 
 import pytest
+
 from ipsis.base.apelidos import APELIDOS, normalizar_nome, resolver_apelido
 
 # Tabela da RN-110 (v1.1), transcrita da especificação. São nomes de diplomas, não texto de lei.
