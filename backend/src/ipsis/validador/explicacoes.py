@@ -35,6 +35,7 @@ class Motivo(StrEnum):
     ERRO_INTERNO = "ERRO_INTERNO"  # RN-503
     CORRECAO_EM_LISTA = "CORRECAO_EM_LISTA"  # RN-503, item de lista
     CORRECAO_NAO_APLICAVEL = "CORRECAO_NAO_APLICAVEL"  # RN-503 e RN-505
+    CORRECAO_LLM = "CORRECAO_LLM"  # RN-503: citação lida pelo LLM não é corrigida (etapa 7)
 
 
 _TEMPLATES: dict[Motivo, str] = {
@@ -77,6 +78,8 @@ _TEMPLATES: dict[Motivo, str] = {
     "citação faz parte de uma lista. Sem correção automática.",
     Motivo.CORRECAO_NAO_APLICAVEL: "O dispositivo seria {novo}, mas a correção não pôde ser "
     "aplicada ao texto com segurança. Sem correção automática.",
+    Motivo.CORRECAO_LLM: "Esta citação foi reconhecida pelo LLM, não pelas regras. O dispositivo "
+    "seria {novo}, mas sem correção automática: confira.",
 }
 
 _COMPLEMENTOS = {

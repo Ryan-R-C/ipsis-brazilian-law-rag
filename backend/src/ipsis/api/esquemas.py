@@ -16,6 +16,10 @@ class PedidoVerificar(Estrito):
     texto: str
 
 
+class PedidoPerguntar(Estrito):
+    pergunta: str
+
+
 class PedidoReporte(Estrito):
     """RN-703: só estes campos; nenhum texto."""
 
@@ -44,6 +48,9 @@ class RespostaBase(BaseModel):
     aviso_resultados: str  # RN-604
     aviso_privacidade: str  # RN-702
     limite_caracteres: int  # RN-704
+    perguntar_disponivel: bool  # RN-706
+    extracao_llm: bool  # RN-706: sem o LLM, o Verificar texto extrai só por regras
+    aviso_llm: str | None  # RN-706: a mensagem quando o LLM está desligado
 
 
 class Linha(BaseModel):

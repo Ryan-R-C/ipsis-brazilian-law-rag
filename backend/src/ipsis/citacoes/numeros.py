@@ -56,3 +56,68 @@ def ano_completo(escrito: str, hoje: date) -> int:
         return int(escrito)
     aa = int(escrito)
     return 2000 + aa if aa <= hoje.year % 100 else 1900 + aa
+
+
+# --- Números escritos num trecho (trava da extração por LLM, RN-208) ---------------------------
+
+_EXTENSO = {
+    "um": 1, "uma": 1, "primeiro": 1, "primeira": 1,
+    "dois": 2, "duas": 2, "segundo": 2, "segunda": 2,
+    "tres": 3, "terceiro": 3, "terceira": 3,
+    "quatro": 4, "quarto": 4, "quarta": 4,
+    "cinco": 5, "quinto": 5, "quinta": 5,
+    "seis": 6, "sexto": 6, "sexta": 6,
+    "sete": 7, "setimo": 7, "setima": 7,
+    "oito": 8, "oitavo": 8, "oitava": 8,
+    "nove": 9, "nono": 9, "nona": 9,
+    "dez": 10, "decimo": 10, "decima": 10,
+    "onze": 11, "doze": 12, "treze": 13, "quatorze": 14, "catorze": 14, "quinze": 15,
+    "dezesseis": 16, "dezessete": 17, "dezoito": 18, "dezenove": 19,
+    "vinte": 20, "vigesimo": 20, "vigesima": 20,
+    "trinta": 30, "trigesimo": 30, "trigesima": 30,
+    "quarenta": 40, "quadragesimo": 40, "quadragesima": 40,
+    "cinquenta": 50, "quinquagesimo": 50, "quinquagesima": 50,
+    "sessenta": 60, "sexagesimo": 60, "sexagesima": 60,
+    "setenta": 70, "septuagesimo": 70, "septuagesima": 70,
+    "oitenta": 80, "octogesimo": 80, "octogesima": 80,
+    "noventa": 90, "nonagesimo": 90, "nonagesima": 90,
+    "cem": 100, "cento": 100, "centesimo": 100, "centesima": 100,
+    "duzentos": 200, "ducentesimo": 200, "trezentos": 300, "trecentesimo": 300,
+    "quatrocentos": 400, "quadringentesimo": 400, "quinhentos": 500, "quingentesimo": 500,
+    "seiscentos": 600, "sexcentesimo": 600, "setecentos": 700, "septingentesimo": 700,
+    "oitocentos": 800, "octingentesimo": 800, "novecentos": 900, "nongentesimo": 900,
+}  # fmt: skip
+_MIL = {"mil", "milesimo", "milesima"}
+_PALAVRA = re.compile(r"\w+")
+
+
+def numeros_escritos(original: str, dobrado: str) -> set[int]:
+    """Números que aparecem num trecho: em algarismos (com ponto de milhar), em romanos
+    maiúsculos e por extenso, cardinais ou ordinais ("mil e quinze", "vigésimo primeiro").
+    `dobrado` é o trecho em minúsculas e sem acentos."""
+    saida = {numero_legal(m[0]) for m in re.finditer(r"\d{1,3}(?:\.\d{3})+|\d+", dobrado)}
+    for m in re.finditer(r"\b[IVXLCDM]+\b", original):
+        n = de_romano(m[0])
+        if n is not None:
+            saida.add(n)
+    total = atual = 0
+    em_numero = False
+    for m in _PALAVRA.finditer(dobrado):
+        w = m[0]
+        if w in _EXTENSO:
+            atual += _EXTENSO[w]
+            em_numero = True
+        elif w in _MIL:
+            total += (atual or 1) * 1000
+            atual = 0
+            em_numero = True
+        elif w == "e" and em_numero:
+            continue
+        else:
+            if em_numero:
+                saida.add(total + atual)
+            total = atual = 0
+            em_numero = False
+    if em_numero:
+        saida.add(total + atual)
+    return saida

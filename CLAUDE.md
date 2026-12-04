@@ -80,7 +80,8 @@ uv run python -m ipsis.ingestao --diploma CC --usar-cache   # reconstrói sem ba
 uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
 uv run python -m avaliacao.gerador              # regenera avaliacao/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
 uv run python -m avaliacao.rodar                # grava avaliacao/relatorios/<data>.md e resumo.json (RN-804); --comparar-com <resumo.json> falha se as indevidas subirem (RN-808)
-IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn --factory ipsis.api.main:criar_app_padrao --reload --no-access-log   # API na porta 8000 (RN-702: não sobe sem o provedor; variáveis em .env.example)
+uv run python -m ipsis.rag                      # pré-calcula os embeddings do RAG em dados/cache/ (senão, a API calcula na primeira subida, ~1,5 min)
+IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn --factory ipsis.api.main:criar_app_padrao --reload --no-access-log   # API na porta 8000 (RN-702: não sobe sem o provedor; RN-706: Perguntar e extração por LLM só com IPSIS_TETO_CUSTO_MENSAL_USD, preços e ANTHROPIC_API_KEY; variáveis em .env.example)
 
 cd ../frontend && npm install && npm run dev    # Vite, com /api apontando para a porta 8000
 npm run typecheck && npm test && npm run build  # o build em frontend/dist é servido pela API em /
@@ -164,6 +165,14 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
   - Decisões do usuário: o aviso da RN-702 usa `IPSIS_LLM_PROVEDOR` (a API não sobe sem ele); lista mista "arts. 5º, § 2º e 6º da CF" lê o número solto como artigo (o plural decide).
   - Pendentes: histórico no navegador (RN-705), teto de custo (RN-706) e streaming (RN-606) com o LLM na etapa 7; limite por IP é por processo.
   - Próximo passo: etapa 7 (RAG, aba Perguntar e regeneração, RN-504).
+- 02/12/2026: **Etapa 7 concluída** (RAG, aba Perguntar e regeneração; RN-201 com LLM, RN-405, RN-504, RN-606, RN-705, RN-706). Detalhes em `docs/memoria/etapa-7.md`.
+  - `ipsis.llm` (SDK da Anthropic, modelo e esforço no ambiente; `ExtratorPorLLM`), `ipsis.rag` (`BuscaHibrida`: BM25 + embeddings locais fastembed por RRF, sobre artigos vigentes; `Assistente` com eventos de streaming e regeneração) e `POST /api/perguntar` em SSE.
+  - RN-706: sem teto ou sem preço do modelo, o Perguntar desliga e o Verificar texto roda só por regras. O gasto mensal fica num SQLite fora do git.
+  - Decisões do usuário: citação extraída por LLM precisa ter os números no trecho e nunca vira CORRIGIDA (vira DIVERGENTE); RN-405 entra nos dois modos; histórico só do Perguntar.
+  - Frontend: aba Perguntar com "Conferindo…", aviso de versão regenerada e histórico apagável.
+  - Testes: 585 no backend, 23 no frontend. Avaliação: 440/440, 75 correções e 0 indevidas.
+  - Pendentes: nenhuma chamada real ao provedor (sem chave na sessão); qualidade da busca não medida; limite por IP e teto por processo.
+  - Próximo passo: etapa 8 (linhas de base, RN-807, e experimento T8, RN-408).
 
 ## Fora de escopo agora
 

@@ -90,3 +90,16 @@ h3 { font-size: 0.95rem; margin-bottom: 0.25rem; }
 .reporte { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
 .reporte button { padding: 0.3rem 0.75rem; border-radius: 6px; border: 1px solid var(--borda); background: var(--superficie); color: var(--texto); }
 details summary { cursor: pointer; }
+
+/* Etapa 7: Perguntar, CONFERINDO (RN-606), avisos do LLM (RN-706) e histórico (RN-705). */
+.aviso-llm { margin: 0 0 1rem; padding: 0.5rem 0.75rem; border-left: 3px solid var(--cinza); background: var(--cinza-fundo); color: var(--texto); font-size: 0.92rem; }
+.aviso-versao { margin: 0.5rem 0; color: var(--suave); font-size: 0.92rem; }
+.em-curso { margin-top: 1rem; }
+.marca-conferindo { background: var(--cinza-fundo); border-bottom: 2px dotted var(--cinza); }
+.marca-conferindo .marca-selo { color: var(--cinza); }
+.historico { margin-top: 2rem; border-top: 1px solid var(--borda); padding-top: 0.5rem; }
+.historico h2 { font-size: 1rem; }
+.historico ol { padding-left: 1.25rem; }
+.historico li { margin: 0.35rem 0; overflow-wrap: anywhere; }
+.historico li button { background: none; border: 0; padding: 0; color: var(--azul); text-decoration: underline; font: inherit; cursor: pointer; text-align: left; }
+.historico > button { padding: 0.35rem 0.8rem; border-radius: 6px; border: 1px solid var(--borda); background: var(--superficie); color: var(--texto); font: inherit; cursor: pointer; }
