@@ -6,6 +6,6 @@ import pytest
 from ipsis.citations.extracao import extrair_por_regra
 
 
-@pytest.mark.parametrize("text", ["art. 5º ", "Veja o art. 5 ", "Veja o art. 5\n"])
-def test_rn201_reference_at_text_end_with_trailing_space(text: str) -> None:
+@pytest.mark.parametrize("text", ["art. 5º ", "Veja o art. 5 ", "art. 5º, I, ", "CF, art. 5º "])
+def test_rn202_reference_at_text_end_with_trailing_space(text: str) -> None:
     assert extrair_por_regra(text) == extrair_por_regra(text.rstrip())
