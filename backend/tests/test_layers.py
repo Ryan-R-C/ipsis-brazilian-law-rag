@@ -43,6 +43,7 @@ def _ipsis_imports(path: Path) -> set[str]:
 
 @pytest.mark.parametrize("package", sorted(FORBIDDEN))
 def test_package_does_not_import_upper_layers(package: str) -> None:
+    assert (SRC / package).is_dir(), f"package {package} does not exist: update FORBIDDEN"
     offenders = {}
     for p in (SRC / package).rglob("*.py"):
         forbidden = FORBIDDEN[package] - ({"assembly"} if p.name == "__main__.py" else set())
