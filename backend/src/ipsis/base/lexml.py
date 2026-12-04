@@ -287,7 +287,8 @@ class ConsultaNormasLexml:
 
 
 class NormLookup(Protocol):
-    """Shape of `validador.ConsultaNormas`, repeated here so `base` does not import `validador`.
+    """Shape of `validator.validador.ConsultaNormas`, repeated here so `base` does not import
+    `validator`.
     None: unavailable or inconclusive (RN-402, 1c)."""
 
     def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None: ...
