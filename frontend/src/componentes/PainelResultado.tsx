@@ -8,63 +8,63 @@ import { TextoMarcado } from "./TextoMarcado";
 
 interface Props {
   base: RespostaBase;
-  texto: string; // o texto em que as posições das citações se apoiam
-  resultado: RespostaVerificar;
+  text: string; // the text the citation positions refer to
+  result: RespostaVerificar;
 }
 
-// Resultado da validação, igual nas duas abas: resumo (RN-607), aviso (RN-604), texto marcado
-// (RN-601, RN-502), lista de citações e detalhe (RN-602).
-export function PainelResultado({ base, texto, resultado }: Props) {
-  const [selecionada, setSelecionada] = useState<number | null>(() =>
-    resultado.citacoes.findIndex((c) => c.estado !== "REFERENCIA_GENERICA"),
+// Validation result, the same in both tabs: summary (RN-607), notice (RN-604), marked text
+// (RN-601, RN-502), list of citations and detail (RN-602).
+export function PainelResultado({ base, text, result }: Props) {
+  const [selected, setSelected] = useState<number | null>(() =>
+    result.citacoes.findIndex((c) => c.estado !== "REFERENCIA_GENERICA"),
   );
-  const [copiado, setCopiado] = useState(false);
-  const c = selecionada !== null && selecionada >= 0 ? resultado.citacoes[selecionada] : null;
-  const temCorrecao = resultado.citacoes.some((x) => x.correcao);
+  const [copied, setCopied] = useState(false);
+  const c = selected !== null && selected >= 0 ? result.citacoes[selected] : null;
+  const hasCorrection = result.citacoes.some((x) => x.correcao);
 
-  const copiar = async () => {
-    await navigator.clipboard.writeText(resultado.texto_corrigido);
-    setCopiado(true);
+  const copy = async () => {
+    await navigator.clipboard.writeText(result.texto_corrigido);
+    setCopied(true);
   };
 
   return (
     <section className="resultado">
-      <Resumo resumo={resultado.resumo} />
+      <Resumo resumo={result.resumo} />
       <p className="aviso-resultados">{base.aviso_resultados}</p>
-      {resultado.citacoes.length === 0 ? (
+      {result.citacoes.length === 0 ? (
         <>
-          <div className="texto-marcado">{texto}</div>
+          <div className="texto-marcado">{text}</div>
           <p>{TEXTOS.semCitacoes}</p>
         </>
       ) : (
         <div className="colunas">
           <div>
             <TextoMarcado
-              texto={texto}
-              citacoes={resultado.citacoes}
-              selecionada={selecionada}
-              aoSelecionar={setSelecionada}
+              text={text}
+              citations={result.citacoes}
+              selected={selected}
+              onSelect={setSelected}
             />
-            {temCorrecao && (
+            {hasCorrection && (
               <p>
-                <button type="button" onClick={copiar}>
+                <button type="button" onClick={copy}>
                   {TEXTOS.copiar}
                 </button>{" "}
-                {copiado && <span role="status">{TEXTOS.copiado}</span>}
+                {copied && <span role="status">{TEXTOS.copiado}</span>}
               </p>
             )}
             <h2>{TEXTOS.listaCitacoes}</h2>
             <ol className="lista-citacoes" aria-label={TEXTOS.listaCitacoes}>
-              {resultado.citacoes.map((x, i) => (
+              {result.citacoes.map((x, i) => (
                 <li key={i}>
-                  <button type="button" onClick={() => setSelecionada(i)} aria-pressed={i === selecionada}>
+                  <button type="button" onClick={() => setSelected(i)} aria-pressed={i === selected}>
                     <Selo estado={x.estado} /> {x.trecho}
                   </button>
                 </li>
               ))}
             </ol>
           </div>
-          <aside>{c ? <Detalhe c={c} dataBase={resultado.data_base} /> : <p>{TEXTOS.escolha}</p>}</aside>
+          <aside>{c ? <Detalhe c={c} dataBase={result.data_base} /> : <p>{TEXTOS.escolha}</p>}</aside>
         </div>
       )}
     </section>

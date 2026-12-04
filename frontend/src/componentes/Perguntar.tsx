@@ -1,192 +1,154 @@
-import { useRef, useState, type FormEvent } from "react";
-import { perguntar, type EventoPerguntar, type RespostaBase, type RespostaVerificar } from "../api";
+import { useCallback, useReducer, type FormEvent } from "react";
+import type { RespostaBase } from "../api";
 import { apagarHistorico, guardarNoHistorico, lerHistorico, type ItemHistorico } from "../historico";
+import { useAskStream, type FinishedAnswer } from "../hooks/useAskStream";
 import { contarCaracteres } from "../marcas";
 import { TEXTOS } from "../textos";
 import { PainelResultado } from "./PainelResultado";
 import { Selo } from "./Selo";
 import { TextoConferindo } from "./TextoConferindo";
 
-interface Versao {
-  texto: string;
-  trechos: [number, number][];
-  resultado: RespostaVerificar | null;
+// The form and the browser history (RN-705); the stream itself lives in `useAskStream`.
+interface FormState {
+  question: string;
+  history: ItemHistorico[];
+  historyCleared: boolean;
 }
 
-interface Concluida {
-  pergunta: string;
-  texto: string;
-  resposta: RespostaVerificar;
-  versao: number;
-  ultima: number;
-  // A versão regenerada chegou a ser validada? Se não, a regeneração falhou (RN-504).
-  regeneradaValidada: boolean;
+type FormAction =
+  | { type: "typed"; question: string }
+  | { type: "submitted" }
+  | { type: "historySaved"; history: ItemHistorico[] }
+  | { type: "historyCleared" };
+
+function formReducer(state: FormState, action: FormAction): FormState {
+  switch (action.type) {
+    case "typed":
+      return { ...state, question: action.question };
+    case "submitted":
+      return { ...state, historyCleared: false };
+    case "historySaved":
+      return { ...state, history: action.history };
+    case "historyCleared":
+      return { ...state, history: [], historyCleared: true };
+  }
 }
 
-// Modo Perguntar. RN-606: texto em streaming, citações como "Conferindo…" até o resultado, e a
-// resposta só é dada como concluída depois da validação e da eventual regeneração (RN-504).
+const initialForm = (): FormState => ({ question: "", history: lerHistorico(), historyCleared: false });
+
+// Perguntar mode. RN-606: streamed text, citations as "Conferindo…" until the result, and the
+// answer only counts as finished after validation and any regeneration (RN-504).
 export function Perguntar({ base }: { base: RespostaBase }) {
-  const [pergunta, setPergunta] = useState("");
-  const [versoes, setVersoes] = useState<Record<number, Versao>>({});
-  const [atual, setAtual] = useState(0);
-  const [concluida, setConcluida] = useState<Concluida | null>(null);
-  const [rodada, setRodada] = useState(0);
-  const [ocupado, setOcupado] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const [historico, setHistorico] = useState<ItemHistorico[]>(() => lerHistorico());
-  const [apagado, setApagado] = useState(false);
-  const versoesRef = useRef<Record<number, Versao>>({});
-  const tamanho = contarCaracteres(pergunta);
-  const longa = tamanho > base.limite_caracteres;
+  const [form, dispatchForm] = useReducer(formReducer, undefined, initialForm);
+  const saveToHistory = useCallback((answer: FinishedAnswer) => {
+    const history = guardarNoHistorico({
+      data: new Date().toISOString(),
+      pergunta: answer.question,
+      texto: answer.text,
+      resposta: answer.response,
+    });
+    dispatchForm({ type: "historySaved", history });
+  }, []);
+  const { state, ask, show } = useAskStream(saveToHistory);
+  const { question, history, historyCleared } = form;
+  const { finished, busy, error } = state;
+  const length = contarCaracteres(question);
+  const tooLong = length > base.limite_caracteres;
 
-  const mudar = (versao: number, f: (v: Versao) => Versao) => {
-    const anterior = versoesRef.current[versao] ?? { texto: "", trechos: [], resultado: null };
-    versoesRef.current = { ...versoesRef.current, [versao]: f(anterior) };
-    setVersoes(versoesRef.current);
-  };
-
-  const enviar = async (ev: FormEvent) => {
+  const submit = async (ev: FormEvent) => {
     ev.preventDefault();
-    if (!pergunta.trim() || longa || ocupado) return;
-    const feita = pergunta;
-    versoesRef.current = {};
-    setVersoes({});
-    setAtual(1);
-    setConcluida(null);
-    setErro(null);
-    setApagado(false);
-    setOcupado(true);
-    let ultima = 1;
-    let terminou = false;
-    const aoEvento = (e: EventoPerguntar) => {
-      switch (e.tipo) {
-        case "texto":
-          mudar(e.versao, (v) => ({ ...v, texto: v.texto + e.delta }));
-          break;
-        case "conferindo":
-          mudar(e.versao, (v) => ({ ...v, trechos: e.trechos }));
-          break;
-        case "resultado":
-          mudar(e.versao, (v) => ({ ...v, texto: e.texto, resultado: e.resposta }));
-          break;
-        case "regenerando":
-          ultima = e.versao;
-          setAtual(e.versao);
-          break;
-        case "final": {
-          terminou = true;
-          const v = versoesRef.current[e.versao];
-          if (v?.resultado) {
-            const regeneradaValidada = !!versoesRef.current[ultima]?.resultado;
-            const fim = { pergunta: feita, texto: v.texto, resposta: v.resultado, versao: e.versao, ultima, regeneradaValidada };
-            setConcluida(fim);
-            setRodada((n) => n + 1);
-            setHistorico(
-              guardarNoHistorico({ data: new Date().toISOString(), pergunta: feita, texto: v.texto, resposta: v.resultado }),
-            );
-          }
-          break;
-        }
-        case "erro":
-          terminou = true;
-          setErro(e.detalhe);
-          break;
-      }
-    };
-    try {
-      await perguntar(feita, aoEvento);
-      // O fluxo acabou sem "final" nem "erro" (conexão cortada): a resposta não foi conferida.
-      if (!terminou) setErro(TEXTOS.fluxoInterrompido);
-    } catch (e) {
-      setErro((e as Error).message);
-    } finally {
-      setOcupado(false);
-    }
+    if (!question.trim() || tooLong || busy) return;
+    dispatchForm({ type: "submitted" });
+    await ask(question);
   };
 
-  const abrir = (item: ItemHistorico) => {
-    setPergunta(item.pergunta);
-    setConcluida({ pergunta: item.pergunta, texto: item.texto, resposta: item.resposta, versao: 1, ultima: 1, regeneradaValidada: false });
-    setRodada((n) => n + 1);
-    setErro(null);
+  const open = (item: ItemHistorico) => {
+    dispatchForm({ type: "typed", question: item.pergunta });
+    show({
+      question: item.pergunta,
+      text: item.texto,
+      response: item.resposta,
+      version: 1,
+      last: 1,
+      regeneratedValidated: false,
+    });
   };
 
-  const apagar = () => {
+  const clearHistory = () => {
     apagarHistorico();
-    setHistorico([]);
-    setApagado(true);
+    dispatchForm({ type: "historyCleared" });
   };
 
-  const emCurso = !concluida && ocupado ? versoes[atual] : undefined;
+  const inProgress = !finished && busy ? state.versions[state.current] : undefined;
 
   return (
     <div className="perguntar">
-      <form onSubmit={enviar} className="entrada">
+      <form onSubmit={submit} className="entrada">
         <label htmlFor="pergunta">{TEXTOS.rotuloPergunta}</label>
         {/* RN-702 */}
         <p className="aviso-privacidade">{base.aviso_privacidade}</p>
         <textarea
           id="pergunta"
-          value={pergunta}
+          value={question}
           placeholder={TEXTOS.marcadorPergunta}
-          onChange={(e) => setPergunta(e.target.value)}
+          onChange={(e) => dispatchForm({ type: "typed", question: e.target.value })}
           rows={3}
         />
         <div className="entrada-rodape">
-          <span className={longa ? "contador excedido" : "contador"} aria-live="polite">
-            {TEXTOS.caracteres(tamanho, base.limite_caracteres)}
+          <span className={tooLong ? "contador excedido" : "contador"} aria-live="polite">
+            {TEXTOS.caracteres(length, base.limite_caracteres)}
           </span>
-          <button type="submit" disabled={ocupado || !pergunta.trim() || longa}>
-            {ocupado ? TEXTOS.gerando : TEXTOS.botaoPerguntar}
+          <button type="submit" disabled={busy || !question.trim() || tooLong}>
+            {busy ? TEXTOS.gerando : TEXTOS.botaoPerguntar}
           </button>
         </div>
       </form>
 
-      {erro && <p role="alert" className="erro">{erro}</p>}
+      {error && <p role="alert" className="erro">{error}</p>}
 
-      {ocupado && !concluida && (
+      {busy && !finished && (
         <section className="em-curso" aria-live="polite">
           <p role="status">
-            <Selo estado="CONFERINDO" /> {atual > 1 ? TEXTOS.regenerando : TEXTOS.gerando}
+            <Selo estado="CONFERINDO" /> {state.current > 1 ? TEXTOS.regenerando : TEXTOS.gerando}
           </p>
-          {emCurso && <TextoConferindo texto={emCurso.texto} trechos={emCurso.trechos} />}
+          {inProgress && <TextoConferindo text={inProgress.text} spans={inProgress.spans} />}
         </section>
       )}
 
-      {concluida && (
+      {finished && (
         <>
           <h2>{TEXTOS.respostaGerada}</h2>
-          {concluida.ultima > 1 && (
+          {finished.last > 1 && (
             <p className="aviso-versao" role="note">
-              {!concluida.regeneradaValidada
-                ? TEXTOS.regeneracaoFalhou(concluida.versao)
-                : concluida.versao < concluida.ultima
-                  ? TEXTOS.ficouAnterior(concluida.versao)
+              {!finished.regeneratedValidated
+                ? TEXTOS.regeneracaoFalhou(finished.version)
+                : finished.version < finished.last
+                  ? TEXTOS.ficouAnterior(finished.version)
                   : TEXTOS.versaoRegenerada}
             </p>
           )}
-          <PainelResultado key={rodada} base={base} texto={concluida.texto} resultado={concluida.resposta} />
+          <PainelResultado key={state.round} base={base} text={finished.text} result={finished.response} />
         </>
       )}
 
       <section className="historico" aria-label={TEXTOS.historico}>
         <h2>{TEXTOS.historico}</h2>
-        {apagado && <p role="status">{TEXTOS.historicoApagado}</p>}
-        {historico.length === 0 ? (
+        {historyCleared && <p role="status">{TEXTOS.historicoApagado}</p>}
+        {history.length === 0 ? (
           <p>{TEXTOS.semHistorico}</p>
         ) : (
           <>
             <ol>
-              {historico.map((item, i) => (
+              {history.map((item, i) => (
                 <li key={`${item.data}-${i}`}>
-                  <button type="button" onClick={() => abrir(item)}>
+                  <button type="button" onClick={() => open(item)}>
                     {item.pergunta}
                   </button>{" "}
                   <small>{new Date(item.data).toLocaleString("pt-BR")}</small>
                 </li>
               ))}
             </ol>
-            <button type="button" onClick={apagar}>
+            <button type="button" onClick={clearHistory}>
               {TEXTOS.apagarHistorico}
             </button>
           </>

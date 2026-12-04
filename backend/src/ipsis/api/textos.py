@@ -30,6 +30,7 @@ ENTRADA_INVALIDA = "Entrada inválida: envie um texto."
 ENTRADA_LONGA = "O texto passa do limite de {limite} caracteres."
 LIMITE_DIARIO = "Limite diário de {limite} verificações atingido. Tente amanhã."
 ERRO_INTERNO = "Não foi possível verificar o texto agora."
+CORPO_GRANDE_DEMAIS = "Texto grande demais."  # RN-704, before the JSON is read
 
 # RN-706.
 PERGUNTAR_DESLIGADO = (

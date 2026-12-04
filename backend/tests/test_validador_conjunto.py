@@ -13,6 +13,7 @@ from ipsis.citations.extracao import extrair_por_regra
 from ipsis.citations.normalizacao import normalizar
 from ipsis.config import Config
 from ipsis.domain import EstadoCitacao, TipoErro
+from ipsis.validator.explicacoes import Motivo, explicar
 from ipsis.validator.validador import Validador
 
 
@@ -43,6 +44,8 @@ def test_rn503_correcao_em_item_de_lista_vira_divergente(validador: Validador) -
     for r, alvo in zip(resultados, ("CF:art5.inc78", "CF:art5.inc79"), strict=True):
         assert (r.estado, r.erros, r.correcao) == (EstadoCitacao.DIVERGENTE, (TipoErro.T7,), None)
         assert r.candidatos == (alvo,)
+        prefixo = explicar(Motivo.CORRECAO_EM_LISTA, novo="\0").split("\0")[0]
+        assert r.explicacao.startswith(prefixo)
 
 
 def test_rn804_conjunto_injetado_igual_ao_ouro(validador: Validador, casos: list[Caso]) -> None:
