@@ -18,7 +18,7 @@ from typing import Protocol
 
 from ipsis.citacoes.escrita import escrever_id
 from ipsis.citacoes.extracao import ExtratorLLM, extrair_por_regra
-from ipsis.dominio import EstadoCitacao, ResultadoValidacao, TipoCitacao
+from ipsis.dominio import EstadoCitacao, TipoCitacao
 from ipsis.llm import Mensagem, ModeloDeTexto
 from ipsis.rag.busca import texto_do_artigo
 from ipsis.validador.aplicacao import TextoVerificado
@@ -230,11 +230,3 @@ class Assistente:
             if atual.divergentes <= melhor.divergentes:  # empate: a regenerada
                 melhor = atual
         yield Final(melhor.versao, melhor)
-
-
-def contar(resultados: tuple[ResultadoValidacao, ...]) -> dict[EstadoCitacao, int]:
-    """RN-607: contagem por estado."""
-    resumo = dict.fromkeys(EstadoCitacao, 0)
-    for r in resultados:
-        resumo[r.estado] += 1
-    return resumo

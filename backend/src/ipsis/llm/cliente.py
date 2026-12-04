@@ -1,6 +1,6 @@
 """Cliente do provedor de LLM (Anthropic, pelo SDK oficial).
 
-O modelo e o esforço vêm do ambiente (`ipsis.api.ambiente`). Cada chamada informa o uso de
+O modelo e o esforço vêm do ambiente (`ipsis.environment`). Cada chamada informa o uso de
 tokens ao `medidor`, que alimenta o teto de custo (RN-706). Nenhum texto vai para log (RN-701).
 """
 

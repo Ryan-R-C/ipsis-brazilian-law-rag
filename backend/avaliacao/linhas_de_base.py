@@ -290,32 +290,24 @@ def amostra_t8(medidas: list[Medida], indice: IndiceBase) -> list[dict[str, Any]
 def _montar(medidor: MedidorDeRodada) -> Assistente:  # pragma: no cover - usa o provedor
     """Falta de preço para um modelo usado levanta erro: o teto da rodada não mediria o gasto."""
     from avaliacao.rodar import CONSULTAS, DIR_BASE
-    from ipsis.api.ambiente import carregar_ambiente, criar_cliente_llm, precos_por_modelo
-    from ipsis.api.main import _embutidor
+    from ipsis.assembly import build_assistant, build_index, build_search, build_validator
     from ipsis.base.lexml import ConsultaGuardada, ConsultaNormasLexml, ResolverLexml
-    from ipsis.base.repositorio import SqliteRepositorio
-    from ipsis.config import carregar_config
-    from ipsis.llm.extrator import ExtratorPorLLM
-    from ipsis.rag.busca import BuscaHibrida
-    from ipsis.validador.validador import Validador
+    from ipsis.environment import load_environment, prices_by_model
 
-    ambiente = carregar_ambiente()
-    medidor.precos.update(precos_por_modelo(ambiente))
-    faltam = {ambiente.llm_modelo, ambiente.llm_modelo_extracao} - medidor.precos.keys()
+    ambiente = load_environment()
+    medidor.precos.update(prices_by_model(ambiente))
+    faltam = {ambiente.llm_model, ambiente.llm_extraction_model} - medidor.precos.keys()
     if faltam:
         raise RuntimeError(f"sem preço para {sorted(faltam)}: defina IPSIS_LLM_PRECO_*_USD_MTOK")
-    indice = IndiceBase(SqliteRepositorio.construir(DIR_BASE))
-    busca = BuscaHibrida(indice, _embutidor(ambiente), dir_cache=ambiente.dir_cache / "rag")
+    indice = build_index(DIR_BASE)
+    busca = build_search(indice, ambiente)
     consulta = ConsultaNormasLexml(ConsultaGuardada(CONSULTAS, ResolverLexml()))
-    validador = Validador(indice, consulta, carregar_config(), busca=busca)
-
-    gerador = criar_cliente_llm(ambiente, extracao=False, medidor=medidor.registrar)
-    extrator = ExtratorPorLLM(criar_cliente_llm(ambiente, extracao=True, medidor=medidor.registrar))
-    return Assistente(validador, busca, gerador, extrator)
+    validador = build_validator(indice, consulta, search=busca)
+    return build_assistant(ambiente, validador, busca, medidor.registrar)
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o provedor
-    from ipsis.ingestao.coleta import hoje_no_brasil
+    from ipsis.clock import today_in_brazil
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--perguntas", type=Path, default=PERGUNTAS)
@@ -328,9 +320,9 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
         help="obrigatório: nenhuma resposta começa depois deste gasto",
     )
     a = p.parse_args(argv)
-    from ipsis.api.ambiente import carregar_ambiente, chave_do_provedor
+    from ipsis.environment import load_environment, provider_key_env
 
-    chave = chave_do_provedor(carregar_ambiente())
+    chave = provider_key_env(load_environment())
     if not os.environ.get(chave):
         print(f"defina {chave}: as linhas de base chamam o provedor")
         return 2
@@ -340,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
     perguntas = ler_perguntas(a.perguntas)[: a.limite]
     medidas = Rodada(assistente, medidor).rodar(perguntas, teto_usd=a.teto_usd)
     r = resumir(medidas)
-    data = hoje_no_brasil().isoformat()
+    data = today_in_brazil().isoformat()
     a.saida.mkdir(parents=True, exist_ok=True)
     (a.saida / f"linhas_de_base-{data}.md").write_text(
         relatorio_md(r, data, len(perguntas)), encoding="utf-8"

@@ -18,17 +18,16 @@ from ipsis.dominio import (
     StatusDispositivo,
     TipoDiploma,
 )
-from ipsis.ingestao.arvore_normas import MetadadosDivergentes
 from ipsis.ingestao.catalogo import CATALOGO
 from ipsis.ingestao.coleta import (
     CacheInvalido,
     Coleta,
-    FonteNaoOficial,
     baixar,
-    exigir_fonte_oficial,
     metadados_do_cache,
 )
+from ipsis.ingestao.common import MetadadosDivergentes
 from ipsis.ingestao.pipeline import IngestaoComErros, ingerir
+from ipsis.official_sources import UnofficialSource, require_official_source
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -98,7 +97,7 @@ def dir_base(tmp_path: Path) -> Path:
     ],
 )
 def test_rn104_aceita_fontes_oficiais(url: str) -> None:
-    exigir_fonte_oficial(url)
+    require_official_source(url)
 
 
 @pytest.mark.parametrize(
@@ -111,8 +110,8 @@ def test_rn104_aceita_fontes_oficiais(url: str) -> None:
     ],
 )
 def test_rn104_rejeita_fonte_nao_oficial(url: str) -> None:
-    with pytest.raises(FonteNaoOficial):
-        exigir_fonte_oficial(url)
+    with pytest.raises(UnofficialSource):
+        require_official_source(url)
 
 
 # --- Arquivos versionados ------------------------------------------------------------------
@@ -206,7 +205,7 @@ def test_repositorio_em_arquivo_reabre(dir_base: Path, tmp_path: Path) -> None:
 
 def _baixador_falso(conteudo: bytes) -> Any:
     def baixar(url: str, cache: Path, *, usar_cache: bool = False) -> Coleta:
-        exigir_fonte_oficial(url)
+        require_official_source(url)
         return Coleta(url, conteudo, date(2026, 11, 30), "a" * 64)
 
     return baixar

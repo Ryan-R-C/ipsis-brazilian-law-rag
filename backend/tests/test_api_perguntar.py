@@ -13,13 +13,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ipsis.api import textos
-from ipsis.api.ambiente import AmbienteApi
 from ipsis.api.custo import ControleDeCusto
 from ipsis.api.limites import LimitePorIP
 from ipsis.api.main import Contexto, criar_app
 from ipsis.api.reportes import Reportes
 from ipsis.citacoes.extracao import CitacaoLLM
 from ipsis.config import Config
+from ipsis.environment import Environment
 from ipsis.llm import Precos, Uso
 from ipsis.rag.assistente import Assistente
 from ipsis.rag.busca import BuscaHibrida
@@ -46,14 +46,14 @@ def _contexto(
     indice = IndiceBase(_repo())
     validador = Validador(indice, ConsultaFalsa(None), cfg)
     custo = ControleDeCusto(teto, tmp_path / "custo.sqlite", PRECOS, lambda: DIA)
-    ambiente = AmbienteApi(
-        "ProvedorDeTeste", caminho_reportes=tmp_path / "r.sqlite", dir_frontend=tmp_path / "sem"
+    ambiente = Environment(
+        "ProvedorDeTeste", reports_path=tmp_path / "r.sqlite", frontend_dir=tmp_path / "sem"
     )
     return Contexto(
         validador,
         ambiente,
         LimitePorIP(cfg.limite_requisicoes_por_ip_dia, lambda: DIA),
-        Reportes(ambiente.caminho_reportes),
+        Reportes(ambiente.reports_path),
         lambda: DIA,
         assistente=Assistente(
             validador, BuscaHibrida(indice), modelo, extrator, llm_disponivel=custo.disponivel

@@ -6,8 +6,8 @@ from datetime import date
 from ipsis.citacoes.diplomas import NormaEscrita, resolver_diploma
 from ipsis.citacoes.dispositivos import LeitorDeDispositivo, segmentos
 from ipsis.citacoes.texto import dobrar
+from ipsis.clock import today_in_brazil
 from ipsis.dominio import Citacao, TipoCitacao
-from ipsis.ingestao.coleta import hoje_no_brasil
 
 __all__ = ["CitacaoNormalizada", "NormaEscrita", "ler_dispositivo", "normalizar"]
 
@@ -63,7 +63,7 @@ def ler_dispositivo(escrito: str) -> tuple[str | None, str | None, bool, bool, b
 
 def normalizar(citacao: Citacao, *, hoje: date | None = None) -> CitacaoNormalizada:
     """RN-301 a RN-305."""
-    d = resolver_diploma(citacao.diploma_escrito, hoje or hoje_no_brasil())
+    d = resolver_diploma(citacao.diploma_escrito, hoje or today_in_brazil())
     base = CitacaoNormalizada(
         citacao,
         diploma_id=d.diploma_id,

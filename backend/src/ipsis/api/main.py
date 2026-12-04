@@ -14,7 +14,6 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
 
-import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -22,12 +21,6 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ipsis.api import esquemas as e
-from ipsis.api.ambiente import (
-    AmbienteApi,
-    carregar_ambiente,
-    criar_cliente_llm,
-    precos_por_modelo,
-)
 from ipsis.api.custo import ControleDeCusto
 from ipsis.api.limites import LimitePorIP
 from ipsis.api.reportes import Reporte, Reportes
@@ -42,14 +35,11 @@ from ipsis.api.textos import (
     PERGUNTAR_DESLIGADO,
     ROTULOS_DE_ESTADO,
 )
-from ipsis.base.lexml import ConsultaNormasLexml, ResolverLexml
-from ipsis.base.repositorio import SqliteRepositorio
 from ipsis.citacoes.escrita import escrever_id
 from ipsis.citacoes.extracao import ExtratorLLM
-from ipsis.config import carregar_config
-from ipsis.dominio import EstadoCitacao, ResultadoValidacao, TipoDiploma, TipoErro
-from ipsis.ingestao.coleta import hoje_no_brasil
-from ipsis.llm import ExtratorPorLLM
+from ipsis.clock import today_in_brazil
+from ipsis.dominio import ResultadoValidacao, TipoErro
+from ipsis.environment import Environment
 from ipsis.rag.assistente import (
     Assistente,
     Conferindo,
@@ -59,11 +49,9 @@ from ipsis.rag.assistente import (
     Resultado,
     Texto,
 )
-from ipsis.rag.busca import BuscaHibrida, Embutidor, EmbutidorFastembed
-from ipsis.validador.aplicacao import TextoVerificado
+from ipsis.validador.aplicacao import TextoVerificado, count_by_state
 from ipsis.validador.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
-from ipsis.validador.indice import IndiceBase
-from ipsis.validador.validador import ConsultaNormas, Validador
+from ipsis.validador.validador import Validador
 
 log = logging.getLogger(__name__)
 
@@ -77,10 +65,10 @@ BYTES_POR_CARACTERE = 12  # pior caso em JSON ("😀" para um caractere)
 @dataclass(slots=True)
 class Contexto:
     validador: Validador
-    ambiente: AmbienteApi
+    ambiente: Environment
     limite: LimitePorIP
     reportes: Reportes
-    hoje: Callable[[], date] = hoje_no_brasil
+    hoje: Callable[[], date] = today_in_brazil
     limite_reportes: LimitePorIP | None = None
     assistente: Assistente | None = None  # modo Perguntar
     custo: ControleDeCusto | None = None  # RN-706
@@ -154,72 +142,11 @@ class _ErroSemTexto:
                 await JSONResponse({"detalhe": ERRO_INTERNO}, status_code=500)(scope, receive, send)
 
 
-class _ConsultaComMemoria:
-    """Guarda em memória as respostas do LexML (só tipo, número e ano; nenhum texto)."""
-
-    def __init__(self, consulta: ConsultaNormas) -> None:
-        self._consulta = consulta
-        self._memoria: dict[tuple[TipoDiploma, int, int], bool | None] = {}
-
-    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None:
-        chave = (tipo, numero, ano)
-        if chave not in self._memoria:
-            r = self._consulta.existe(tipo, numero, ano)
-            if r is None:
-                return None  # inconclusivo: tenta de novo na próxima
-            self._memoria[chave] = r
-        return self._memoria[chave]
-
-
-class _SemConsulta:
-    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None:
-        return None
-
-
 def criar_app_padrao() -> FastAPI:
-    """Monta a API com a base de `dados/base/` e as variáveis de ambiente."""
-    ambiente = carregar_ambiente()
-    config = carregar_config()
-    consulta: ConsultaNormas = (
-        _ConsultaComMemoria(
-            ConsultaNormasLexml(ResolverLexml(httpx.Client(timeout=5.0, follow_redirects=True)))
-        )
-        if ambiente.consultar_lexml
-        else _SemConsulta()
-    )
-    indice = IndiceBase(SqliteRepositorio.construir(ambiente.dir_base))
-    busca = BuscaHibrida(indice, _embutidor(ambiente), dir_cache=ambiente.dir_cache / "rag")
-    validador = Validador(indice, consulta, config, busca=busca)
-    custo = ControleDeCusto(
-        config.teto_custo_mensal_usd,
-        ambiente.caminho_custo,
-        precos_por_modelo(ambiente),
-        hoje_no_brasil,
-        modelos=(ambiente.llm_modelo, ambiente.llm_modelo_extracao),
-    )
-    gerador = criar_cliente_llm(ambiente, extracao=False, medidor=custo.registrar)
-    extrator = ExtratorPorLLM(criar_cliente_llm(ambiente, extracao=True, medidor=custo.registrar))
-    contexto = Contexto(
-        validador,
-        ambiente,
-        LimitePorIP(config.limite_requisicoes_por_ip_dia, hoje_no_brasil),
-        Reportes(ambiente.caminho_reportes),
-        assistente=Assistente(validador, busca, gerador, extrator, llm_disponivel=custo.disponivel),
-        custo=custo,
-        extrator=extrator,
-    )
-    return criar_app(contexto)
+    """Entry point for uvicorn: the API wired by `ipsis.assembly`."""
+    from ipsis.assembly import build_api
 
-
-def _embutidor(ambiente: AmbienteApi) -> Embutidor | None:
-    """Sem o modelo de embeddings (desligado ou sem rede para baixá-lo), a busca é só lexical."""
-    if not ambiente.usar_embeddings:
-        return None
-    try:
-        return EmbutidorFastembed(ambiente.modelo_embeddings, ambiente.dir_cache / "modelos")
-    except Exception as exc:
-        log.warning("embeddings indisponíveis, busca só lexical: %s", type(exc).__name__)
-        return None
+    return build_api()
 
 
 def _sse(tipo: str, dados: object) -> str:
@@ -313,12 +240,9 @@ def criar_app(ctx: Contexto) -> FastAPI:
         )
 
     def resposta(v: TextoVerificado) -> e.RespostaVerificar:
-        resumo = dict.fromkeys(EstadoCitacao, 0)
-        for r in v.resultados:
-            resumo[r.estado] += 1
         return e.RespostaVerificar(
             data_base=indice.data_base,
-            resumo=resumo,
+            resumo=count_by_state(v.resultados),
             citacoes=[saida(r) for r in v.resultados],
             texto_corrigido=v.texto_corrigido,
         )
@@ -329,7 +253,7 @@ def criar_app(ctx: Contexto) -> FastAPI:
         if tamanho > config.limite_caracteres_entrada:
             mensagem = ENTRADA_LONGA.format(limite=config.limite_caracteres_entrada)
             return JSONResponse({"detalhe": mensagem}, status_code=413)
-        if not ctx.limite.registrar(_ip(request, ctx.ambiente.confiar_proxy)):
+        if not ctx.limite.registrar(_ip(request, ctx.ambiente.trust_proxy)):
             mensagem = LIMITE_DIARIO.format(limite=ctx.limite.limite)
             return JSONResponse({"detalhe": mensagem}, status_code=429)
         return None
@@ -348,7 +272,7 @@ def criar_app(ctx: Contexto) -> FastAPI:
             ],
             estados=[e.EstadoRotulado(estado=k, rotulo=v) for k, v in ROTULOS_DE_ESTADO.items()],
             aviso_resultados=AVISO_RESULTADOS,
-            aviso_privacidade=AVISO_PRIVACIDADE.format(provedor=ctx.ambiente.provedor_llm),
+            aviso_privacidade=AVISO_PRIVACIDADE.format(provedor=ctx.ambiente.llm_provider),
             limite_caracteres=config.limite_caracteres_entrada,
             perguntar_disponivel=perguntar_disponivel(),
             extracao_llm=ctx.extrator is not None and ctx.llm_disponivel(),
@@ -412,7 +336,7 @@ def criar_app(ctx: Contexto) -> FastAPI:
     @app.post("/api/reportes", status_code=204, response_class=Response)
     def reportar(pedido: e.PedidoReporte, request: Request) -> Response:
         """RN-703."""
-        if not limite_reportes.registrar(_ip(request, ctx.ambiente.confiar_proxy)):
+        if not limite_reportes.registrar(_ip(request, ctx.ambiente.trust_proxy)):
             mensagem = LIMITE_DIARIO.format(limite=limite_reportes.limite)
             return JSONResponse({"detalhe": mensagem}, status_code=429)
         if pedido.dispositivo_id not in indice.dispositivos:
@@ -428,8 +352,8 @@ def criar_app(ctx: Contexto) -> FastAPI:
         )
         return Response(status_code=204)
 
-    if ctx.ambiente.dir_frontend.is_dir():
-        app.mount("/", StaticFiles(directory=ctx.ambiente.dir_frontend, html=True), name="web")
+    if ctx.ambiente.frontend_dir.is_dir():
+        app.mount("/", StaticFiles(directory=ctx.ambiente.frontend_dir, html=True), name="web")
 
     maximo = config.limite_caracteres_entrada * BYTES_POR_CARACTERE + 1024
     app.add_middleware(_LimiteDeCorpo, maximo=maximo)

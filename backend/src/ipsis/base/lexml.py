@@ -15,8 +15,9 @@ from typing import Any, Protocol
 
 import httpx
 
+from ipsis.clock import today_in_brazil
 from ipsis.dominio import TipoDiploma
-from ipsis.ingestao.coleta import exigir_fonte_oficial, hoje_no_brasil
+from ipsis.official_sources import require_official_source
 
 URL_RESOLVER = "https://www.lexml.gov.br/urn/"
 _TITULO = re.compile(r"<title>\s*([^<]*)", re.IGNORECASE)
@@ -87,7 +88,7 @@ class ResolverLexml:
         """Título da página do resolvedor, ou None se ele não respondeu depois das tentativas.
         A página da verificação anti-robô também conta como falta de resposta."""
         url = URL_RESOLVER + urn
-        exigir_fonte_oficial(url)
+        require_official_source(url)
         for espera in (*self._esperas, None):
             time.sleep(self._pausa)
             try:
@@ -108,10 +109,10 @@ class ResolverLexml:
     def consultar_lei(self, numero: int, ano: int) -> RespostaLexml:
         urn = urn_lei(numero, ano)
         url = URL_RESOLVER + urn
-        exigir_fonte_oficial(url)
+        require_official_source(url)
         resposta = self._cliente.get(url)
         resposta.raise_for_status()
-        return interpretar(urn, numero, ano, resposta.text, hoje_no_brasil())
+        return interpretar(urn, numero, ano, resposta.text, today_in_brazil())
 
 
 class SemConsulta(RuntimeError):
@@ -253,7 +254,7 @@ class DatasGuardadas:
                 return None
             self.respostas[urn] = {
                 "titulo": titulo[:200],
-                "consultado_em": hoje_no_brasil().isoformat(),
+                "consultado_em": today_in_brazil().isoformat(),
             }
             self.novas += 1
         return data_no_titulo(self.respostas[urn]["titulo"], tipo_urn, numero, ano)
@@ -283,3 +284,35 @@ class ConsultaNormasLexml:
             return self._consulta.consultar_lei(numero, ano).existe
         except Exception:  # RN-503: falha na consulta não decide nada
             return None
+
+
+class NormLookup(Protocol):
+    """Shape of `validador.ConsultaNormas`, repeated here so `base` does not import `validador`.
+    None: unavailable or inconclusive (RN-402, 1c)."""
+
+    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None: ...
+
+
+class MemoizedNormLookup:
+    """Keeps the LexML answers in memory (type, number and year only; no text). An inconclusive
+    answer is not kept, so the next citation asks again."""
+
+    def __init__(self, lookup: NormLookup) -> None:
+        self._lookup = lookup
+        self._memo: dict[tuple[TipoDiploma, int, int], bool | None] = {}
+
+    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None:
+        key = (tipo, numero, ano)
+        if key not in self._memo:
+            answer = self._lookup.existe(tipo, numero, ano)
+            if answer is None:
+                return None
+            self._memo[key] = answer
+        return self._memo[key]
+
+
+class NoNormLookup:
+    """LexML turned off (`IPSIS_CONSULTAR_LEXML=0`): every answer is inconclusive (RN-402, 1c)."""
+
+    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None:
+        return None

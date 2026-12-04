@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Protocol
 
-from ipsis.base.diplomas_rn import DIPLOMAS_REVOGADOS
+from ipsis.base.diplomas_rn import DIPLOMAS_REVOGADOS, RN_101_ORDER
 from ipsis.base.ids import canonizar_id
 from ipsis.citacoes.diplomas import NormaEscrita
 from ipsis.citacoes.escrita import escrever_id
@@ -506,7 +506,7 @@ class Validador:
         if n.caminho is None:
             return ()
         diplomas = n.diplomas_possiveis or tuple(
-            d for d in ORDEM_RN_101 if d in self.indice.diplomas
+            d for d in RN_101_ORDER if d in self.indice.diplomas
         )
         saida = []
         for d in diplomas:
@@ -531,9 +531,6 @@ class Validador:
             avisos=(*r.avisos, Aviso.ALTERACAO_RECENTE),
             explicacao=_juntar(r.explicacao, f" Alterado nos últimos {dias} dias."),
         )
-
-
-ORDEM_RN_101 = ("CF", "CC", "CPC", "CP", "CPP", "CLT", "CDC", "CTN", "ECA", "LGPD")
 
 
 def _sem_correcao_do_llm(r: Resultado, max_candidatos: int) -> Resultado:

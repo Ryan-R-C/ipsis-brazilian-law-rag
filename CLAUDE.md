@@ -55,6 +55,10 @@ ipsis-brazilian-law-rag/
 │   │   ├── rag/                # recuperação, geração e regeneração (RN-504)
 │   │   ├── llm/                # único ponto de acesso a LLM
 │   │   ├── api/                # FastAPI e limites de uso (RN-704)
+│   │   ├── assembly.py         # raiz de composição: liga índice, validador, busca e LLM
+│   │   ├── environment.py      # variáveis IPSIS_* que não são parâmetro das RN
+│   │   ├── clock.py            # data no fuso do Brasil (RN-104, RN-706)
+│   │   ├── official_sources.py # domínios oficiais (RN-104)
 │   │   └── config.py           # parâmetros da RN seção 12
 │   ├── avaliacao/
 │   │   ├── dados/              # conjunto de teste com rótulo-ouro (RN-801)
@@ -116,9 +120,9 @@ Complementam as convenções acima. O que ainda não está no código está marc
 ### Camadas
 
 - **Dependências numa só direção:** `dominio` ← `base` e `citacoes` ← `validador` ← `rag` ← `api`.
-  - `ingestao` só escreve a base e não é importada pelo resto. Utilitários de que outros módulos precisam, como a data no fuso do Brasil, ficam num módulo neutro *(refatoração, fase 1)*.
+  - `ingestao` só escreve a base e não é importada pelo resto. Utilitários de que outros módulos precisam, como a data no fuso do Brasil, ficam em módulos neutros na raiz do pacote (`clock.py`, `official_sources.py`, `environment.py`). Um teste (`tests/test_layers.py`) barra import na direção errada.
   - Nada em `src/` importa de `api`. A `avaliacao` não importa função privada (`_nome`) de nenhum módulo.
-- **Montagem num só lugar.** Índice, validador, busca e clientes de LLM são ligados em `ipsis/montagem.py`, usado pela API, pela avaliação, pelas linhas de base e por `ipsis.rag` *(refatoração, fase 1)*. Ninguém monta o validador à mão fora dela, salvo os testes.
+- **Montagem num só lugar.** Índice, validador, busca e clientes de LLM são ligados em `ipsis/assembly.py`, usado pela API, pela avaliação, pelas linhas de base e por `ipsis.rag`. Ninguém monta o validador à mão fora dela, salvo os testes.
 - **Interfaces como `Protocol`:** `RepositorioBase`, `ConsultaNormas`, `BuscaAfirmacao`, `ModeloDeTexto` e `ExtratorLLM`. Quem usa recebe a interface no construtor, e os testes passam versões falsas, compartilhadas no `conftest.py`.
 - **SDKs externos só no módulo dono:** Anthropic e OpenAI em `llm/`, importados sob demanda, e fastembed em `rag/`. Um provedor novo entra em `llm/provedores.py`, com o nome, a variável da chave e os recursos da API.
 - **Validador puro.**
@@ -209,7 +213,7 @@ Os valores de enum gravados em dados, como `VIGENTE` e `ARTIGO`, continuam como 
 - **Um PR por fase.**
 - **Tradução para o inglês na mesma fase.** Cada fase traduz os módulos que toca, seguindo o glossário. A renomeação de pacotes (`dominio` → `domain`, `citacoes` → `citations`, `validador` → `validator`…) vai num commit separado dentro do PR, para a revisão ver a refatoração sem o ruído do rename, e atualiza no mesmo PR o `CLAUDE.md`, os caminhos em `.claude/` (permissões, hook, revisor-rn, skills) e o CI. Os nomes de teste mantêm o prefixo da RN, com o resto em inglês: `test_rn402_3b_quoted_text_in_another_article_corrects`.
 
-1. **Camadas e montagem:** `ipsis/montagem.py`; data no fuso do Brasil fora de `ingestao`; tipos comuns da ingestão em `ingestao/comum.py`; cache do LexML em `base/lexml.py`; uma só contagem por estado; a ordem da RN-101 vem de `base/diplomas_rn.py`.
+1. **Camadas e montagem** *(concluída em 04/12/2026)*: `ipsis/assembly.py`; data no fuso do Brasil fora de `ingestao`; tipos comuns da ingestão em `ingestao/common.py`; cache do LexML em `base/lexml.py`; uma só contagem por estado; a ordem da RN-101 vem de `base/diplomas_rn.py`.
 2. **API em módulos:** middlewares, serialização e rotas (`APIRouter`) em arquivos próprios; o detalhe de cada dispositivo montado uma vez por requisição.
 3. **Validador:** helpers para FORA_DA_BASE incompleto e para o rebaixamento de CORRIGIDA a DIVERGENTE; a ordem dos passos não muda.
 4. **Adaptador do Planalto em pacote:** `html`, `rotulos`, `anotacoes`, `tabelas` e `conversor`; quebra de `_sem_rotulo`, `_linha` e `_dispositivo`.
@@ -325,6 +329,10 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
   - Pendentes que dependem de outros: rodada real das linhas de base e do T8 (chave do provedor e rotulagem da amostra); RN-802 (respostas reais rotuladas); RN-701 × RN-802 (decisão nas RN); conferência humana da base por amostragem; casos em aberto da revisão da v1.7 (decisão de produto).
   - Sem dependência: issue #1 (mais casos de continuação nos testes da base).
 - 04/12/2026: provedores de LLM OpenAI e Kimi (Moonshot AI), além da Anthropic, escolhidos por `IPSIS_LLM_PROVEDOR` (`llm/provedores.py`; `llm/compativel_openai.py` sobre o SDK da OpenAI). Fora da Anthropic, o modelo é obrigatório e o esforço só vai se definido; no Kimi, o JSON sai em modo objeto, e o extrator e o juiz validam a resposta. Nenhuma chamada real (sem chave na sessão). Testes: 806 no backend.
+- 04/12/2026: **refatoração, fase 1 concluída** (camadas e montagem). Detalhes em `docs/memoria/refactoring.md`.
+  - Novos, em inglês: `ipsis/assembly.py` (raiz de composição), `environment.py` (antes `api/ambiente.py`), `clock.py`, `official_sources.py`, `ingestao/common.py`; `count_by_state` e `RN_101_ORDER`. `tests/test_layers.py` barra dependência na direção errada.
+  - Sem mudança de comportamento: avaliação igual (440/440, 75 correções, 0 indevidas) e base reconstruída idêntica byte a byte à do código anterior. Testes: 821 no backend.
+  - Achado: a base versionada está defasada em metadados (data de coleta dos 4 diplomas do normas.leg.br e campos novos do relatório); os dispositivos estão iguais. Fica para um PR próprio.
 
 ## Fora de escopo agora
 
