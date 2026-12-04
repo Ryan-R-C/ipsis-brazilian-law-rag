@@ -15,6 +15,7 @@ from ipsis.api import textos
 from ipsis.api.limites import LimitePorIP
 from ipsis.api.main import Contexto, criar_app
 from ipsis.api.reportes import Acao, Reportes
+from ipsis.api.serialization import VerificationSerializer
 from ipsis.config import Config
 from ipsis.domain import EstadoCitacao
 from ipsis.environment import Environment, InvalidConfiguration, load_environment
@@ -147,6 +148,27 @@ def test_rn602_detalhe_traz_texto_oficial_link_e_candidatos(cliente: TestClient)
     assert c["estado"] == "DIVERGENTE" and c["dispositivo"] is None
     assert c["candidatos"] and all(x["linhas"] for x in c["candidatos"])
     assert len(c["candidatos"]) <= Config().max_candidatos
+
+
+def test_rn602_detail_built_once_per_response(
+    cliente: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two citations of the same missing article share candidates: each detail is built once
+    per response, and the output repeats it unchanged."""
+    built: list[str] = []
+    original = VerificationSerializer._build_detail
+
+    def counting(self: VerificationSerializer, provision_id: str) -> Any:
+        built.append(provision_id)
+        return original(self, provision_id)
+
+    monkeypatch.setattr(VerificationSerializer, "_build_detail", counting)
+    v = _verificar(cliente, "Veja o art. 99 do CC. De novo, o art. 99 do CC.")
+    first, second = v["citacoes"]
+    assert first["candidatos"] and first["candidatos"] == second["candidatos"]
+    assert len(built) == len(set(built)) == len(first["candidatos"])
+    _verificar(cliente, "Veja o art. 99 do CC.")  # a new response builds them again
+    assert len(built) == 2 * len(first["candidatos"])
 
 
 def test_rn704_limite_por_ip_por_dia(tmp_path: Path, relogio: Relogio) -> None:
