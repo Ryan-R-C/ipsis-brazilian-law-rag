@@ -61,7 +61,7 @@ _WORD_START = re.compile(r"(?<![\w/])\w")
 _HINT = re.compile(r"(?<![a-z0-9])(?:arts?|artigos?|incisos?|alineas?|leis?|decretos?)(?![a-z])|§")
 _PLURAL_ARTICLES = re.compile(r"(?:arts\.?|artigos)(?![a-z])")
 
-Span = tuple[int, int]
+_Span = tuple[int, int]
 
 
 @dataclass(slots=True)
@@ -74,7 +74,7 @@ class _Finding:
     statute: Mencao | None = None
     anaphora: bool = False
     group: int = -1  # findings of the same list ("art. 186 e art. 187 do CC") share the group
-    quotes: list[Span] = field(default_factory=list)
+    quotes: list[_Span] = field(default_factory=list)
     loose: bool = False  # unlabeled article in a list ("arts. 5º, § 2º e 6º"): written out in full
 
 
@@ -88,7 +88,7 @@ class _Unit:
     findings: list[_Finding]
 
 
-def _inside(p: int, spans: list[Span]) -> bool:
+def _inside(p: int, spans: list[_Span]) -> bool:
     return any(a <= p < b for a, b in spans)
 
 
@@ -128,9 +128,13 @@ class _ParagraphExtractor:
         self._attach_statutes_before()
         self._share_list_statute()
         self._inherit_statute()
+        return self._citations(self._quoted_text())
+
+    def _quoted_text(self) -> list[_Unit]:
+        """Step 5 (RN-206): group the findings into units and give each its quoted text."""
         units = _units(self.findings, self.loose_mentions)
         _assign_quotes(self.text, units, self.quotes)
-        return self._citations(units)
+        return units
 
     def _is_statute(self, p: int, limit: int) -> bool:
         """Lets the provision reader tell a statute from a Roman numeral ("art. 6º, CDC")."""
@@ -321,7 +325,7 @@ def _units(findings: list[_Finding], loose_mentions: list[Mencao]) -> list[_Unit
     return sorted(units, key=lambda u: u.start)
 
 
-def _assign_quotes(text: str, units: list[_Unit], quotes: list[Span]) -> None:
+def _assign_quotes(text: str, units: list[_Unit], quotes: list[_Span]) -> None:
     """Step 5 (RN-206): the quotes go to the citation immediately before or after them, in the
     same sentence, with no other citation nor other quotes in between; if both neighbors fit,
     to neither."""
@@ -471,7 +475,7 @@ def extrair(
 
 
 def _has_uncovered_hint(
-    folded: str, a: int, b: int, covered: list[Span], quotes: list[Span]
+    folded: str, a: int, b: int, covered: list[_Span], quotes: list[_Span]
 ) -> bool:
     """RN-201: the sentence has a citation hint outside the rules' citations and the quotes."""
     return any(
@@ -481,7 +485,7 @@ def _has_uncovered_hint(
 
 
 def _citations_from_llm(
-    text: str, a: int, b: int, quotes: list[Span], response: Sequence[CitacaoLLM]
+    text: str, a: int, b: int, quotes: list[_Span], response: Sequence[CitacaoLLM]
 ) -> list[Citacao]:
     """RN-208: an invalid format ignores the sentence. The span, the statute and the quoted text
     must be in the user's text as written: the LLM does not decide what was cited (RN-401)."""
@@ -528,7 +532,7 @@ def _check_llm_item(item: CitacaoLLM) -> None:
 
 
 def _quoted_text_position(
-    text: str, a: int, b: int, quotes: list[Span], quoted_text: str | None
+    text: str, a: int, b: int, quotes: list[_Span], quoted_text: str | None
 ) -> tuple[int | None, int | None]:
     """RN-206: the LLM's quoted text must be exactly a quoted passage of the same sentence."""
     if quoted_text is None:

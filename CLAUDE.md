@@ -336,6 +336,7 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
   - Sem mudança de comportamento: avaliação igual (440/440, 75 correções, 0 indevidas) e base reconstruída idêntica byte a byte à do código anterior. Testes: 821 no backend.
   - Achado: a base versionada está defasada em metadados (data de coleta dos 4 diplomas do normas.leg.br e campos novos do relatório); os dispositivos estão iguais. Fica para um PR próprio.
 - 04/12/2026: **refatoração, renomeação dos pacotes** (onda B): `ipsis.dominio` → `ipsis.domain`, `ipsis.ingestao` → `ipsis.ingestion`, `ipsis.citacoes` → `ipsis.citations`, `ipsis.validador` → `ipsis.validator`, com os imports, os comandos (`python -m ipsis.ingestion`) e os caminhos em `.claude/`. Só renomeação: os módulos internos, o pacote `avaliacao`, as chaves JSON e os dados não mudaram. Avaliação e base iguais.
+- 04/12/2026: **refatoração, fase 5 concluída** (extração: os passos de `_extrair_paragrafo` viram métodos de `_ParagraphExtractor`, na mesma ordem). Saída idêntica em mais de 30 mil textos; revisão do revisor-rn sem bloqueios. Detalhes em `docs/memoria/refactoring.md`.
 
 ## Fora de escopo agora
 

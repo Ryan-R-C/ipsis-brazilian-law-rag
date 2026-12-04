@@ -57,3 +57,12 @@ The review found nothing blocking. Its suggestions were applied as tests:
 - `tests/test_layers.py` covers more cases. `validador` may not import `clock` or `environment` (RN-401), and only entry points may import `assembly`.
 
 Left as is: `avaliacao/rodar.py` now imports `ipsis.assembly`, which pulls `fastapi` and the LLM modules into the deterministic evaluation without calling them. Splitting the validator wiring from the LLM wiring is an option for phase 2.
+
+## Phase 5: extraction (04/12/2026)
+
+- `_extrair_paragrafo` (complexity 25) became the private class `_ParagraphExtractor`. `extract()` calls the six steps in the original order: chains with the statute after them, statutes before a chain, statute shared by a list, inheritance (RN-204), quoted text (RN-206, `_quoted_text`) and citations. The LLM checks (`_check_llm_item`, `_quoted_text_position`) and `_has_uncovered_hint` were split out; the highest complexity left in the file is 10.
+- Tests in `test_citacoes_extracao.py` keep their `test_rnXXX_` prefix, with the rest in English; inputs unchanged.
+- An invalid LLM response now logs the type `_InvalidFormat` (was `_FormatoInvalido`).
+- Safety net: extraction output compared on more than 30,000 texts (tests, evaluation set, questions, every provision text), identical; round-trip tests pass; `resumo.json` identical.
+- Review (revisor-rn): nothing blocking, confirmed by its own differential run on 47,785 texts. Applied: `_Span` made private and step 5 became the method `_quoted_text`.
+- Found on main, fixed in its own PR: a provision at the very end of a text followed by a space raised `IndexError` (`/api/verificar` answered 500).
