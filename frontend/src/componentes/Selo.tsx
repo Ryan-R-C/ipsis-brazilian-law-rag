@@ -1,7 +1,7 @@
 import type { Estado } from "../api";
 import { VISUAL } from "../estados";
 
-// RN-601: ícone e rótulo sempre junto da cor.
+// RN-601: icon and label always next to the color.
 export function Selo({ estado }: { estado: Estado | "CONFERINDO" }) {
   const v = VISUAL[estado];
   return (

@@ -94,6 +94,7 @@ IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn --factory ipsis.api.main:criar_app_padr
 
 cd ../frontend && npm install && npm run dev    # Vite, com /api apontando para a porta 8000
 npm run typecheck && npm test && npm run build  # o build em frontend/dist é servido pela API em /
+npm run gen:api                                 # regenera openapi.json e src/api.gen.ts a partir da API (check:api confere no CI)
 ```
 
 ## Convenções
@@ -215,7 +216,7 @@ Os valores de enum gravados em dados, como `VIGENTE` e `ARTIGO`, continuam como 
 
 Antes da onda de fases em paralelo, um PR só com a renomeação dos pacotes (`dominio` → `domain`, `ingestao` → `ingestion`, `citacoes` → `citations`, `validador` → `validator`; concluído em 04/12/2026). Os módulos dentro deles e o pacote `avaliacao` mudam de nome na fase que os traduz.
 
-1. **Camadas e montagem** *(concluída em 04/12/2026)*: `ipsis/assembly.py`; data no fuso do Brasil fora de `ingestao`; tipos comuns da ingestão em `ingestao/common.py`; cache do LexML em `base/lexml.py`; uma só contagem por estado; a ordem da RN-101 vem de `base/diplomas_rn.py`.
+1. **Camadas e montagem** *(concluída em 04/12/2026)*: `ipsis/assembly.py`; data no fuso do Brasil fora da ingestão; tipos comuns da ingestão em `ingestion/common.py` (então `ingestao/common.py`); cache do LexML em `base/lexml.py`; uma só contagem por estado; a ordem da RN-101 vem de `base/diplomas_rn.py`.
 2. **API em módulos:** middlewares, serialização e rotas (`APIRouter`) em arquivos próprios; o detalhe de cada dispositivo montado uma vez por requisição.
 3. **Validador:** helpers para FORA_DA_BASE incompleto e para o rebaixamento de CORRIGIDA a DIVERGENTE; a ordem dos passos não muda.
 4. **Adaptador do Planalto em pacote:** `html`, `rotulos`, `anotacoes`, `tabelas` e `conversor`; quebra de `_sem_rotulo`, `_linha` e `_dispositivo`.
@@ -267,13 +268,13 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
   - Pendentes: respostas reais de LLMs e peças sancionadas (RN-802, precisam de rotulagem humana); regenerar o conjunto depois da 2b.
   - Próximo passo: etapa 4 (extração e normalização, RN-2xx e RN-3xx).
 - 01/12/2026: **Etapa 4 concluída** (extração e normalização, RN-201 a RN-208 e RN-301 a RN-305). Detalhes em `docs/memoria/etapa-4.md`.
-  - `ipsis.citations`: `extrair_por_regra`/`extrair` (regras primeiro; LLM injetado por `ExtratorLLM`, só nas frases com indício não reconhecido) e `normalizar` → `CitacaoNormalizada` (diploma, norma por número, apelido desconhecido, ID canônico, RN-304/305).
+  - `ipsis.citacoes`: `extrair_por_regra`/`extrair` (regras primeiro; LLM injetado por `ExtratorLLM`, só nas frases com indício não reconhecido) e `normalizar` → `CitacaoNormalizada` (diploma, norma por número, apelido desconhecido, ID canônico, RN-304/305).
   - Decisões do usuário: itens de lista/intervalo e aspas ambíguas ficam sem texto citado; lei sem ano só resolve se for única nas RN-101/102; parágrafo = quebra de linha; apelido solto precisa de maiúscula.
   - Ida e volta: todo dispositivo da base, nas três formas, volta ao mesmo ID; recall da extração no conjunto injetado = 100%.
   - Pendentes: cliente LLM real (etapa 7); recall em texto livre depende das respostas de LLM rotuladas (RN-802).
   - Próximo passo: etapa 5 (validador e correção, script de avaliação e CI). O validador canoniza `.cpt` (`base.ids.canonizar_id`).
 - 02/12/2026: RN v1.5. **Etapa 5 concluída** (validador e correção, RN-401 a RN-407 e RN-501 a RN-506; avaliação RN-804/805; CI RN-808). Detalhes em `docs/memoria/etapa-5.md`.
-  - `ipsis.validator`: `Validador(IndiceBase(repo), ConsultaNormas, Config)`, com os passos da RN-402 em ordem, o bloqueio por bloco e as explicações por template. `ConsultaNormasLexml` fica em `ipsis.base.lexml`.
+  - `ipsis.validador`: `Validador(IndiceBase(repo), ConsultaNormas, Config)`, com os passos da RN-402 em ordem, o bloqueio por bloco e as explicações por template. `ConsultaNormasLexml` fica em `ipsis.base.lexml`.
   - RN v1.5 (decisões do usuário): diploma não ingerido vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA; 3a exige que o texto bata com a leitura alternativa; 5c exige o mínimo de palavras; métrica do T5 = M ÷ maior lado; hierarquia impossível com as duas leituras na base vira T7 DIVERGENTE, salvo se o texto citado decidir.
   - Avaliação: 440/440 iguais ao ouro, 75 correções e 0 indevidas. Isso mede a coerência com as RN, porque o conjunto vem do gerador. O CI compara o `portao_rn808` com o branch de destino.
   - Pendentes: aplicar as correções ao texto (etapa 6); regeneração e busca semântica nos candidatos (etapa 7); LexML para LC e DL; o "6º da CF" em lista mista vira genérica (extração).
@@ -336,6 +337,8 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
   - Sem mudança de comportamento: avaliação igual (440/440, 75 correções, 0 indevidas) e base reconstruída idêntica byte a byte à do código anterior. Testes: 821 no backend.
   - Achado: a base versionada está defasada em metadados (data de coleta dos 4 diplomas do normas.leg.br e campos novos do relatório); os dispositivos estão iguais. Fica para um PR próprio.
 - 04/12/2026: **refatoração, renomeação dos pacotes** (onda B): `ipsis.dominio` → `ipsis.domain`, `ipsis.ingestao` → `ipsis.ingestion`, `ipsis.citacoes` → `ipsis.citations`, `ipsis.validador` → `ipsis.validator`, com os imports, os comandos (`python -m ipsis.ingestion`) e os caminhos em `.claude/`. Só renomeação: os módulos internos, o pacote `avaliacao`, as chaves JSON e os dados não mudaram. Avaliação e base iguais.
+- 04/12/2026: **refatoração, fase 2 concluída** (API em módulos: middlewares, serialização e rotas com `APIRouter`; detalhe de cada dispositivo montado uma vez por resposta). Esquema OpenAPI e respostas idênticos; avaliação igual. Detalhes em `docs/memoria/refactoring.md`.
+- 04/12/2026: **refatoração, fase 7 concluída** (frontend: tipos gerados do OpenAPI com `npm run gen:api`, conferidos no CI; Perguntar com `useReducer` e o hook `useAskStream`). DOM igual ao anterior. Detalhes em `docs/memoria/refactoring.md`.
 - 04/12/2026: **refatoração, fase 3 concluída** (validador: `validator/outcomes.py` com os helpers de FORA_DA_BASE incompleto e de rebaixamento a DIVERGENTE; um método por passo da RN-402, na ordem da regra). Resultados idênticos campo a campo; revisão do revisor-rn sem bloqueios. Detalhes em `docs/memoria/refactoring.md`.
 
 ## Fora de escopo agora

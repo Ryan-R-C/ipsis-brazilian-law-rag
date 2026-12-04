@@ -1,106 +1,51 @@
-// Formato da API (backend/src/ipsis/api/esquemas.py).
+// API client. The JSON shapes come from `api.gen.ts`, generated from the backend's OpenAPI
+// schema (backend/src/ipsis/api/esquemas.py) by `npm run gen:api`; this module re-exports them
+// under the names the components use. JSON fields stay in Portuguese: they are the API contract.
+import type { components } from "./api.gen";
 
-export type Estado =
-  | "CONFERIDA"
-  | "CORRIGIDA"
-  | "DIVERGENTE"
-  | "FORA_DA_BASE"
-  | "REFERENCIA_GENERICA";
+type Schemas = components["schemas"];
 
-export interface Diploma {
-  id: string;
-  nome: string;
-  url: string;
-  data_coleta: string;
-}
+export type Estado = Schemas["EstadoCitacao"];
+export type Diploma = Schemas["Diploma"];
+export type RespostaBase = Schemas["RespostaBase"];
+export type Linha = Schemas["Linha"];
+export type DispositivoDetalhe = Schemas["DispositivoDetalhe"];
+export type Nomeado = Schemas["Nomeado"];
+export type Correcao = Schemas["CorrecaoSaida"];
+export type Citacao = Schemas["CitacaoSaida"];
+export type Acao = Schemas["Acao"];
 
-export interface RespostaBase {
-  data_base: string | null;
-  diplomas: Diploma[];
-  estados: { estado: Estado; rotulo: string }[];
-  aviso_resultados: string;
-  aviso_privacidade: string;
-  limite_caracteres: number;
-  perguntar_disponivel: boolean; // RN-706
-  extracao_llm: boolean; // RN-706
-  aviso_llm: string | null; // RN-706
-}
-
-export interface Linha {
-  id: string;
-  rotulo: string;
-  texto: string;
-  nivel: number;
-}
-
-export interface DispositivoDetalhe {
-  id: string;
-  escrito: string;
-  diploma: string;
-  status: "VIGENTE" | "REVOGADO" | "VETADO";
-  url_fonte: string;
-  linhas: Linha[];
-  linhas_omitidas: number;
-}
-
-export interface Nomeado {
-  codigo: string;
-  nome: string;
-}
-
-export interface Correcao {
-  original: string;
-  novo: string;
-  motivo: string;
-  dispositivo_id: string;
-  inicio: number;
-  fim: number;
-}
-
-export interface Citacao {
-  inicio: number;
-  fim: number;
-  trecho: string;
-  metodo_extracao: "REGRA" | "LLM";
-  estado: Estado;
-  rotulo: string;
-  erros: Nomeado[];
-  avisos: Nomeado[];
-  explicacao: string;
-  dispositivo: DispositivoDetalhe | null;
-  correcao: Correcao | null;
-  candidatos: DispositivoDetalhe[];
-}
-
-export interface RespostaVerificar {
-  data_base: string | null;
-  resumo: Record<Estado, number>;
-  citacoes: Citacao[];
-  texto_corrigido: string;
-}
+// openapi-typescript drops the schema's `propertyNames` (the keys are `EstadoCitacao`), so the
+// summary comes out as `{ [key: string]: number }`; the keys are narrowed back here. `Partial`
+// because the schema does not promise every state as a key (`Resumo` reads it with `?? 0`).
+export type RespostaVerificar = Omit<Schemas["RespostaVerificar"], "resumo"> & {
+  resumo: Partial<Record<Estado, number>>;
+};
 
 export class ErroApi extends Error {}
 
-async function ler<T>(resposta: Response): Promise<T> {
-  if (!resposta.ok) {
-    let detalhe = "Não foi possível falar com o servidor.";
+const DEFAULT_ERROR = "Não foi possível falar com o servidor.";
+
+async function readJson<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    let detail = DEFAULT_ERROR;
     try {
-      const corpo = (await resposta.json()) as { detalhe?: string };
-      if (corpo.detalhe) detalhe = corpo.detalhe;
+      const body = (await response.json()) as { detalhe?: string };
+      if (body.detalhe) detail = body.detalhe;
     } catch {
-      // corpo sem JSON: fica a mensagem padrão
+      // body without JSON: keep the default message
     }
-    throw new ErroApi(detalhe);
+    throw new ErroApi(detail);
   }
-  return (await resposta.json()) as T;
+  return (await response.json()) as T;
 }
 
 export async function obterBase(): Promise<RespostaBase> {
-  return ler(await fetch("/api/base"));
+  return readJson(await fetch("/api/base"));
 }
 
 export async function verificar(texto: string): Promise<RespostaVerificar> {
-  return ler(
+  return readJson(
     await fetch("/api/verificar", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -109,7 +54,9 @@ export async function verificar(texto: string): Promise<RespostaVerificar> {
   );
 }
 
-// --- Modo Perguntar (RN-504, RN-606): eventos em SSE --------------------------------------------
+// --- Perguntar mode (RN-504, RN-606): SSE events ------------------------------------------------
+// The stream is not described by the OpenAPI schema (`/api/perguntar` answers `text/event-stream`),
+// so its events are typed by hand here.
 
 export type EventoPerguntar =
   | { tipo: "texto"; versao: number; delta: string }
@@ -119,58 +66,56 @@ export type EventoPerguntar =
   | { tipo: "final"; versao: number }
   | { tipo: "erro"; detalhe: string };
 
-/** Separa os eventos completos de um trecho de SSE; devolve também o que sobrou (incompleto). */
+/** Splits the complete events out of an SSE chunk; also returns the (incomplete) remainder. */
 export function lerSse(buffer: string): [EventoPerguntar[], string] {
-  const eventos: EventoPerguntar[] = [];
-  const blocos = buffer.split("\n\n");
-  const resto = blocos.pop() ?? "";
-  for (const bloco of blocos) {
-    let tipo = "";
-    let dados = "";
-    for (const linha of bloco.split("\n")) {
-      if (linha.startsWith("event: ")) tipo = linha.slice(7);
-      else if (linha.startsWith("data: ")) dados += linha.slice(6);
+  const events: EventoPerguntar[] = [];
+  const blocks = buffer.split("\n\n");
+  const rest = blocks.pop() ?? "";
+  for (const block of blocks) {
+    let type = "";
+    let data = "";
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event: ")) type = line.slice(7);
+      else if (line.startsWith("data: ")) data += line.slice(6);
     }
-    if (tipo && dados) eventos.push({ tipo, ...JSON.parse(dados) } as EventoPerguntar);
+    if (type && data) events.push({ tipo: type, ...JSON.parse(data) } as EventoPerguntar);
   }
-  return [eventos, resto];
+  return [events, rest];
 }
 
 export async function perguntar(
   pergunta: string,
-  aoEvento: (e: EventoPerguntar) => void,
-  sinal?: AbortSignal,
+  onEvent: (e: EventoPerguntar) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
-  const resposta = await fetch("/api/perguntar", {
+  const response = await fetch("/api/perguntar", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ pergunta }),
-    signal: sinal,
+    signal,
   });
-  if (!resposta.ok || !resposta.body) {
-    await ler(resposta);
-    throw new ErroApi("Não foi possível falar com o servidor.");
+  if (!response.ok || !response.body) {
+    await readJson(response);
+    throw new ErroApi(DEFAULT_ERROR);
   }
-  const leitor = resposta.body.getReader();
-  const decodificador = new TextDecoder();
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
   let buffer = "";
   for (;;) {
-    const { value, done } = await leitor.read();
+    const { value, done } = await reader.read();
     if (done) break;
-    const [eventos, resto] = lerSse(buffer + decodificador.decode(value, { stream: true }));
-    buffer = resto;
-    eventos.forEach(aoEvento);
+    const [events, rest] = lerSse(buffer + decoder.decode(value, { stream: true }));
+    buffer = rest;
+    events.forEach(onEvent);
   }
-  const [eventos] = lerSse(buffer + "\n\n");
-  eventos.forEach(aoEvento);
+  const [events] = lerSse(buffer + "\n\n");
+  events.forEach(onEvent);
 }
 
-export type Acao = "ACEITAR" | "REPORTAR";
-
-// RN-703: só dispositivo, estado, erros e ação; nenhum texto.
+// RN-703: only the provision, the state, the errors and the action; no text.
 export async function reportar(c: Citacao, acao: Acao): Promise<void> {
   if (!c.correcao) return;
-  const resposta = await fetch("/api/reportes", {
+  const response = await fetch("/api/reportes", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -180,5 +125,5 @@ export async function reportar(c: Citacao, acao: Acao): Promise<void> {
       acao,
     }),
   });
-  if (!resposta.ok) throw new ErroApi("Não foi possível registrar.");
+  if (!response.ok) throw new ErroApi("Não foi possível registrar.");
 }

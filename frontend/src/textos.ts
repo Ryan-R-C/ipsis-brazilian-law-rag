@@ -1,5 +1,5 @@
-// Textos da interface que não vêm da API. RN-605: sem "garantido", "100%",
-// "validado juridicamente" ou "sem erros".
+// Interface texts that do not come from the API; they stay in Portuguese. RN-605: no
+// "garantido", "100%", "validado juridicamente" or "sem erros".
 export const TEXTOS = {
   titulo: "Ipsis",
   lema: "toda citação, ipsis litteris",
@@ -54,6 +54,6 @@ export const TEXTOS = {
 
 export function formatarData(iso: string | null): string {
   if (!iso) return "—";
-  const [a, m, d] = iso.split("-");
-  return `${d}/${m}/${a}`;
+  const [year, month, day] = iso.split("-");
+  return `${day}/${month}/${year}`;
 }

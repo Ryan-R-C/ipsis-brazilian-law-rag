@@ -4,7 +4,7 @@ import { formatarData, TEXTOS } from "../textos";
 import { Selo } from "./Selo";
 import { Troca } from "./TextoMarcado";
 
-function TextoOficial({ d }: { d: DispositivoDetalhe }) {
+function OfficialText({ d }: { d: DispositivoDetalhe }) {
   return (
     <div className="texto-oficial">
       <p className="dispositivo-escrito">
@@ -25,32 +25,32 @@ function TextoOficial({ d }: { d: DispositivoDetalhe }) {
   );
 }
 
-function Reporte({ c }: { c: Citacao }) {
-  const [feito, setFeito] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const enviar = async (acao: Acao) => {
+function Report({ c }: { c: Citacao }) {
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const send = async (action: Acao) => {
     try {
-      await reportar(c, acao);
-      setFeito(true);
+      await reportar(c, action);
+      setSent(true);
     } catch (e) {
-      setErro((e as Error).message);
+      setError((e as Error).message);
     }
   };
-  if (feito) return <p role="status">{TEXTOS.registrado}</p>;
+  if (sent) return <p role="status">{TEXTOS.registrado}</p>;
   return (
     <div className="reporte">
-      <button type="button" onClick={() => enviar("ACEITAR")}>
+      <button type="button" onClick={() => send("ACEITAR")}>
         {TEXTOS.aceitar}
       </button>
-      <button type="button" onClick={() => enviar("REPORTAR")}>
+      <button type="button" onClick={() => send("REPORTAR")}>
         {TEXTOS.reportarCorrecao}
       </button>
-      {erro && <p role="alert">{erro}</p>}
+      {error && <p role="alert">{error}</p>}
     </div>
   );
 }
 
-// RN-602: texto oficial, link para a fonte, data da base, erros, correção e candidatos.
+// RN-602: official text, link to the source, base date, errors, correction and candidates.
 export function Detalhe({ c, dataBase }: { c: Citacao; dataBase: string | null }) {
   return (
     <article className="detalhe" aria-label={TEXTOS.detalhe}>
@@ -71,13 +71,13 @@ export function Detalhe({ c, dataBase }: { c: Citacao; dataBase: string | null }
       {c.correcao && (
         <div className="correcao">
           <strong>{TEXTOS.correcao}:</strong> <Troca original={c.correcao.original} novo={c.correcao.novo} />
-          <Reporte key={`${c.inicio}-${c.correcao.dispositivo_id}`} c={c} />
+          <Report key={`${c.inicio}-${c.correcao.dispositivo_id}`} c={c} />
         </div>
       )}
       {c.dispositivo && (
         <section>
           <h3>{TEXTOS.textoOficial}</h3>
-          <TextoOficial d={c.dispositivo} />
+          <OfficialText d={c.dispositivo} />
         </section>
       )}
       {c.candidatos.length > 0 && (
@@ -86,7 +86,7 @@ export function Detalhe({ c, dataBase }: { c: Citacao; dataBase: string | null }
           {c.candidatos.map((d) => (
             <details key={d.id}>
               <summary>{d.escrito}</summary>
-              <TextoOficial d={d} />
+              <OfficialText d={d} />
             </details>
           ))}
         </section>

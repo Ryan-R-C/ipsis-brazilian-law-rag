@@ -58,6 +58,23 @@ The review found nothing blocking. Its suggestions were applied as tests:
 
 Left as is: `avaliacao/rodar.py` now imports `ipsis.assembly`, which pulls `fastapi` and the LLM modules into the deterministic evaluation without calling them. Splitting the validator wiring from the LLM wiring is an option for phase 2.
 
+## Phase 2: API in modules (04/12/2026)
+
+- `api/main.py` only wires the app. `criar_app`, `criar_app_padrao` and `Contexto` stay importable from it.
+- New modules: `context.py` (`Contexto`, `ask_available`), `middleware.py` (`BodySizeLimit`, RN-704; `ErrorsWithoutText`, RN-701), `request_limits.py` (`client_ip`, `refuse_over_limit`), `serialization.py` (`VerificationSerializer`) and `routes/` with one `APIRouter` per endpoint, included in the old order.
+- Each provision's detail is built once per response, cached by ID (`test_rn602_detail_built_once_per_response`).
+- The 413 text moved to `api/textos.py` (`CORPO_GRANDE_DEMAIS`), same wording.
+- Safety net: the OpenAPI schema and the smoke-test responses (base, verificar, 413, 422, 503) are byte-identical before and after. Route function names and docstrings stay in Portuguese, because FastAPI builds operation IDs and descriptions from them.
+- The two RN-701 log lines now come from the loggers `ipsis.api.middleware` and `ipsis.api.routes.ask`; the messages are the same, and nothing configures loggers by name.
+## Phase 7: frontend (04/12/2026)
+
+- **API types from OpenAPI.** `frontend/scripts/api-types.mjs` builds the app with `criar_app_padrao()` (smoke-test env), writes `frontend/openapi.json` (sorted keys) and generates `frontend/src/api.gen.ts` with `openapi-typescript` (pinned). `api.ts` re-exports the generated types under the old names.
+  - `npm run gen:api` regenerates; `check:api` (uv + Node) fails when either file is stale; `check:api:types` (Node only) checks `api.gen.ts` against the committed `openapi.json`. CI runs both.
+  - The schema carries the route and model docstrings as descriptions, so changing a route docstring or function name means running `gen:api`.
+  - Kept hand-written: the SSE events of `/api/perguntar` (not in the schema) and the report body (the frontend sends error codes typed as `string`).
+  - `resumo` is narrowed to `Partial<Record<Estado, number>>`; `Correcao.motivo` became `TipoErro`.
+- **Perguntar.** The stream state is a reducer in `hooks/useAskStream.ts`; the form and history state are a second reducer in `Perguntar.tsx`. The rendered DOM was compared byte for byte with main's at 8 points of both tabs.
+- Internals translated; every exported name, the test files and the CSS classes stay for phase 8.
 ## Phase 3: validator (04/12/2026)
 
 - `validator/outcomes.py`: `incomplete_out_of_base` (FORA_DA_BASE with VERIFICACAO_INCOMPLETA, formerly built in four places: 1c, statute not ingested, chained suffix, nonstandard structure) and `demote_correction` (CORRIGIDA → DIVERGENTE). The latter replaces the three demotion helpers, including `_sem_correcao`; each caller passes its own reason (CORRECAO_LLM, CORRECAO_EM_LISTA, CORRECAO_NAO_APLICAVEL), and the list case passes the target as written in the correction.
