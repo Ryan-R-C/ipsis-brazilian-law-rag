@@ -658,6 +658,45 @@ def test_rn105_planalto_paragrafos_de_continuacao_na_base() -> None:
         assert cpc[i].texto.endswith(":") and f"{i}.inc1" in cpc, i
 
 
+def test_rn106_planalto_paragrafo_unico_renumerado_fica_so_no_par1() -> None:
+    """A página traz o "Parágrafo único" antigo logo antes do "§ 1º" que o renumerou (sem
+    riscar): o dispositivo fica só na posição nova, e o caso vai ao relatório."""
+    r = _converter(
+        "Art. 1º Texto A.",
+        "Parágrafo único. Texto B.",
+        "§ 1º Texto B. (Renumerado pela Lei nº 1.111, de 5.6.2001)",
+        "§ 2º Texto C. (Incluído pela Lei nº 1.111, de 5.6.2001)",
+        "Art. 2º Texto D.",
+        "Parágrafo único. Texto E.",
+        "Art. 3º Texto F.",
+        "Parágrafo único. Texto G.",
+        "§ 1º (VETADO). (Redação dada pela Lei nº 1.111, de 5.6.2001)",
+    )
+    d = _por_id(r)
+    assert "TESTE:art1.parunico" not in d
+    # § 1º vetado: a renumeração caiu com o veto, e o parágrafo único continua.
+    assert d["TESTE:art3.parunico"].texto == "Texto G."
+    assert d["TESTE:art3.par1"].status is StatusDispositivo.VETADO
+    assert d["TESTE:art1.par1"].texto == "Texto B." and "TESTE:art1.par2" in d
+    assert d["TESTE:art2.parunico"].texto == "Texto E."
+    assert r.relatorio.paragrafos_unicos_renumerados == ["TESTE:art1.parunico"]
+    assert not r.relatorio.erros
+
+
+def test_rn106_planalto_sem_paragrafo_unico_ao_lado_do_par1_na_base() -> None:
+    """Parágrafo único e § 1º do mesmo dono, ambos vigentes, não existem juntos."""
+    for diploma_id in PLANALTO:
+        ds = {d.id: d for d in ler_dispositivos(DIR_BASE, diploma_id)}
+        juntos = [
+            i
+            for i, d in ds.items()
+            if i.endswith(".parunico")
+            and (par1 := ds.get(i.removesuffix(".parunico") + ".par1")) is not None
+            and d.status is par1.status is StatusDispositivo.VIGENTE
+        ]
+        assert juntos == [], diploma_id
+
+
 def test_rn106_planalto_revogado_com_ponto_solto_fica_com_a_marca() -> None:
     r = _converter("Art. 1º Texto A.", "Art. 2º (Revogado pela Lei nº 1.111, de 5.6.2001).")
     d = _por_id(r)["TESTE:art2"]

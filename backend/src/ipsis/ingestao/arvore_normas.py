@@ -182,6 +182,8 @@ class RelatorioIngestao:
     rotulos_fora_da_rn303: list[str] = field(default_factory=list)
     # Dispositivos seguidos de tabela (ver `planalto_html.SEM_ROTULO`): a tabela fica fora.
     tabelas_fora: list[str] = field(default_factory=list)
+    # RN-106: "Parágrafo único" logo antes do "§ 1º" que o renumerou; fica só o § 1º.
+    paragrafos_unicos_renumerados: list[str] = field(default_factory=list)
     # RN-105 v1.7: dispositivos postos pela fonte numa hierarquia fora da RN-303 (ex.: incisos
     # dentro de uma alínea), guardados no nível mais próximo: ID na base → posição na fonte.
     estrutura_fora_do_padrao: dict[str, str] = field(default_factory=dict)

@@ -154,7 +154,7 @@ Os cinco achados da primeira revisão foram conferidos como corrigidos. Avaliaç
   - pena por inciso só quando o inciso termina em ":", o que protege o inciso acrescentado logo depois da pena do dono;
   - testes sintéticos para ANEXO, "Medida Administrativa", fim do sufixo duplo num título e os dois lados das heurísticas.
 - **Voltaram ao usuário** (bloqueantes, fora da ingestão): a citação ao 359-M-A e a citação da alínea a da CLT, art. 652 (ver acima).
-- **Só diagnóstico, não tratado:** no CC/1916, art. 9º, o parágrafo único e o § 1º têm o mesmo texto (renumeração), e o § 2º começa com texto de errata.
+- **Só diagnóstico, não tratado:** ~~no CC/1916, art. 9º, o parágrafo único e o § 1º têm o mesmo texto (renumeração)~~ (feito em 04/12/2026, ver "Parágrafo único renumerado" no fim); o § 2º começa com texto de errata e fica como na fonte (a tabela `CORRECOES_DE_ROTULO` só corrige rótulo).
 
 ## RN v1.6: sufixo encadeado e estrutura fora do padrão (03/12/2026)
 
@@ -218,4 +218,12 @@ Decisões do usuário sobre as três lacunas da v1.6 (todas na opção recomenda
   - Revisão do revisor-rn: sem bloqueante (nos passos 3b e 5b, o texto de diploma revogado nunca é alvo de correção). Ajustes feitos: a continuação só junta linha que termina em pontuação (uma epígrafe solta depois dela fica fora), e errata ou linha sem dono fecha o trecho até o próximo rótulo. A base saiu igual.
 - O CPC/1973, art. 690, § 1º, está na tabela, mas a redação antiga que tinha a linha é substituída pela da Lei 11.382/2006 (vale a última ocorrência). Na base, nada muda.
 - **Efeito:** 45 dispositivos com texto completo (43 no CC/1916, 2 no CPC/1973); ids iguais; vigentes idênticos. Avaliação: 440/440, 75 correções e 0 indevidas; o conjunto injetado sai igual.
+
+## Parágrafo único renumerado (RN-106, 04/12/2026)
+
+- **Achado:** a página às vezes traz o "Parágrafo único" antigo, sem riscar, logo antes do "§ 1º" que o renumerou ("Renumerado…", às vezes com nova redação). A base ficava com os dois vigentes. Casos: CLT, art. 634 (vigente); CPC/1973, arts. 169, 285-B, 399, 417, 518, 982, 1.031 e 1.121; CC/1916, art. 9º.
+- **Regra** (`planalto_html._dispositivo`): § 1º logo depois do parágrafo único do mesmo dono (o parágrafo único é o último lido, sem filhos), com o § 1º nem vetado nem revogado, faz o parágrafo único sair da base. Ele vai a `paragrafos_unicos_renumerados` no relatório (RN-106: o deslocado fica só na posição nova).
+- **Exceção de propósito:** CTN, art. 205. O § 1º dado pela LC 236/2026 foi vetado, então a renumeração caiu com o veto, e o parágrafo único continua.
+- **Efeito:** saem 10 parágrafos únicos; o resto da base muda só no campo `ordem`. O gerador (semente fixa) reembaralhou `injetados.jsonl`, regenerado pelo script. Avaliação: 440/440, 75 correções e 0 indevidas.
+- Base: CLT 2.956, CPC/1973 3.201 e CC/1916 3.058 dispositivos.
 

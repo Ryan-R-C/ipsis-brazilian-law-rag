@@ -903,6 +903,23 @@ class _Conversor:
             self._remover(antigo)
             self.relatorio.rotulos_repetidos.append(id_canonico)
 
+        texto_novo = limpar(ler_anotacoes(rot.resto)[0])
+        if (
+            rot.segmento == "par1"
+            and anterior is not None
+            and anterior.id == f"{pai_id}.parunico"
+            and e.ultimo is anterior
+            and texto_novo
+            and not _VETADO.match(texto_novo)
+            and not _REVOGADO.match(texto_novo)
+        ):
+            # RN-106: o "Parágrafo único" logo antes do "§ 1º" do mesmo dono é a posição
+            # anterior do parágrafo renumerado (a página nem sempre a risca, ex.: CLT, art. 634).
+            # Parágrafo único e § 1º vigentes não convivem: fica só a posição nova. Com o § 1º
+            # vetado (CTN, art. 205: a renumeração caiu com o veto), o parágrafo único fica.
+            self._remover(anterior)
+            self.relatorio.paragrafos_unicos_renumerados.append(anterior.id)
+
         resto, anotacoes = ler_anotacoes(rot.resto)
         no = _No(
             id=id_canonico,

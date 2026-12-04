@@ -104,15 +104,18 @@
       "sem_rotulo": 328
     },
     "mp_repetidas_pela_lei": [],
+    "paragrafos_unicos_renumerados": [
+      "CC_1916:art9.parunico"
+    ],
     "por_nivel": {
       "ALINEA": 15,
       "ARTIGO": 1807,
       "INCISO": 799,
-      "PARAGRAFO": 438
+      "PARAGRAFO": 437
     },
     "por_status": {
       "REVOGADO": 133,
-      "VIGENTE": 2926
+      "VIGENTE": 2925
     },
     "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [],
@@ -202,7 +205,7 @@
     ],
     "supressoes_fora_de_mp": [],
     "tabelas_fora": [],
-    "total_dispositivos": 3059,
+    "total_dispositivos": 3058,
     "versoes_judiciais_ignoradas": 0,
     "vigentes_sem_texto": []
   },
@@ -448,17 +451,20 @@
       "tabela": 14
     },
     "mp_repetidas_pela_lei": [],
+    "paragrafos_unicos_renumerados": [
+      "CLT:art634.parunico"
+    ],
     "por_nivel": {
       "ALINEA": 480,
       "ARTIGO": 1027,
       "INCISO": 387,
       "ITEM": 9,
-      "PARAGRAFO": 1054
+      "PARAGRAFO": 1053
     },
     "por_status": {
       "REVOGADO": 260,
       "VETADO": 18,
-      "VIGENTE": 2679
+      "VIGENTE": 2678
     },
     "redacao_original_restaurada": 20,
     "revogados_com_filhos_vigentes": [],
@@ -482,7 +488,7 @@
     "tabelas_fora": [
       "CLT:art580.inc3"
     ],
-    "total_dispositivos": 2957,
+    "total_dispositivos": 2956,
     "versoes_judiciais_ignoradas": 0,
     "vigentes_sem_texto": [
       "CLT:art7.alie",
@@ -736,16 +742,26 @@
       "sem_rotulo": 276
     },
     "mp_repetidas_pela_lei": [],
+    "paragrafos_unicos_renumerados": [
+      "CPC_1973:art169.parunico",
+      "CPC_1973:art285B.parunico",
+      "CPC_1973:art399.parunico",
+      "CPC_1973:art417.parunico",
+      "CPC_1973:art518.parunico",
+      "CPC_1973:art982.parunico",
+      "CPC_1973:art1031.parunico",
+      "CPC_1973:art1121.parunico"
+    ],
     "por_nivel": {
       "ALINEA": 58,
       "ARTIGO": 1266,
       "INCISO": 1096,
-      "PARAGRAFO": 789
+      "PARAGRAFO": 781
     },
     "por_status": {
       "REVOGADO": 123,
       "VETADO": 5,
-      "VIGENTE": 3081
+      "VIGENTE": 3073
     },
     "redacao_original_restaurada": 0,
     "revogados_com_filhos_vigentes": [
@@ -1240,7 +1256,7 @@
     ],
     "supressoes_fora_de_mp": [],
     "tabelas_fora": [],
-    "total_dispositivos": 3209,
+    "total_dispositivos": 3201,
     "versoes_judiciais_ignoradas": 0,
     "vigentes_sem_texto": []
   },
