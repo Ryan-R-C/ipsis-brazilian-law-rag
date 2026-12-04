@@ -18,7 +18,8 @@ from ipsis.validator.aplicacao import aplicar_correcoes
 from ipsis.validator.explicacoes import Motivo, explicar
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
-from tests.test_validador import F_ART1, F_ART2, ConsultaFalsa, _repo
+from tests.conftest import ConsultaFalsa
+from tests.test_validador import F_ART1, F_ART2, _repo
 
 C = EstadoCitacao
 

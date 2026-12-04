@@ -27,6 +27,7 @@ from ipsis.base.lexml import ConsultaGuardada, ConsultaNormasLexml, ResolverLexm
 from ipsis.clock import today_in_brazil
 from ipsis.config import Config, carregar_config
 from ipsis.domain import EstadoCitacao, ResultadoValidacao, TipoErro
+from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -251,10 +252,13 @@ def relatorio_md(r: dict[str, Any], k: Contagens, data: str, casos: Path) -> str
     return "\n".join(linhas)
 
 
-def montar_validador(*, rede: bool = False, config: Config | None = None) -> Validador:
-    """The validator over the versioned base, with the stored LexML answers (RN-806)."""
+def montar_validador(
+    *, rede: bool = False, config: Config | None = None, indice: IndiceBase | None = None
+) -> Validador:
+    """The validator over the versioned base, with the stored LexML answers (RN-806). `indice`
+    reuses an index already built from `dados/base/` (the tests share one)."""
     guardada = ConsultaGuardada(CONSULTAS, ResolverLexml() if rede else None)
-    return build_validator(build_index(DIR_BASE), ConsultaNormasLexml(guardada), config)
+    return build_validator(indice or build_index(DIR_BASE), ConsultaNormasLexml(guardada), config)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ipsis.api.textos import CORPO_GRANDE_DEMAIS, ERRO_INTERNO
+from ipsis.privacy import log_failure
 
 log = logging.getLogger(__name__)
 
@@ -69,6 +70,6 @@ class ErrorsWithoutText:
         try:
             await self.app(scope, receive, send_tracking)
         except Exception as exc:
-            log.error("erro na API: %s", type(exc).__name__)  # no text (RN-701)
+            log_failure(log, "erro na API", exc, level=logging.ERROR)  # RN-701
             if scope["type"] == "http" and not started:
                 await JSONResponse({"detalhe": ERRO_INTERNO}, status_code=500)(scope, receive, send)

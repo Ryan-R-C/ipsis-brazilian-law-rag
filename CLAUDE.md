@@ -59,6 +59,7 @@ ipsis-brazilian-law-rag/
 │   │   ├── environment.py      # variáveis IPSIS_* que não são parâmetro das RN
 │   │   ├── clock.py            # data no fuso do Brasil (RN-104, RN-706)
 │   │   ├── official_sources.py # domínios oficiais (RN-104)
+│   │   ├── privacy.py          # log de falha só com o tipo da exceção (RN-701)
 │   │   └── config.py           # parâmetros da RN seção 12
 │   ├── avaliacao/
 │   │   ├── dados/              # conjunto de teste com rótulo-ouro (RN-801)
@@ -145,7 +146,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 
 ### Erros, logs e privacidade (RN-701)
 
-- **O log registra só o tipo da exceção** (`type(exc).__name__`), nunca a mensagem, `str(exc)` nem o traceback, porque eles podem conter texto do usuário. Isso passa a valer por um helper único, coberto por teste *(refatoração, fase 6)*.
+- **O log registra só o tipo da exceção** (`type(exc).__name__`), nunca a mensagem, `str(exc)` nem o traceback, porque eles podem conter texto do usuário. Isso vale por um helper único, `ipsis.privacy.log_failure`; um teste barra `log.warning`/`log.error` direto e `exc_info` em `src/` e `avaliacao/`.
 - **Respostas de erro da API** usam textos fixos de `api/textos.py` e não repetem a entrada.
 - **Falha externa degrada, não derruba:**
   - LexML indisponível → `None` → VERIFICACAO_INCOMPLETA;
@@ -156,7 +157,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 ### Forma
 
 - **Limites da ferramenta:** linha de até 100 colunas, ruff com as regras do `pyproject.toml` e mypy estrito em `src/` e `avaliacao/`.
-- **Funções curtas.** Uma função com complexidade acima de 15 é dividida. Quando a regra tem passos numerados, cada passo vira uma função ou um método com o número na docstring. O ruff passa a barrar isso (C901) depois da refatoração *(fase 6)*.
+- **Funções curtas.** Uma função com complexidade acima de 15 é dividida. Quando a regra tem passos numerados, cada passo vira uma função ou um método com o número na docstring. O ruff barra isso (C901, máximo 15).
 - **Módulo grande vira pacote** por responsabilidade, como o adaptador do Planalto (`ingestion/planalto_html/`: página, rótulos, anotações, metadados, tabelas, conversor e dispositivos).
 - **Textos ao usuário** ficam em `api/textos.py`, `validator/explicacoes.py` e `frontend/src/textos.ts`, nunca espalhados pelo código.
 
@@ -164,7 +165,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 
 - O nome do teste cita a RN (`test_rnXXX_...`).
 - Texto legal só vem dos recortes ou da base (RN-806).
-- Testes sobre a base real usam um índice de escopo de sessão do `conftest.py` *(refatoração, fase 6)*. Testes que dependem do cache da fonte são marcados com `fonte` e pulam sem ele.
+- Testes sobre a base real usam o índice de escopo de sessão `indice_base` do `conftest.py`, que nenhum teste altera. As versões falsas compartilhadas (`ConsultaFalsa`, `ConsultaLexmlFalsa`) também ficam lá. Testes que dependem do cache da fonte são marcados com `fonte` e pulam sem ele.
 - Cada bug corrigido ganha um teste que falhava antes.
 
 ### Glossário (português → inglês no código)
@@ -221,7 +222,7 @@ Antes da onda de fases em paralelo, um PR só com a renomeação dos pacotes (`d
 3. **Validador:** helpers para FORA_DA_BASE incompleto e para o rebaixamento de CORRIGIDA a DIVERGENTE; a ordem dos passos não muda.
 4. **Adaptador do Planalto em pacote** *(concluída em 04/12/2026)*: `ingestion/planalto_html/` com `page`, `labels`, `annotations`, `metadata`, `tables`, `converter` e `provisions`; quebra de `_sem_rotulo`, `_linha` e `_dispositivo`.
 5. **Extração:** os passos de `_extrair_paragrafo` viram métodos.
-6. **Testes e lint:** índice de sessão; uma só `ConsultaFalsa`; helper de log da RN-701 com teste; C901 com máximo de 15.
+6. **Testes e lint** *(concluída em 04/12/2026)*: índice de sessão; uma só `ConsultaFalsa`; helper de log da RN-701 com teste; C901 com máximo de 15.
 7. **Frontend:** tipos gerados do OpenAPI; `Perguntar` com `useReducer` e um hook para o SSE.
 8. **Tradução do que sobrar:** módulos que nenhuma fase tocou (`ingestion/arvore_normas.py`, `avaliacao/gerador/`, `rag/`, `llm/` e afins) e o código do frontend.
 
@@ -342,6 +343,7 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
 - 04/12/2026: **refatoração, fase 3 concluída** (validador: `validator/outcomes.py` com os helpers de FORA_DA_BASE incompleto e de rebaixamento a DIVERGENTE; um método por passo da RN-402, na ordem da regra). Resultados idênticos campo a campo; revisão do revisor-rn sem bloqueios. Detalhes em `docs/memoria/refactoring.md`.
 - 04/12/2026: **refatoração, fase 5 concluída** (extração: os passos de `_extrair_paragrafo` viram métodos de `_ParagraphExtractor`, na mesma ordem). Saída idêntica em mais de 30 mil textos; revisão do revisor-rn sem bloqueios. Detalhes em `docs/memoria/refactoring.md`.
 - 04/12/2026: **refatoração, fase 4 concluída** (adaptador do Planalto em pacote, `ingestion/planalto_html/`; nomes públicos reexportados pelo pacote). Base reconstruída idêntica byte a byte; revisão do revisor-rn sem bloqueios. Detalhes em `docs/memoria/refactoring.md`.
+- 04/12/2026: **refatoração, fase 6 concluída** (testes e lint): `ipsis/privacy.py` (`log_failure`, RN-701) com teste que barra log direto de falha; índice da base de escopo de sessão no `conftest.py`; uma só `ConsultaFalsa`; C901 com máximo de 15 no ruff. Mensagens de log, avaliação e `resumo.json` iguais. Detalhes em `docs/memoria/refactoring.md`.
 
 ## Fora de escopo agora
 

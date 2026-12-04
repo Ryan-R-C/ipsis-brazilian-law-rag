@@ -27,6 +27,7 @@ from ipsis.base.lexml import (
     urn_lei,
 )
 from ipsis.domain import Dispositivo, EstadoCitacao, NivelDispositivo, StatusDispositivo, TipoErro
+from tests.conftest import ConsultaLexmlFalsa
 
 V, R = StatusDispositivo.VIGENTE, StatusDispositivo.REVOGADO
 
@@ -81,18 +82,10 @@ def _base() -> list[Dispositivo]:
     ]
 
 
-class ConsultaFalsa:
-    def __init__(self, existe: bool | None) -> None:
-        self.existe = existe
-
-    def consultar_lei(self, numero: int, ano: int) -> RespostaLexml:
-        return RespostaLexml(urn_lei(numero, ano), self.existe, "título", date(2026, 12, 1))
-
-
 def _gerador(dispositivos: list[Dispositivo] | None = None, existe: bool | None = False) -> Gerador:
     disps = dispositivos if dispositivos is not None else _base()
     indice = IndiceBase.montar(disps, sorted({d.diploma_id for d in disps}))
-    return Gerador(indice, ConsultaFalsa(existe))
+    return Gerador(indice, ConsultaLexmlFalsa(existe))
 
 
 def _primeiro(fazer: Callable[[random.Random], Caso | None], tentativas: int = 300) -> Caso:
@@ -198,7 +191,7 @@ def test_rn806_consulta_guardada_sem_rede_nao_inventa(tmp_path: Path) -> None:
 
 def test_rn806_consulta_guardada_reaproveita(tmp_path: Path) -> None:
     arq = tmp_path / "c.json"
-    com_rede = ConsultaGuardada(arq, ConsultaFalsa(False))
+    com_rede = ConsultaGuardada(arq, ConsultaLexmlFalsa(False))
     com_rede.consultar_lei(17123, 2015)
     com_rede.gravar()
     assert ConsultaGuardada(arq).consultar_lei(17123, 2015).existe is False
@@ -297,7 +290,7 @@ def test_rn803_t4_troca_diploma_mantem_numero_e_trecho() -> None:
 def test_rn803_t4_descarta_alvo_revogado() -> None:
     disps = [_d("CC:art1", 1), _d("CF:art1", 1, "(Revogado)", R)]
     indice = IndiceBase.montar(disps, ["CC", "CF"])
-    g = Gerador(indice, ConsultaFalsa(False))
+    g = Gerador(indice, ConsultaLexmlFalsa(False))
     g._com_texto = ["CC:art1"]  # só a origem do CC
     _nunca(g.t4)
 
@@ -392,7 +385,7 @@ def _base_armadilhas() -> Gerador:
         _d("CF:art1", 1),
     ]
     indice = IndiceBase.montar(disps, ["CC", "CF"], textos_blocos=[_texto("blo")])
-    return Gerador(indice, ConsultaFalsa(False))
+    return Gerador(indice, ConsultaLexmlFalsa(False))
 
 
 def test_rn402_5a_trecho_repetido_no_citado_e_conferida() -> None:

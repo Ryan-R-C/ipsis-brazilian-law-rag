@@ -20,6 +20,7 @@ from ipsis.citations.escrita import escrever_id
 from ipsis.citations.extracao import ExtratorLLM, extrair_por_regra
 from ipsis.domain import EstadoCitacao, TipoCitacao
 from ipsis.llm import Mensagem, ModeloDeTexto
+from ipsis.privacy import log_failure
 from ipsis.rag.busca import texto_do_artigo
 from ipsis.validator.aplicacao import TextoVerificado
 from ipsis.validator.indice import IndiceBase
@@ -223,7 +224,7 @@ class Assistente:
                     else:
                         yield item
             except Exception as e:  # a regeneração falhou: fica a melhor versão até aqui
-                log.warning("regeneração falhou: %s", type(e).__name__)  # sem texto (RN-701)
+                log_failure(log, "regeneração falhou", e)  # RN-701
                 break
             atual = self._validar(versao, texto)
             yield atual

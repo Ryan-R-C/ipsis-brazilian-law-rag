@@ -29,6 +29,7 @@ from ipsis.domain import (
 from ipsis.validator.explicacoes import LIMITE, templates
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
+from tests.conftest import ConsultaFalsa
 
 C = EstadoCitacao
 T = TipoErro
@@ -157,14 +158,6 @@ def _repo() -> RepoFalso:
         cc + cpc + antigo,
         blocos,
     )
-
-
-class ConsultaFalsa:
-    def __init__(self, resposta: bool | None) -> None:
-        self.resposta = resposta
-
-    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None:
-        return self.resposta
 
 
 @pytest.fixture(scope="module")
@@ -659,12 +652,9 @@ def test_rn608_explicacao_tem_ate_200_caracteres(indice: IndiceBase) -> None:
 # --- v1.6 na base real ------------------------------------------------------------------------
 
 
-@pytest.fixture(scope="module")
-def indice_real() -> IndiceBase:
-    from ipsis.base.repositorio import SqliteRepositorio
-    from tests.conftest import DIR_BASE
-
-    return IndiceBase(SqliteRepositorio.construir(DIR_BASE))
+@pytest.fixture
+def indice_real(indice_base: IndiceBase) -> IndiceBase:
+    return indice_base
 
 
 def test_rn402_v16_casos_da_revisao_na_base_real(indice_real: IndiceBase) -> None:

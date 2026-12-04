@@ -14,12 +14,13 @@ from ipsis.citations.normalizacao import normalizar
 from ipsis.config import Config
 from ipsis.domain import EstadoCitacao, TipoErro
 from ipsis.validator.explicacoes import Motivo, explicar
+from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
 
 
 @pytest.fixture(scope="module")
-def validador() -> Validador:
-    return montar_validador(config=Config())
+def validador(indice_base: IndiceBase) -> Validador:
+    return montar_validador(config=Config(), indice=indice_base)
 
 
 @pytest.fixture(scope="module")

@@ -12,6 +12,7 @@ from ipsis.api.context import Contexto, ask_available
 from ipsis.api.request_limits import refuse_over_limit
 from ipsis.api.serialization import VerificationSerializer
 from ipsis.api.textos import ERRO_PERGUNTAR, PERGUNTAR_DESLIGADO
+from ipsis.privacy import log_failure
 from ipsis.rag.assistente import Conferindo, Evento, Final, Regenerando, Resultado, Texto
 from ipsis.validator.indice import IndiceBase
 
@@ -58,7 +59,7 @@ def build_router(ctx: Contexto) -> APIRouter:
                 for ev in assistant.responder(pedido.pergunta):
                     yield _sse_event(ev, ctx.validador.indice)
             except Exception as exc:
-                log.error("erro no Perguntar: %s", type(exc).__name__)  # no text (RN-701)
+                log_failure(log, "erro no Perguntar", exc, level=logging.ERROR)  # RN-701
                 yield _sse("erro", {"detalhe": ERRO_PERGUNTAR})
 
         return StreamingResponse(

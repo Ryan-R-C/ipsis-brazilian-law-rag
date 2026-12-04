@@ -23,7 +23,8 @@ from ipsis.rag.assistente import (
 from ipsis.rag.busca import BuscaHibrida, texto_do_artigo
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
-from tests.test_validador import F_ART1, F_ART1_INC1, ConsultaFalsa, _repo
+from tests.conftest import ConsultaFalsa
+from tests.test_validador import F_ART1, F_ART1_INC1, _repo
 
 C = EstadoCitacao
 CERTA = "Segundo o art. 1º do CC, vale a regra."

@@ -32,7 +32,8 @@ from ipsis.rag.assistente import Assistente
 from ipsis.rag.busca import BuscaHibrida
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
-from tests.test_validador import F_ART1, ConsultaFalsa, _repo
+from tests.conftest import ConsultaFalsa
+from tests.test_validador import F_ART1, _repo
 
 CERTA = "Segundo o art. 1º do CC, vale a regra."
 ERRADA = "Segundo o art. 99 do CC, vale a regra."

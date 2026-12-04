@@ -15,7 +15,8 @@ from ipsis.domain import EstadoCitacao, MetodoExtracao, TipoErro
 from ipsis.validator.explicacoes import Motivo, explicar
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
-from tests.test_validador import F_REPETIDA, ConsultaFalsa, _repo
+from tests.conftest import ConsultaFalsa
+from tests.test_validador import F_REPETIDA, _repo
 
 C = EstadoCitacao
 

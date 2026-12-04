@@ -12,6 +12,7 @@ from typing import Any, Protocol
 
 from ipsis.config import Config
 from ipsis.domain import EstadoCitacao
+from ipsis.privacy import log_failure
 from ipsis.validator.aplicacao import TextoVerificado
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import frase_da_afirmacao
@@ -50,7 +51,7 @@ def aplicar_t8(
                 indice.texto_integral(r.dispositivo_id),
             )
         except Exception as e:
-            log.warning("T8 judge failed: %s", type(e).__name__)  # no text (RN-701)
+            log_failure(log, "T8 judge failed", e)  # RN-701
             t8 = {"veredito": None, "falha": type(e).__name__}
         results.append(replace(r, experimental_t8=t8))
     return replace(verificado, resultados=tuple(results))
