@@ -340,6 +340,7 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
 - 04/12/2026: **refatoração, fase 2 concluída** (API em módulos: middlewares, serialização e rotas com `APIRouter`; detalhe de cada dispositivo montado uma vez por resposta). Esquema OpenAPI e respostas idênticos; avaliação igual. Detalhes em `docs/memoria/refactoring.md`.
 - 04/12/2026: **refatoração, fase 7 concluída** (frontend: tipos gerados do OpenAPI com `npm run gen:api`, conferidos no CI; Perguntar com `useReducer` e o hook `useAskStream`). DOM igual ao anterior. Detalhes em `docs/memoria/refactoring.md`.
 - 04/12/2026: **refatoração, fase 3 concluída** (validador: `validator/outcomes.py` com os helpers de FORA_DA_BASE incompleto e de rebaixamento a DIVERGENTE; um método por passo da RN-402, na ordem da regra). Resultados idênticos campo a campo; revisão do revisor-rn sem bloqueios. Detalhes em `docs/memoria/refactoring.md`.
+- 04/12/2026: **refatoração, fase 5 concluída** (extração: os passos de `_extrair_paragrafo` viram métodos de `_ParagraphExtractor`, na mesma ordem). Saída idêntica em mais de 30 mil textos; revisão do revisor-rn sem bloqueios. Detalhes em `docs/memoria/refactoring.md`.
 
 ## Fora de escopo agora
 
