@@ -121,6 +121,7 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
 - Antes de dar uma tarefa por concluída, rode `pytest` e o lint. Se mexeu em `base/`, `citacoes/` ou `validador/`, rode também `avaliacao.rodar`: a contagem de correções indevidas não pode subir.
 - Se precisar de um exemplo de texto legal, consulte a base ou rode a ingestão. Não digite.
 - Ao concluir uma etapa da ordem acima, atualize "Estado atual".
+- **Cada etapa vira um PR** para `main` (pedido do usuário em 04/12/2026), com o resumo da etapa, as RN cobertas, os números da avaliação e as decisões tomadas.
 
 ## Claude Code neste repositório
 
