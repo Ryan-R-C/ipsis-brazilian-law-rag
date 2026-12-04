@@ -57,3 +57,13 @@ The review found nothing blocking. Its suggestions were applied as tests:
 - `tests/test_layers.py` covers more cases. `validador` may not import `clock` or `environment` (RN-401), and only entry points may import `assembly`.
 
 Left as is: `avaliacao/rodar.py` now imports `ipsis.assembly`, which pulls `fastapi` and the LLM modules into the deterministic evaluation without calling them. Splitting the validator wiring from the LLM wiring is an option for phase 2.
+
+## Phase 7: frontend (04/12/2026)
+
+- **API types from OpenAPI.** `frontend/scripts/api-types.mjs` builds the app with `criar_app_padrao()` (smoke-test env), writes `frontend/openapi.json` (sorted keys) and generates `frontend/src/api.gen.ts` with `openapi-typescript` (pinned). `api.ts` re-exports the generated types under the old names.
+  - `npm run gen:api` regenerates; `check:api` (uv + Node) fails when either file is stale; `check:api:types` (Node only) checks `api.gen.ts` against the committed `openapi.json`. CI runs both.
+  - The schema carries the route and model docstrings as descriptions, so changing a route docstring or function name means running `gen:api`.
+  - Kept hand-written: the SSE events of `/api/perguntar` (not in the schema) and the report body (the frontend sends error codes typed as `string`).
+  - `resumo` is narrowed to `Partial<Record<Estado, number>>`; `Correcao.motivo` became `TipoErro`.
+- **Perguntar.** The stream state is a reducer in `hooks/useAskStream.ts`; the form and history state are a second reducer in `Perguntar.tsx`. The rendered DOM was compared byte for byte with main's at 8 points of both tabs.
+- Internals translated; every exported name, the test files and the CSS classes stay for phase 8.
