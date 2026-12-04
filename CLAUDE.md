@@ -156,7 +156,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 
 - **Limites da ferramenta:** linha de até 100 colunas, ruff com as regras do `pyproject.toml` e mypy estrito em `src/` e `avaliacao/`.
 - **Funções curtas.** Uma função com complexidade acima de 15 é dividida. Quando a regra tem passos numerados, cada passo vira uma função ou um método com o número na docstring. O ruff passa a barrar isso (C901) depois da refatoração *(fase 6)*.
-- **Módulo grande vira pacote** por responsabilidade, como tokenizador, rótulos, anotações, tabelas e conversor no adaptador do Planalto *(refatoração, fase 4)*.
+- **Módulo grande vira pacote** por responsabilidade, como o adaptador do Planalto (`ingestion/planalto_html/`: página, rótulos, anotações, metadados, tabelas, conversor e dispositivos).
 - **Textos ao usuário** ficam em `api/textos.py`, `validator/explicacoes.py` e `frontend/src/textos.ts`, nunca espalhados pelo código.
 
 ### Testes
@@ -218,7 +218,7 @@ Antes da onda de fases em paralelo, um PR só com a renomeação dos pacotes (`d
 1. **Camadas e montagem** *(concluída em 04/12/2026)*: `ipsis/assembly.py`; data no fuso do Brasil fora de `ingestao`; tipos comuns da ingestão em `ingestao/common.py`; cache do LexML em `base/lexml.py`; uma só contagem por estado; a ordem da RN-101 vem de `base/diplomas_rn.py`.
 2. **API em módulos:** middlewares, serialização e rotas (`APIRouter`) em arquivos próprios; o detalhe de cada dispositivo montado uma vez por requisição.
 3. **Validador:** helpers para FORA_DA_BASE incompleto e para o rebaixamento de CORRIGIDA a DIVERGENTE; a ordem dos passos não muda.
-4. **Adaptador do Planalto em pacote:** `html`, `rotulos`, `anotacoes`, `tabelas` e `conversor`; quebra de `_sem_rotulo`, `_linha` e `_dispositivo`.
+4. **Adaptador do Planalto em pacote** *(concluída em 04/12/2026)*: `ingestion/planalto_html/` com `page`, `labels`, `annotations`, `metadata`, `tables`, `converter` e `provisions`; quebra de `_sem_rotulo`, `_linha` e `_dispositivo`.
 5. **Extração:** os passos de `_extrair_paragrafo` viram métodos.
 6. **Testes e lint:** índice de sessão; uma só `ConsultaFalsa`; helper de log da RN-701 com teste; C901 com máximo de 15.
 7. **Frontend:** tipos gerados do OpenAPI; `Perguntar` com `useReducer` e um hook para o SSE.
@@ -336,6 +336,7 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
   - Sem mudança de comportamento: avaliação igual (440/440, 75 correções, 0 indevidas) e base reconstruída idêntica byte a byte à do código anterior. Testes: 821 no backend.
   - Achado: a base versionada está defasada em metadados (data de coleta dos 4 diplomas do normas.leg.br e campos novos do relatório); os dispositivos estão iguais. Fica para um PR próprio.
 - 04/12/2026: **refatoração, renomeação dos pacotes** (onda B): `ipsis.dominio` → `ipsis.domain`, `ipsis.ingestao` → `ipsis.ingestion`, `ipsis.citacoes` → `ipsis.citations`, `ipsis.validador` → `ipsis.validator`, com os imports, os comandos (`python -m ipsis.ingestion`) e os caminhos em `.claude/`. Só renomeação: os módulos internos, o pacote `avaliacao`, as chaves JSON e os dados não mudaram. Avaliação e base iguais.
+- 04/12/2026: **refatoração, fase 4 concluída** (adaptador do Planalto em pacote, `ingestion/planalto_html/`; nomes públicos reexportados pelo pacote). Base reconstruída idêntica byte a byte; revisão do revisor-rn sem bloqueios. Detalhes em `docs/memoria/refactoring.md`.
 
 ## Fora de escopo agora
 

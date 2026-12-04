@@ -343,6 +343,8 @@ class _Converter:
         if s.continuation is not None and not s.after_heading:
             self._continuation(rest, annotations)
             return
+        # `_after_provision` returns False when the line is not the provision's own text: the
+        # line then falls through, on purpose, to the epigraph count below.
         if (
             s.last
             and not s.after_heading

@@ -8,7 +8,7 @@ Data: 03/12/2026. RN vigentes: v1.5 (sem mudança nesta etapa).
   - Os arquivos ficam em `dados/fontes/planalto/`, versionados: os 8 `.htm`, o `fontes.txt` original do usuário e `<ID>.normas.json` (metadados do normas.leg.br).
   - `manifesto.json` traz URL, data da coleta e SHA-256 de cada arquivo.
   - `.gitattributes` marca `dados/fontes/**` como `-text`, para os bytes não mudarem.
-- **Adaptador:** `ingestao/planalto_html.py` (`converter_planalto`), com o ramo `Adaptador.HTML_PLANALTO` em `pipeline.py`.
+- **Adaptador:** `ingestao/planalto_html.py` (`converter_planalto`; desde a fase 4 da refatoração, o pacote `ingestion/planalto_html/`), com o ramo `Adaptador.HTML_PLANALTO` em `pipeline.py`.
   - `coleta.ler_fonte_local` confere o domínio e o SHA do manifesto e recusa um arquivo diferente.
   - URN, tipo e data vêm dos metadados do normas.leg.br, conferidos contra a epígrafe do HTML.
 - **Base:**
@@ -100,7 +100,7 @@ Data: 03/12/2026. RN vigentes: v1.5 (sem mudança nesta etapa).
 O revisor-rn achou três defeitos que levavam a correção indevida na base nova. Os três foram reproduzidos com o validador real. O "0 indevidas" da avaliação não os pegava, porque o conjunto injetado não passava pelos IDs afetados.
 
 1. **Numeral com "l" no lugar de "I"** ("Il -", "VlIl -", "lII -"): o inciso era descartado, e as alíneas dele passavam para o inciso anterior. Um exemplo era o CPP, art. 78: citar a alínea a do inciso II virava CORRIGIDA para o inciso I.
-   - Agora vale a regra geral `_ROMANO_COM_L`, só quando o numeral corrigido é válido e vem seguido de travessão. Cada uso vai para `rotulos_corrigidos`.
+   - Agora vale a regra geral `_ROMANO_COM_L` (hoje `labels.ROMAN_WITH_L`), só quando o numeral corrigido é válido e vem seguido de travessão. Cada uso vai para `rotulos_corrigidos`.
    - O inciso também aceita "II.Sem" e "II .Nos".
    - Toda linha com cara de rótulo (`_CARA_DE_ROTULO`) que o adaptador não lê vira erro.
    - Os casos restantes estão na tabela `CORRECOES_DE_ROTULO`: CP "III perda"; CC/1916 "Paragrapho unico.", "Parágrafo .único.", "IV Os donos", "V os que", "1º Não o sendo"; CPC/1973 "I I -" e "I II -".
@@ -194,7 +194,7 @@ Decisões do usuário sobre as três lacunas da v1.6 (todas na opção recomenda
 
 - **Achado:** o resolvedor de URN do LexML aceita URN só com o ano (`urn:lex:br:federal:lei:2017;13467`) e traz a data completa no título, em dois formatos ("de 13 de Julho de 2017" e "de 06/08/2026"). A memória anterior dizia que ele precisava da data completa; no dia, ele respondia 503. Ele ainda responde 503 de vez em quando, então há novas tentativas com espera e pausa de 1 s entre consultas. A busca SRU continua atrás da verificação anti-robô.
 - **Datas que a fonte já trazia e o adaptador não lia:** "de 1º.10.1973" (ordinal no dia) e ", 11.10.1945" (sem o "de"). Somam cerca de 300 dispositivos e não precisam do LexML.
-- **Regra de implementação** (`base/lexml.py`, `planalto_html._data_pelo_lexml`):
+- **Regra de implementação** (`base/lexml.py`, `planalto_html._data_pelo_lexml`, hoje `provisions.ProvisionBuilder._lexml_date`):
   - só a norma alteradora escolhida, quando escrita exatamente como "Tipo nº N, de AAAA" (lei, lei complementar/Lcp, decreto-lei, medida provisória, com as grafias irregulares "Leinº", "Lei 12.550. de" e "pela Lei"), é consultada;
   - a data vale só se o título começar com o mesmo tipo e número e o ano for o da anotação;
   - "urn não encontrada", 503 persistente, verificação anti-robô, Ato Complementar, Decreto e datas malformadas deixam o campo vazio, contado em `sem_data_alteracao`.
@@ -223,7 +223,7 @@ Decisões do usuário sobre as três lacunas da v1.6 (todas na opção recomenda
 
 - **Achado:** a página às vezes traz o "Parágrafo único" antigo, sem riscar, logo antes do "§ 1º" que o renumerou. A base ficava com os dois vigentes. Casos: CLT, art. 634 (vigente); CPC/1973, arts. 169, 285-B, 399, 417, 518, 982, 1.031 e 1.121; CC/1916, art. 9º.
 - **Decisão do usuário (04/12/2026):** manter a regra, endurecida. A RN-106 decide o resultado (o deslocado fica só na posição nova), mas não diz como achar a posição antiga quando a fonte não marca. A revisão do revisor-rn tratou isso como regra nova; por isso a decisão foi pedida.
-- **Regra** (`planalto_html._paragrafo_unico_renumerado`), quando o parágrafo único sai da base e vai a `paragrafos_unicos_renumerados`:
+- **Regra** (`planalto_html._paragrafo_unico_renumerado`, hoje `converter._Converter._renumbered_sole_paragraph`), quando o parágrafo único sai da base e vai a `paragrafos_unicos_renumerados`:
   - o § 1º vem logo depois do parágrafo único do mesmo dono, e o parágrafo único é o último lido, sem filhos;
   - os dois têm texto, e nenhum é vetado nem revogado. CTN, art. 205: o § 1º dado pela LC 236/2026 foi vetado, a renumeração caiu com o veto, e o parágrafo único fica;
   - nos diplomas vigentes, a página prova a renumeração: anotação "Renumerado" no § 1º ou o mesmo texto. Na CLT, art. 634, o texto é o mesmo.

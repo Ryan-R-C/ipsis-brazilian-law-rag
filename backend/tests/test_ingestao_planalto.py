@@ -549,10 +549,10 @@ def test_rn105_planalto_linha_sem_rotulo_depois_de_dois_pontos_vira_erro() -> No
 
 
 def test_rn105_planalto_trechos_sem_rotulo_conferidos(monkeypatch: pytest.MonkeyPatch) -> None:
-    from ipsis.ingestion import planalto_html
+    from ipsis.ingestion.planalto_html import tables  # where the tables live (setitem)
 
     monkeypatch.setitem(
-        planalto_html.SEM_ROTULO,
+        tables.SEM_ROTULO,
         "TESTE",
         {
             "TESTE:art1": "continuacao",
@@ -592,10 +592,10 @@ def test_rn105_planalto_paragrafo_de_continuacao_conferido(
 ) -> None:
     """Linha sem rótulo depois de um dispositivo que termina em ponto: só a tabela fechada
     `SEM_ROTULO` a junta ao texto; fora dela, continua como epígrafe (fora da base)."""
-    from ipsis.ingestion import planalto_html
+    from ipsis.ingestion.planalto_html import tables  # where the tables live (setitem)
 
     monkeypatch.setitem(
-        planalto_html.SEM_ROTULO,
+        tables.SEM_ROTULO,
         "TESTE",
         {
             "TESTE:art1": "continuacao",
@@ -731,10 +731,10 @@ def test_rn106_planalto_paragrafo_renumerado_leva_o_historico() -> None:
 def test_rn107_planalto_ano_errado_na_anotacao_corrigido_pela_tabela(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from ipsis.ingestion import planalto_html
+    from ipsis.ingestion.planalto_html import tables  # where the tables live (setitem)
 
     monkeypatch.setitem(
-        planalto_html.CORRECOES_DE_ANOTACAO,
+        tables.CORRECOES_DE_ANOTACAO,
         "TESTE",
         {"Lei nº 2.222, de 20150)": "Lei nº 2.222, de 2015)"},
     )

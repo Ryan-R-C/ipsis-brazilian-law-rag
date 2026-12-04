@@ -57,3 +57,11 @@ The review found nothing blocking. Its suggestions were applied as tests:
 - `tests/test_layers.py` covers more cases. `validador` may not import `clock` or `environment` (RN-401), and only entry points may import `assembly`.
 
 Left as is: `avaliacao/rodar.py` now imports `ipsis.assembly`, which pulls `fastapi` and the LLM modules into the deterministic evaluation without calling them. Splitting the validator wiring from the LLM wiring is an option for phase 2.
+
+## Phase 4: Planalto adapter as a package (04/12/2026)
+
+- `ingestion/planalto_html/` replaces the 1,428-line module: `page` (cp1252 decoding, `html.parser`; not `html.py`, which would shadow the standard library), `labels`, `annotations`, `metadata`, `tables` (the closed tables, data and decision comments unchanged), `converter` and `provisions`. Every public name is re-exported by the package's `__init__.py`.
+- Split: `_linha` → `_line` plus one handler per step; `_sem_rotulo` → `_unlabeled` and five helpers; `_dispositivo` → `_provision`, `_parent`, `_check_sequence`, `_settle_pending_penalty`; `_montar` → `ProvisionBuilder`. Report side effects keep their order. Every function is at or under complexity 15.
+- Two simplifications, both proven equivalent by the review: an unreachable second collective-label check removed, and `not ignorar_risco or nivel is ARTIGO` reduced to `nivel is ARTIGO` (only reached when `ignorar_risco` is true).
+- Safety net: base rebuilt byte-identical to the main-code reference. The review also ran `converter_planalto` from main and from the branch on 496 inputs (the 8 real pages, the same with `revogado` flipped, and 480 perturbed copies), with 0 differences in provisions, report and blocks.
+- Review (revisor-rn): nothing blocking. Applied: tests patch the tables in `planalto_html.tables`, the comments in `ingestion/common.py` point there, a comment marks the deliberate fall-through after `_after_provision`, and the docs name the new modules.
