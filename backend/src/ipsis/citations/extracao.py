@@ -1,13 +1,14 @@
-"""Extração de citações (RN-201 a RN-208).
+"""Citation extraction (RN-201 to RN-208).
 
-Regras primeiro (`extrair_por_regra`); o LLM só nas frases com indício de citação que as regras
-não reconheceram (`extrair`). Decisões da etapa 4 que as RN não fixam:
-- parágrafo é o trecho entre quebras de linha (RN-204);
-- itens de lista ou intervalo não recebem texto citado, e aspas vizinhas de duas citações na
-  mesma frase ficam sem dono (RN-206): evita que o texto de um dispositivo vá para outro;
-- citações dentro de um trecho entre aspas não são extraídas (são remissões do texto citado);
-- "desta Lei", "do mesmo Código" e semelhantes contam como sem diploma, e herdam (RN-204);
-- cada item de lista ou intervalo leva o trecho da citação inteira.
+Rules first (`extrair_por_regra`); the LLM only on sentences with a citation hint that the rules
+did not recognize (`extrair`). Stage 4 decisions that the RN do not fix:
+- a paragraph is the text between line breaks (RN-204);
+- items of a list or range get no quoted text, and quotes next to two citations in the same
+  sentence have no owner (RN-206): this keeps the text of one provision from going to another;
+- citations inside a quoted passage are not extracted (they are cross-references of the quoted
+  text);
+- "desta Lei", "do mesmo Código" and the like count as no statute, and inherit (RN-204);
+- each item of a list or range carries the span of the whole citation.
 """
 
 import logging
@@ -36,9 +37,9 @@ from ipsis.domain import Citacao, MetodoExtracao, TipoCitacao
 
 log = logging.getLogger(__name__)
 
-_LIGA_DIPLOMA = re.compile(r"(?:\s*,)?\s*(?P<prep>d[oa]s?\s+)?")
-_LISTA_NO_SINGULAR = re.compile(r"\s+(?:e|ou|a|ate)\s+\d")
-_ANAFORA = re.compile(
+_STATUTE_LINK = re.compile(r"(?:\s*,)?\s*(?P<prep>d[oa]s?\s+)?")
+_SINGULAR_LIST = re.compile(r"\s+(?:e|ou|a|ate)\s+\d")
+_ANAPHORA = re.compile(
     r"(?:\s*,)?\s+(?:"
     r"d[oa]s?\s+(?:mesm|referid|citad|aludid|supracitad)[oa]s?\s+"
     r"(?:lei|codigo|diploma|constituicao|carta|consolidacao|estatuto|norma|texto)"
@@ -46,305 +47,363 @@ _ANAFORA = re.compile(
     r"|d[oa]\s+(?:lei|codigo|diploma|norma)"
     r")(?![a-z])"
 )
-_JUNCAO_DE_LISTA = re.compile(r"\s*(?:,\s*(?:(?:e|ou)\s+)?|(?:e|ou)\s+)")
-_DIPLOMA_PRIMEIRO = re.compile(r"\s*,?\s*")
-# Artigo sem rótulo ("6º", "1.015 do", "6º-A"); não "6 meses" nem um ano ("1988 da").
-_VAL_ARTIGO_SOLTO = re.compile(
+_LIST_JOINT = re.compile(r"\s*(?:,\s*(?:(?:e|ou)\s+)?|(?:e|ou)\s+)")
+_STATUTE_FIRST = re.compile(r"\s*,?\s*")
+# Article without a label ("6º", "1.015 do", "6º-A"); not "6 meses" nor a year ("1988 da").
+_LOOSE_ARTICLE_VALUE = re.compile(
     r"(?P<num>\d{1,3}(?:\.\d{3})*)(?:\s?[º°ª])?(?:[-–](?P<suf>[a-z](?:[-–][a-z])*))?"
     r"(?:(?<=[º°ª])|(?<=[-–][a-z])|(?=\s+d[oa]s?\s))(?![a-z0-9])"
 )
-# Grupos da lista mista ficam longe dos índices que o passo 3 usa como grupo.
-_GRUPO_DE_LISTA_MISTA = 1_000_000
-_INICIO_DE_PALAVRA = re.compile(r"(?<![\w/])\w")
-# RN-201: indícios de citação.
-_INDICIO = re.compile(
-    r"(?<![a-z0-9])(?:arts?|artigos?|incisos?|alineas?|leis?|decretos?)(?![a-z])|§"
-)
+# Mixed-list groups stay far from the indexes that step 3 uses as groups.
+_MIXED_LIST_GROUP = 1_000_000
+_WORD_START = re.compile(r"(?<![\w/])\w")
+# RN-201: citation hints.
+_HINT = re.compile(r"(?<![a-z0-9])(?:arts?|artigos?|incisos?|alineas?|leis?|decretos?)(?![a-z])|§")
+_PLURAL_ARTICLES = re.compile(r"(?:arts\.?|artigos)(?![a-z])")
+
+Span = tuple[int, int]
 
 
 @dataclass(slots=True)
-class _Achado:
-    """Uma cadeia de dispositivos e o diploma dela, como achados no parágrafo."""
+class _Finding:
+    """A chain of provisions and its statute, as found in the paragraph."""
 
-    cadeia: Cadeia
-    inicio: int  # do trecho (inclui o diploma, quando ele vem antes)
-    fim: int  # do trecho (inclui o diploma ou a anáfora, quando vêm depois)
-    diploma: Mencao | None = None
-    anafora: bool = False
-    grupo: int = -1  # achados da mesma lista ("art. 186 e art. 187 do CC") dividem o grupo
-    aspas: list[tuple[int, int]] = field(default_factory=list)
-    solto: bool = False  # artigo sem rótulo numa lista ("arts. 5º, § 2º e 6º"): escrito por extenso
+    chain: Cadeia
+    start: int  # of the span (includes the statute, when it comes before)
+    end: int  # of the span (includes the statute or the anaphora, when they come after)
+    statute: Mencao | None = None
+    anaphora: bool = False
+    group: int = -1  # findings of the same list ("art. 186 e art. 187 do CC") share the group
+    quotes: list[Span] = field(default_factory=list)
+    loose: bool = False  # unlabeled article in a list ("arts. 5º, § 2º e 6º"): written out in full
 
 
 @dataclass(slots=True)
-class _Unidade:
-    """Unidade para o RN-206: um grupo de citação específica ou uma referência genérica."""
+class _Unit:
+    """Unit for RN-206: a group of specific citations or a generic reference."""
 
-    inicio: int
-    fim: int
-    simples: bool  # uma só citação específica, que pode receber texto citado
-    achados: list[_Achado]
+    start: int
+    end: int
+    simple: bool  # a single specific citation, which may receive quoted text
+    findings: list[_Finding]
 
 
-def _dentro(p: int, regioes: list[tuple[int, int]]) -> bool:
-    return any(a <= p < b for a, b in regioes)
+def _inside(p: int, spans: list[Span]) -> bool:
+    return any(a <= p < b for a, b in spans)
 
 
 def extrair_por_regra(texto: str, *, max_intervalo: int | None = None) -> list[Citacao]:
-    """RN-202 a RN-207: citações reconhecidas por regra, em ordem de posição."""
-    maximo = carregar_config().max_intervalo if max_intervalo is None else max_intervalo
-    f = dobrar(texto)
-    citacoes: list[Citacao] = []
-    for ini, fim in paragrafos(texto):
-        citacoes.extend(_extrair_paragrafo(texto, f, ini, fim, maximo))
-    return citacoes
+    """RN-202 to RN-207: citations recognized by rule, in order of position."""
+    max_range = carregar_config().max_intervalo if max_intervalo is None else max_intervalo
+    folded = dobrar(texto)
+    citations: list[Citacao] = []
+    for start, end in paragrafos(texto):
+        citations.extend(_ParagraphExtractor(texto, folded, start, end, max_range).extract())
+    return citations
 
 
-def _extrair_paragrafo(texto: str, f: str, ini: int, fim: int, maximo: int) -> list[Citacao]:
-    aspas = regioes_entre_aspas(texto, ini, fim)
-    diplomas = LeitorDeDiploma(f, texto)
+class _ParagraphExtractor:
+    """RN-202 to RN-207 on one paragraph (RN-204: the text between line breaks).
 
-    def e_diploma(p: int, limite: int) -> bool:
-        m = diplomas.mencao(p, limite, junto_de_dispositivo=True, aceita_romano=False)
+    `extract` runs the steps in a fixed order; each step reads and updates `findings` and
+    `loose_mentions`.
+    """
+
+    def __init__(self, text: str, folded: str, start: int, end: int, max_range: int) -> None:
+        self.text = text
+        self.folded = folded
+        self.start = start
+        self.end = end
+        self.max_range = max_range
+        self.quotes = regioes_entre_aspas(text, start, end)
+        self.statutes = LeitorDeDiploma(folded, text)
+        self.reader = LeitorDeDispositivo(folded, text, self._is_statute)
+        self.findings: list[_Finding] = []
+        self.loose_mentions: list[Mencao] = []
+
+    def extract(self) -> list[Citacao]:
+        """Steps 1 to 6, in this order: chains with the statute after them, statutes before a
+        chain, statute shared by a list, inheritance (RN-204), quoted text (RN-206), citations."""
+        self._find_chains()
+        self._attach_statutes_before()
+        self._share_list_statute()
+        self._inherit_statute()
+        units = _units(self.findings, self.loose_mentions)
+        _assign_quotes(self.text, units, self.quotes)
+        return self._citations(units)
+
+    def _is_statute(self, p: int, limit: int) -> bool:
+        """Lets the provision reader tell a statute from a Roman numeral ("art. 6º, CDC")."""
+        m = self.statutes.mencao(p, limit, junto_de_dispositivo=True, aceita_romano=False)
         return m is not None
 
-    leitor = LeitorDeDispositivo(f, texto, e_diploma)
+    # --- Step 1 -------------------------------------------------------------------------------
 
-    # 1. Cadeias de dispositivos, com o diploma que vem depois delas (ou a anáfora).
-    achados: list[_Achado] = []
-    cursor = ini
-    for m in INICIO_DE_CADEIA.finditer(f, ini, fim):
-        p = m.start()
-        if p < cursor or _dentro(p, aspas):
-            continue
-        cadeia = leitor.cadeia(p, fim)
-        if cadeia is None:
-            continue
-        mencao = _diploma_depois(f, cadeia, fim, aspas, diplomas)
-        if mencao is None and _LISTA_NO_SINGULAR.match(f, cadeia.fim, fim):
-            # "art. 186 e 187 do CC": lista com o artigo no singular, só se o diploma vem depois.
-            larga = leitor.cadeia(p, fim, lista_no_singular=True)
-            m_larga = _diploma_depois(f, larga, fim, aspas, diplomas) if larga else None
-            if larga is not None and m_larga is not None:
-                cadeia, mencao = larga, m_larga
-        if mencao is None:
-            soltos = _artigos_soltos(f, texto, cadeia, fim)
-            m_soltos = _diploma_depois(f, soltos[-1], fim, aspas, diplomas) if soltos else None
-            if m_soltos is not None:
-                # "arts. 5º, § 2º e 6º da CF": o 6º é outro artigo da lista (etapa 6). O grupo
-                # nasce aqui, para nenhum item virar citação simples e levar aspas (RN-206).
-                grupo = _GRUPO_DE_LISTA_MISTA + len(achados)
-                achados.append(_Achado(cadeia, cadeia.inicio, cadeia.fim, grupo=grupo))
-                for s in soltos[:-1]:
-                    achados.append(_Achado(s, s.inicio, s.fim, grupo=grupo, solto=True))
-                ultimo = soltos[-1]
-                achados.append(
-                    _Achado(ultimo, ultimo.inicio, m_soltos.fim, m_soltos, grupo=grupo, solto=True)
-                )
-                cursor = m_soltos.fim
+    def _find_chains(self) -> None:
+        """Step 1 (RN-202): chains of provisions, with the statute that comes after them (or
+        the anaphora)."""
+        cursor = self.start
+        for m in INICIO_DE_CADEIA.finditer(self.folded, self.start, self.end):
+            p = m.start()
+            if p < cursor or _inside(p, self.quotes):
                 continue
-        achado = _Achado(cadeia, cadeia.inicio, cadeia.fim)
-        if mencao is not None:
-            achado.diploma, achado.fim = mencao, mencao.fim
-        elif anafora := _ANAFORA.match(f, cadeia.fim, fim):
-            achado.anafora, achado.fim = True, anafora.end()
-        achados.append(achado)
-        cursor = achado.fim
+            new_cursor = self._read_chain(p)
+            if new_cursor is not None:
+                cursor = new_cursor
 
-    # 2. Menções soltas: diploma antes da cadeia ("CF/88, art. 5º") ou referência genérica.
-    ocupado = [(x.inicio, x.fim) for x in achados]
-    soltas: list[Mencao] = []
-    cursor = ini
-    for m in _INICIO_DE_PALAVRA.finditer(f, ini, fim):
-        p = m.start()
-        if p < cursor or _dentro(p, aspas) or _dentro(p, ocupado):
-            continue
-        mencao = diplomas.mencao(p, fim, junto_de_dispositivo=False)
-        if mencao is None or any(a < mencao.fim and p < b for a, b in ocupado):
-            continue
-        cursor = mencao.fim
-        seguinte = _DIPLOMA_PRIMEIRO.match(f, mencao.fim, fim)
-        alvo = next((x for x in achados if seguinte and x.inicio == seguinte.end()), None)
-        if alvo is not None and alvo.diploma is None and not alvo.anafora:
-            alvo.diploma, alvo.inicio = mencao, mencao.inicio
+    def _read_chain(self, p: int) -> int | None:
+        """Step 1 at position `p`: records the finding(s) and returns where they end, or None
+        when no chain starts there."""
+        chain = self.reader.cadeia(p, self.end)
+        if chain is None:
+            return None
+        chain, mention = self._chain_with_statute_after(p, chain)
+        if mention is None:
+            mixed_end = self._mixed_list(chain)
+            if mixed_end is not None:
+                return mixed_end
+        finding = _Finding(chain, chain.inicio, chain.fim)
+        if mention is not None:
+            finding.statute, finding.end = mention, mention.fim
+        elif anaphora := _ANAPHORA.match(self.folded, chain.fim, self.end):
+            finding.anaphora, finding.end = True, anaphora.end()
+        self.findings.append(finding)
+        return finding.end
+
+    def _chain_with_statute_after(self, p: int, chain: Cadeia) -> tuple[Cadeia, Mencao | None]:
+        """Step 1 (RN-202, RN-203): the statute after the chain. "art. 186 e 187 do CC" (a list
+        with the article in the singular) is read as a list only when the statute comes after."""
+        mention = self._statute_after(chain)
+        if mention is None and _SINGULAR_LIST.match(self.folded, chain.fim, self.end):
+            wide = self.reader.cadeia(p, self.end, lista_no_singular=True)
+            wide_mention = self._statute_after(wide) if wide else None
+            if wide is not None and wide_mention is not None:
+                return wide, wide_mention
+        return chain, mention
+
+    def _mixed_list(self, chain: Cadeia) -> int | None:
+        """Step 1 (RN-203): "arts. 5º, § 2º e 6º da CF", where the 6º is another article of the
+        list (stage 6). Records the findings and returns where they end, or None when it is not
+        a mixed list. The group is created here, so that no item becomes a simple citation and
+        takes the quotes (RN-206)."""
+        loose = _loose_articles(self.folded, self.text, chain, self.end)
+        mention = self._statute_after(loose[-1]) if loose else None
+        if mention is None:
+            return None
+        group = _MIXED_LIST_GROUP + len(self.findings)
+        self.findings.append(_Finding(chain, chain.inicio, chain.fim, group=group))
+        for s in loose[:-1]:
+            self.findings.append(_Finding(s, s.inicio, s.fim, group=group, loose=True))
+        last = loose[-1]
+        self.findings.append(
+            _Finding(last, last.inicio, mention.fim, mention, group=group, loose=True)
+        )
+        return mention.fim
+
+    def _statute_after(self, chain: Cadeia) -> Mencao | None:
+        """Step 1 (RN-202): statute written right after the chain ("art. 186 do CC",
+        "art. 5º, LXXVIII, da CF")."""
+        link = _STATUTE_LINK.match(self.folded, chain.fim, self.end)
+        if link is None or link.end() == chain.fim or _inside(link.end(), self.quotes):
+            return None
+        return self.statutes.mencao(
+            link.end(), self.end, junto_de_dispositivo=True, apos_preposicao=bool(link["prep"])
+        )
+
+    # --- Steps 2 to 4 -------------------------------------------------------------------------
+
+    def _attach_statutes_before(self) -> None:
+        """Step 2 (RN-202, RN-207): loose mentions. A statute right before a chain
+        ("CF/88, art. 5º") goes to it; any other mention is a generic reference."""
+        occupied = [(x.start, x.end) for x in self.findings]
+        cursor = self.start
+        for m in _WORD_START.finditer(self.folded, self.start, self.end):
+            p = m.start()
+            if p < cursor or _inside(p, self.quotes) or _inside(p, occupied):
+                continue
+            mention = self.statutes.mencao(p, self.end, junto_de_dispositivo=False)
+            if mention is None or any(a < mention.fim and p < b for a, b in occupied):
+                continue
+            cursor = mention.fim
+            self._attach_statute_before(mention)
+
+    def _attach_statute_before(self, mention: Mencao) -> None:
+        """Step 2 for one mention: the chain that starts right after it takes it as its statute,
+        unless it already has one (or an anaphora)."""
+        following = _STATUTE_FIRST.match(self.folded, mention.fim, self.end)
+        target = next((x for x in self.findings if following and x.start == following.end()), None)
+        if target is not None and target.statute is None and not target.anaphora:
+            target.statute, target.start = mention, mention.inicio
         else:
-            soltas.append(mencao)
+            self.loose_mentions.append(mention)
 
-    # 3. Lista de cadeias que divide o diploma final ("art. 186 e art. 187 do CC").
-    for i in range(len(achados) - 1, 0, -1):
-        a, b = achados[i - 1], achados[i]
-        if a.diploma is None and not a.anafora and b.diploma is not None:
-            juncao = _JUNCAO_DE_LISTA.fullmatch(f, a.cadeia.fim, b.inicio)
-            if juncao:
-                b.grupo = b.grupo if b.grupo >= 0 else i
-                a.grupo = b.grupo
-                a.diploma = b.diploma
+    def _share_list_statute(self) -> None:
+        """Step 3 (RN-203): a list of chains that shares the final statute ("art. 186 e
+        art. 187 do CC")."""
+        for i in range(len(self.findings) - 1, 0, -1):
+            a, b = self.findings[i - 1], self.findings[i]
+            if a.statute is None and not a.anaphora and b.statute is not None:
+                joint = _LIST_JOINT.fullmatch(self.folded, a.chain.fim, b.start)
+                if joint:
+                    b.group = b.group if b.group >= 0 else i
+                    a.group = b.group
+                    a.statute = b.statute
 
-    # 4. RN-204: herança do último diploma citado no parágrafo.
-    mencoes = sorted(
-        [x.diploma for x in achados if x.diploma is not None] + soltas, key=lambda m: m.fim
-    )
-    for x in achados:
-        if x.diploma is None:
-            anteriores = [m for m in mencoes if m.fim <= x.inicio]
-            if anteriores:
-                x.diploma = anteriores[-1]
+    def _inherit_statute(self) -> None:
+        """Step 4 (RN-204): inheritance of the last statute cited in the paragraph."""
+        mentions = sorted(
+            [x.statute for x in self.findings if x.statute is not None] + self.loose_mentions,
+            key=lambda m: m.fim,
+        )
+        for x in self.findings:
+            if x.statute is None:
+                previous = [m for m in mentions if m.fim <= x.start]
+                if previous:
+                    x.statute = previous[-1]
 
-    # 5. RN-206: texto citado.
-    unidades = _unidades(achados, soltas)
-    _atribuir_aspas(texto, unidades, aspas)
+    # --- Step 6 -------------------------------------------------------------------------------
 
-    # 6. As citações.
-    saida: list[tuple[int, Citacao]] = []
-    for u in unidades:
-        for x in u.achados:
-            saida.extend(_citacoes_do_achado(texto, x, u, maximo))
-        if not u.achados:
-            saida.append(
-                (
-                    u.inicio,
-                    Citacao(
-                        u.inicio,
-                        u.fim,
-                        texto[u.inicio : u.fim],
-                        TipoCitacao.GENERICA,
-                        texto[u.inicio : u.fim],
-                        None,
-                        None,
-                        MetodoExtracao.REGRA,
-                    ),
-                )
-            )
-    return [c for _, c in sorted(saida, key=lambda t: t[0])]
+    def _citations(self, units: list[_Unit]) -> list[Citacao]:
+        """Step 6 (RN-203, RN-207): the citations, in order of position."""
+        out: list[tuple[int, Citacao]] = []
+        for u in units:
+            for x in u.findings:
+                out.extend(_citations_of_finding(self.text, x, u, self.max_range))
+            if not u.findings:
+                out.append((u.start, _generic_citation(self.text, u)))
+        return [c for _, c in sorted(out, key=lambda t: t[0])]
 
 
-def _diploma_depois(
-    f: str, cadeia: Cadeia, fim: int, aspas: list[tuple[int, int]], diplomas: LeitorDeDiploma
-) -> Mencao | None:
-    """Diploma escrito logo depois da cadeia ("art. 186 do CC", "art. 5º, LXXVIII, da CF")."""
-    liga = _LIGA_DIPLOMA.match(f, cadeia.fim, fim)
-    if liga is None or liga.end() == cadeia.fim or _dentro(liga.end(), aspas):
-        return None
-    return diplomas.mencao(
-        liga.end(), fim, junto_de_dispositivo=True, apos_preposicao=bool(liga["prep"])
-    )
-
-
-_ARTIGOS_NO_PLURAL = re.compile(r"(?:arts\.?|artigos)(?![a-z])")
-
-
-def _artigos_soltos(f: str, texto: str, cadeia: Cadeia, fim: int) -> list[Cadeia]:
-    """Números soltos depois de uma cadeia que começa por "arts." no plural com um só artigo
-    lido e tem desdobramento ("arts. 5º, § 2º e 6º"): cada número é mais um artigo da lista.
-    Quem chama só aceita se o diploma vier logo depois do último."""
-    primeira = cadeia.unidades[0]
+def _loose_articles(folded: str, text: str, chain: Cadeia, end: int) -> list[Cadeia]:
+    """Loose numbers after a chain that starts with "arts." in the plural, with a single article
+    read and a subdivision ("arts. 5º, § 2º e 6º"): each number is one more article of the list.
+    The caller only accepts them if the statute comes right after the last one."""
+    first = chain.unidades[0]
     if (
-        primeira.nivel is not Nivel.ARTIGO
-        or len(primeira.valores) != 1
-        or len(cadeia.unidades) < 2
-        or not _ARTIGOS_NO_PLURAL.match(f, primeira.inicio)
+        first.nivel is not Nivel.ARTIGO
+        or len(first.valores) != 1
+        or len(chain.unidades) < 2
+        or not _PLURAL_ARTICLES.match(folded, first.inicio)
     ):
         return []
-    soltos: list[Cadeia] = []
-    p = cadeia.fim
-    while (s := _JUNCAO_DE_LISTA.match(f, p, fim)) and s.end() > p:
-        m = _VAL_ARTIGO_SOLTO.match(f, s.end(), fim)
+    loose: list[Cadeia] = []
+    p = chain.fim
+    while (s := _LIST_JOINT.match(folded, p, end)) and s.end() > p:
+        m = _LOOSE_ARTICLE_VALUE.match(folded, s.end(), end)
         if m is None:
             break
-        q = fim_do_sufixo(m, texto, fim)  # RN-302 v1.6
+        q = fim_do_sufixo(m, text, end)  # RN-302 v1.6
         v = Valor(
-            texto[m.start() : q],
+            text[m.start() : q],
             numero=numero_legal(m["num"]),
-            sufixo=sufixo_lido(m, texto, q),
+            sufixo=sufixo_lido(m, text, q),
         )
-        soltos.append(Cadeia([Unidade(Nivel.ARTIGO, [v], m.start(), q)], m.start(), q))
+        loose.append(Cadeia([Unidade(Nivel.ARTIGO, [v], m.start(), q)], m.start(), q))
         p = q
-    return soltos
+    return loose
 
 
-def _unidades(achados: list[_Achado], soltas: list[Mencao]) -> list[_Unidade]:
-    unidades: list[_Unidade] = []
-    grupos: dict[int, _Unidade] = {}
-    for x in achados:
-        if x.grupo >= 0:
-            u = grupos.get(x.grupo)
+def _units(findings: list[_Finding], loose_mentions: list[Mencao]) -> list[_Unit]:
+    """Step 5 (RN-206): groups the findings into units, in order of position."""
+    units: list[_Unit] = []
+    groups: dict[int, _Unit] = {}
+    for x in findings:
+        if x.group >= 0:
+            u = groups.get(x.group)
             if u is None:
-                u = grupos[x.grupo] = _Unidade(x.inicio, x.fim, False, [])
-                unidades.append(u)
-            u.inicio, u.fim = min(u.inicio, x.inicio), max(u.fim, x.fim)
-            u.achados.append(x)
+                u = groups[x.group] = _Unit(x.start, x.end, False, [])
+                units.append(u)
+            u.start, u.end = min(u.start, x.start), max(u.end, x.end)
+            u.findings.append(x)
         else:
-            unidades.append(_Unidade(x.inicio, x.fim, not x.cadeia.multipla, [x]))
-    unidades += [_Unidade(m.inicio, m.fim, False, []) for m in soltas]
-    return sorted(unidades, key=lambda u: u.inicio)
+            units.append(_Unit(x.start, x.end, not x.chain.multipla, [x]))
+    units += [_Unit(m.inicio, m.fim, False, []) for m in loose_mentions]
+    return sorted(units, key=lambda u: u.start)
 
 
-def _atribuir_aspas(texto: str, unidades: list[_Unidade], aspas: list[tuple[int, int]]) -> None:
-    """RN-206: as aspas ficam com a citação imediatamente antes ou depois, na mesma frase, sem
-    outra citação nem outras aspas no meio; se as duas vizinhas servem, com nenhuma."""
-    for a, b in aspas:
-        antes = [u for u in unidades if u.fim <= a]
-        depois = [u for u in unidades if u.inicio >= b]
-        candidatas = []
-        if antes:
-            u = antes[-1]
-            meio = texto[u.fim : a]
-            if not termina_frase(meio) and not any(u.fim <= x < a for x, _ in aspas):
-                candidatas.append(u)
-        # Aspas que terminam em ponto final encerram a frase: a citação depois é de outra.
-        fecha_frase = texto[a + 1 : b - 1].rstrip()[-1:] in (".", "!", "?")
-        if depois and not fecha_frase:
-            u = depois[0]
-            meio = texto[b : u.inicio]
-            if not termina_frase(meio) and not any(b <= x < u.inicio for x, _ in aspas):
-                candidatas.append(u)
-        if len(candidatas) == 1 and candidatas[0].simples:
-            candidatas[0].achados[0].aspas.append((a, b))
+def _assign_quotes(text: str, units: list[_Unit], quotes: list[Span]) -> None:
+    """Step 5 (RN-206): the quotes go to the citation immediately before or after them, in the
+    same sentence, with no other citation nor other quotes in between; if both neighbors fit,
+    to neither."""
+    for a, b in quotes:
+        before = [u for u in units if u.end <= a]
+        after = [u for u in units if u.start >= b]
+        candidates = []
+        if before:
+            u = before[-1]
+            between = text[u.end : a]
+            if not termina_frase(between) and not any(u.end <= x < a for x, _ in quotes):
+                candidates.append(u)
+        # Quotes that end with a full stop end the sentence: the citation after them is another's.
+        ends_sentence = text[a + 1 : b - 1].rstrip()[-1:] in (".", "!", "?")
+        if after and not ends_sentence:
+            u = after[0]
+            between = text[b : u.start]
+            if not termina_frase(between) and not any(b <= x < u.start for x, _ in quotes):
+                candidates.append(u)
+        if len(candidates) == 1 and candidates[0].simple:
+            candidates[0].findings[0].quotes.append((a, b))
 
 
-def _citacoes_do_achado(
-    texto: str, x: _Achado, u: _Unidade, maximo: int
+def _generic_citation(text: str, u: _Unit) -> Citacao:
+    """Step 6 (RN-207): a statute mention without a provision."""
+    return Citacao(
+        u.start,
+        u.end,
+        text[u.start : u.end],
+        TipoCitacao.GENERICA,
+        text[u.start : u.end],
+        None,
+        None,
+        MetodoExtracao.REGRA,
+    )
+
+
+def _citations_of_finding(
+    text: str, x: _Finding, u: _Unit, max_range: int
 ) -> list[tuple[int, Citacao]]:
-    inicio, fim = u.inicio, u.fim
-    diploma = texto[x.diploma.inicio : x.diploma.fim] if x.diploma else None
-    texto_citado = None
-    posicao: tuple[int | None, int | None] = (None, None)
-    if u.simples and len(x.aspas) == 1:
-        a, b = x.aspas[0]
-        texto_citado = texto[a + 1 : b - 1]
-        posicao = (a + 1, b - 1)
-    caminhos = x.cadeia.caminhos(maximo)
-    resultado = []
-    for caminho in caminhos:
-        if len(caminhos) == 1 and not x.cadeia.multipla and not x.solto:
-            escrito = texto[x.cadeia.inicio : x.cadeia.fim]
+    """Step 6 (RN-203, RN-206): one specific citation per provision of the finding, each with the
+    span of the whole unit; only a simple citation with one quoted passage gets quoted text."""
+    start, end = u.start, u.end
+    statute = text[x.statute.inicio : x.statute.fim] if x.statute else None
+    quoted_text = None
+    position: tuple[int | None, int | None] = (None, None)
+    if u.simple and len(x.quotes) == 1:
+        a, b = x.quotes[0]
+        quoted_text = text[a + 1 : b - 1]
+        position = (a + 1, b - 1)
+    paths = x.chain.caminhos(max_range)
+    result = []
+    for path in paths:
+        if len(paths) == 1 and not x.chain.multipla and not x.loose:
+            written = text[x.chain.inicio : x.chain.fim]
         else:
-            escrito = escrever(caminho)
-        resultado.append(
+            written = escrever(path)
+        result.append(
             (
-                inicio,
+                start,
                 Citacao(
-                    inicio,
-                    fim,
-                    texto[inicio:fim],
+                    start,
+                    end,
+                    text[start:end],
                     TipoCitacao.ESPECIFICA,
-                    diploma,
-                    escrito,
-                    texto_citado,
+                    statute,
+                    written,
+                    quoted_text,
                     MetodoExtracao.REGRA,
-                    *posicao,
+                    *position,
                 ),
             )
         )
-    return resultado
+    return result
 
 
-# --- RN-201 e RN-208: extração por LLM -----------------------------------------------------------
+# --- RN-201 and RN-208: extraction by LLM --------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
 class CitacaoLLM:
-    """Uma citação devolvida pelo LLM: o trecho exato da frase e as partes como escritas."""
+    """A citation returned by the LLM: the exact span of the sentence and the parts as written."""
 
     trecho: str
     diploma_escrito: str | None
@@ -353,7 +412,8 @@ class CitacaoLLM:
 
 
 class ExtratorLLM(Protocol):
-    """RN-201: extrai citações de uma frase. Implementado em `llm/` (etapa 7); falso nos testes."""
+    """RN-201: extracts citations from a sentence. Implemented in `llm/` (stage 7); fake in
+    tests."""
 
     def extrair(self, trecho: str) -> Sequence[CitacaoLLM]: ...
 
@@ -361,16 +421,12 @@ class ExtratorLLM(Protocol):
 @dataclass(frozen=True, slots=True)
 class ResultadoExtracao:
     citacoes: tuple[Citacao, ...]
-    falhas_llm: int = 0  # RN-208: trechos ignorados por falha ou formato inválido
-    trechos_sem_llm: int = 0  # trechos com indício que ficaram sem LLM (nenhum extrator)
+    falhas_llm: int = 0  # RN-208: spans ignored because of a failure or an invalid format
+    trechos_sem_llm: int = 0  # spans with a hint that were left without LLM (no extractor)
 
 
-class _FormatoInvalido(ValueError):
+class _InvalidFormat(ValueError):
     pass
-
-
-def _cobre(spans: list[tuple[int, int]], p: int) -> bool:
-    return any(a <= p < b for a, b in spans)
 
 
 def extrair(
@@ -379,80 +435,68 @@ def extrair(
     extrator_llm: ExtratorLLM | None = None,
     max_intervalo: int | None = None,
 ) -> ResultadoExtracao:
-    """RN-201: regras primeiro; o LLM só nas frases com indício de citação fora do que as regras
-    reconheceram. RN-208: falha ou formato inválido do LLM ignora a frase, sem bloquear o resto.
+    """RN-201: rules first; the LLM only on sentences with a citation hint outside what the rules
+    recognized. RN-208: a failure or an invalid format from the LLM ignores the sentence, without
+    blocking the rest.
     """
-    por_regra = extrair_por_regra(texto, max_intervalo=max_intervalo)
-    especificas = [(c.inicio, c.fim) for c in por_regra if c.tipo is TipoCitacao.ESPECIFICA]
-    cobertos = [(c.inicio, c.fim) for c in por_regra]
-    f = dobrar(texto)
-    novas: list[Citacao] = []
-    falhas = sem_llm = 0
-    for ini, fim in paragrafos(texto):
-        aspas = regioes_entre_aspas(texto, ini, fim)
-        for a, b in frases(texto, ini, fim, aspas):
-            soltos = [
-                m.start()
-                for m in _INDICIO.finditer(f, a, b)
-                if not _cobre(cobertos, m.start()) and not _cobre(aspas, m.start())
-            ]
-            if not soltos:
+    by_rule = extrair_por_regra(texto, max_intervalo=max_intervalo)
+    specific = [(c.inicio, c.fim) for c in by_rule if c.tipo is TipoCitacao.ESPECIFICA]
+    covered = [(c.inicio, c.fim) for c in by_rule]
+    folded = dobrar(texto)
+    new: list[Citacao] = []
+    failures = without_llm = 0
+    for par_start, par_end in paragrafos(texto):
+        quotes = regioes_entre_aspas(texto, par_start, par_end)
+        for a, b in frases(texto, par_start, par_end, quotes):
+            if not _has_uncovered_hint(folded, a, b, covered, quotes):
                 continue
             if extrator_llm is None:
-                sem_llm += 1
+                without_llm += 1
                 continue
             try:
-                novas += _citacoes_do_llm(texto, a, b, aspas, extrator_llm.extrair(texto[a:b]))
-            except Exception as e:  # RN-208: qualquer falha do LLM só ignora o trecho
-                falhas += 1
-                log.warning("extração por LLM ignorada: %s", type(e).__name__)  # RN-701: sem texto
-    novas = [c for c in novas if not any(c.inicio < y and x < c.fim for x, y in especificas)]
-    # A genérica dentro de uma citação específica do LLM dá lugar a ela.
-    mantidas = [
+                new += _citations_from_llm(texto, a, b, quotes, extrator_llm.extrair(texto[a:b]))
+            except Exception as e:  # RN-208: any LLM failure only ignores the span
+                failures += 1
+                log.warning("extração por LLM ignorada: %s", type(e).__name__)  # RN-701: no text
+    new = [c for c in new if not any(c.inicio < y and x < c.fim for x, y in specific)]
+    # A generic citation inside a specific citation from the LLM gives way to it.
+    kept = [
         c
-        for c in por_regra
+        for c in by_rule
         if c.tipo is TipoCitacao.ESPECIFICA
-        or not any(n.inicio <= c.inicio and c.fim <= n.fim for n in novas)
+        or not any(n.inicio <= c.inicio and c.fim <= n.fim for n in new)
     ]
-    todas = sorted(mantidas + _herdar(texto, mantidas, novas), key=lambda c: c.inicio)
-    return ResultadoExtracao(tuple(todas), falhas, sem_llm)
+    everything = sorted(kept + _inherit(texto, kept, new), key=lambda c: c.inicio)
+    return ResultadoExtracao(tuple(everything), failures, without_llm)
 
 
-def _citacoes_do_llm(
-    texto: str, a: int, b: int, aspas: list[tuple[int, int]], resposta: Sequence[CitacaoLLM]
+def _has_uncovered_hint(
+    folded: str, a: int, b: int, covered: list[Span], quotes: list[Span]
+) -> bool:
+    """RN-201: the sentence has a citation hint outside the rules' citations and the quotes."""
+    return any(
+        not _inside(m.start(), covered) and not _inside(m.start(), quotes)
+        for m in _HINT.finditer(folded, a, b)
+    )
+
+
+def _citations_from_llm(
+    text: str, a: int, b: int, quotes: list[Span], response: Sequence[CitacaoLLM]
 ) -> list[Citacao]:
-    """RN-208: formato inválido ignora a frase. O trecho, o diploma e o texto citado precisam
-    estar no texto do usuário como escritos: o LLM não decide o que foi citado (RN-401)."""
-    if not isinstance(resposta, list | tuple):
-        raise _FormatoInvalido("resposta não é lista")
-    citacoes = []
-    for item in resposta:
+    """RN-208: an invalid format ignores the sentence. The span, the statute and the quoted text
+    must be in the user's text as written: the LLM does not decide what was cited (RN-401)."""
+    if not isinstance(response, list | tuple):
+        raise _InvalidFormat("response is not a list")
+    citations = []
+    for item in response:
         if not isinstance(item, CitacaoLLM) or not item.trecho:
-            raise _FormatoInvalido("item inválido")
-        p = texto.find(item.trecho, a, b)
+            raise _InvalidFormat("invalid item")
+        p = text.find(item.trecho, a, b)
         if p < 0:
-            raise _FormatoInvalido("trecho fora da frase")
-        if item.dispositivo_escrito is not None:
-            lido = ler_dispositivo(item.dispositivo_escrito)
-            if lido is None or lido[0] is None:
-                raise _FormatoInvalido("dispositivo ilegível")
-            if not _dispositivo_no_trecho(lido[0], item.trecho):
-                raise _FormatoInvalido("dispositivo fora do trecho")
-        if item.diploma_escrito is None and item.dispositivo_escrito is None:
-            raise _FormatoInvalido("citação vazia")
-        if item.diploma_escrito is not None and item.diploma_escrito not in item.trecho:
-            raise _FormatoInvalido("diploma fora do trecho")
-        posicao: tuple[int | None, int | None] = (None, None)
-        if item.texto_citado is not None:
-            entre = [
-                (x + 1, y - 1)
-                for x, y in aspas
-                if a <= x and y <= b and texto[x + 1 : y - 1] == item.texto_citado
-            ]
-            if not entre:
-                raise _FormatoInvalido("texto citado não está entre aspas na frase")  # RN-206
-            posicao = entre[0]
-        citacoes.append(
+            raise _InvalidFormat("span outside the sentence")
+        _check_llm_item(item)
+        position = _quoted_text_position(text, a, b, quotes, item.texto_citado)
+        citations.append(
             Citacao(
                 p,
                 p + len(item.trecho),
@@ -462,61 +506,93 @@ def _citacoes_do_llm(
                 item.dispositivo_escrito,
                 item.texto_citado,
                 MetodoExtracao.LLM,
-                *posicao,
+                *position,
             )
         )
-    return citacoes
+    return citations
 
 
-_SEGMENTO = re.compile(r"(art|par|inc|ali|item)(\d+|unico|[a-z])([A-Z]?)$")
+def _check_llm_item(item: CitacaoLLM) -> None:
+    """RN-208: the provision must be readable and written in the span, the citation must not be
+    empty, and the statute must be in the span."""
+    if item.dispositivo_escrito is not None:
+        read = ler_dispositivo(item.dispositivo_escrito)
+        if read is None or read[0] is None:
+            raise _InvalidFormat("unreadable provision")
+        if not _provision_in_span(read[0], item.trecho):
+            raise _InvalidFormat("provision outside the span")
+    if item.diploma_escrito is None and item.dispositivo_escrito is None:
+        raise _InvalidFormat("empty citation")
+    if item.diploma_escrito is not None and item.diploma_escrito not in item.trecho:
+        raise _InvalidFormat("statute outside the span")
 
 
-def _dispositivo_no_trecho(caminho: str, trecho: str) -> bool:
-    """Trava da extração por LLM (decisão do usuário, etapa 7): cada número do dispositivo que o
-    LLM leu tem de estar escrito no trecho (em algarismos, romanos ou por extenso), assim como
-    o "único" do parágrafo único, a letra da alínea e o sufixo do artigo. Senão, o LLM pode ter
-    trocado o número, e a frase é ignorada (RN-208)."""
-    f = dobrar(trecho)
-    numeros = numeros_escritos(trecho, f)
-    for seg in caminho.split("."):
+def _quoted_text_position(
+    text: str, a: int, b: int, quotes: list[Span], quoted_text: str | None
+) -> tuple[int | None, int | None]:
+    """RN-206: the LLM's quoted text must be exactly a quoted passage of the same sentence."""
+    if quoted_text is None:
+        return (None, None)
+    matches = [
+        (x + 1, y - 1)
+        for x, y in quotes
+        if a <= x and y <= b and text[x + 1 : y - 1] == quoted_text
+    ]
+    if not matches:
+        raise _InvalidFormat("quoted text is not between quotes in the sentence")
+    return matches[0]
+
+
+_SEGMENT = re.compile(r"(art|par|inc|ali|item)(\d+|unico|[a-z])([A-Z]?)$")
+
+
+def _provision_in_span(path: str, span: str) -> bool:
+    """Guard of the LLM extraction (user decision, stage 7): every number of the provision that
+    the LLM read must be written in the span (in digits, Roman numerals or words), as must the
+    "único" of the sole paragraph, the letter of the subclause and the article suffix. Otherwise
+    the LLM may have swapped the number, and the sentence is ignored (RN-208)."""
+    folded = dobrar(span)
+    numbers = numeros_escritos(span, folded)
+    for seg in path.split("."):
         if seg == "cpt":
             continue
-        m = _SEGMENTO.match(seg)
+        m = _SEGMENT.match(seg)
         if m is None:
             return False
-        nivel, valor, sufixo = m[1], m[2], m[3]
-        if valor == "unico":
-            if "unico" not in f:
+        level, value, suffix = m[1], m[2], m[3]
+        if value == "unico":
+            if "unico" not in folded:
                 return False
-        elif nivel == "ali":
-            if not re.search(rf"\balinea\s+{valor}\b|\b{valor}\)", f):
+        elif level == "ali":
+            if not re.search(rf"\balinea\s+{value}\b|\b{value}\)", folded):
                 return False
-        elif int(valor) not in numeros:
+        elif int(value) not in numbers:
             return False
-        if sufixo and not re.search(rf"[\d.]+\D?\s*[-–]\s*{sufixo.lower()}\b", f):
+        if suffix and not re.search(rf"[\d.]+\D?\s*[-–]\s*{suffix.lower()}\b", folded):
             return False
     return True
 
 
-def _herdar(texto: str, por_regra: list[Citacao], novas: list[Citacao]) -> list[Citacao]:
-    """RN-204 também para o que veio do LLM: sem diploma, herda o último do parágrafo."""
-    pars = paragrafos(texto)
+def _inherit(text: str, by_rule: list[Citacao], new: list[Citacao]) -> list[Citacao]:
+    """RN-204 also for what came from the LLM: without a statute, it inherits the paragraph's
+    last one."""
+    pars = paragrafos(text)
 
-    def paragrafo(c: Citacao) -> int:
+    def paragraph(c: Citacao) -> int:
         return next((i for i, (a, b) in enumerate(pars) if a <= c.inicio < b), -1)
 
-    todas = sorted(por_regra + novas, key=lambda c: c.inicio)
-    resultado = []
-    for c in novas:
+    everything = sorted(by_rule + new, key=lambda c: c.inicio)
+    result = []
+    for c in new:
         if c.diploma_escrito is None and c.dispositivo_escrito is not None:
-            anteriores = [
+            previous = [
                 d
-                for d in todas
+                for d in everything
                 if d.fim <= c.inicio
                 and d.diploma_escrito is not None
-                and paragrafo(d) == paragrafo(c)
+                and paragraph(d) == paragraph(c)
             ]
-            if anteriores:
-                c = replace(c, diploma_escrito=anteriores[-1].diploma_escrito)
-        resultado.append(c)
-    return resultado
+            if previous:
+                c = replace(c, diploma_escrito=previous[-1].diploma_escrito)
+        result.append(c)
+    return result
