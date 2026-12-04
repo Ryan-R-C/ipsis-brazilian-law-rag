@@ -46,7 +46,8 @@ Data: 03/12/2026. RN vigentes: v1.5 (sem mudança nesta etapa).
 
 - **Rodar as linhas de base** com chave e preços, e **rotular a amostra do T8** (pessoa com leitura jurídica, AVA-4).
 - **RN-701 × RN-802:** a amostra e os rótulos guardam frases geradas pelo LLM. Por ora ficam fora do git; a exceção da avaliação (perguntas fixas do projeto, sem texto de usuário) precisa de decisão e de entrar nas RN antes de versionar os rótulos.
-- Perguntas só dos quatro diplomas ingeridos; ampliar depois da etapa 2b.
+- ~~Perguntas só dos quatro diplomas ingeridos~~ Ampliadas em 03/12/2026, depois da 2b: 150 perguntas, 15 por diploma vigente (CC, CF, CPC, LGPD, CP, CPP, CLT, CDC, CTN, ECA); os revogados (CPC/1973, CC/1916) ficam de fora porque o RAG só busca nos vigentes. `test_rn807_perguntas_cobrem_os_diplomas_vigentes` exige o conjunto exato e pelo menos 10 por diploma. Uma rodada completa são 450 respostas: use `--limite` e o teto.
+- Ao escrever perguntas, o `test_rn806_perguntas_sem_texto_de_lei` barra até nomes e termos técnicos com 6 palavras seguidas da base (ex.: o nome por extenso do ECA); reescreva com outras palavras.
 - Pendências que vêm de antes: chamada real ao provedor, RN-802 (respostas reais rotuladas), etapa 2b, LexML para LC e DL.
 
 ## Armadilhas

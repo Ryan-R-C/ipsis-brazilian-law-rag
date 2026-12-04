@@ -7,6 +7,7 @@ As respostas ficam guardadas para que o conjunto seja regenerado sem rede (RN-80
 
 import json
 import re
+import time
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -71,8 +72,38 @@ def interpretar(urn: str, numero: int, ano: int, html: str, hoje: date) -> Respo
 class ResolverLexml:
     """Consulta real, pela rede."""
 
-    def __init__(self, cliente: httpx.Client | None = None) -> None:
+    def __init__(
+        self,
+        cliente: httpx.Client | None = None,
+        *,
+        esperas: tuple[float, ...] = (5.0, 20.0, 60.0),
+        pausa: float = 0.0,
+    ) -> None:
         self._cliente = cliente or httpx.Client(timeout=60.0, follow_redirects=True)
+        self._esperas = esperas  # novas tentativas depois de 5xx, 429 ou falha de conexão
+        self._pausa = pausa  # entre consultas, para não sobrecarregar o resolvedor
+
+    def titulo(self, urn: str) -> str | None:
+        """Título da página do resolvedor, ou None se ele não respondeu depois das tentativas.
+        A página da verificação anti-robô também conta como falta de resposta."""
+        url = URL_RESOLVER + urn
+        exigir_fonte_oficial(url)
+        for espera in (*self._esperas, None):
+            time.sleep(self._pausa)
+            try:
+                resposta = self._cliente.get(url)
+            except httpx.TransportError:
+                resposta = None
+            if resposta is not None and resposta.status_code < 500 and resposta.status_code != 429:
+                if resposta.status_code != 200:
+                    return None
+                m = _TITULO.search(resposta.text)
+                titulo = " ".join(m[1].split()) if m else ""
+                return None if _ANTI_ROBO in titulo.casefold() else titulo
+            if espera is None:
+                return None
+            time.sleep(espera)
+        return None
 
     def consultar_lei(self, numero: int, ano: int) -> RespostaLexml:
         urn = urn_lei(numero, ano)
@@ -119,6 +150,118 @@ class ConsultaGuardada:
         self._caminho.parent.mkdir(parents=True, exist_ok=True)
         self._caminho.write_text(
             json.dumps(dict(sorted(dados.items())), ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+
+# --- RN-107: data da norma alteradora ---------------------------------------------------------
+
+_ANTI_ROBO = "verificação de segurança"
+_NOMES_URN = {
+    "lei": r"Lei",
+    "lei.complementar": r"Lei\s+Complementar",
+    "decreto.lei": r"Decreto[-\s]?Lei",
+    "medida.provisoria": r"Medida\s+Provis[óo]ria",
+}
+_MESES = {
+    m: i
+    for i, m in enumerate(
+        (
+            "janeiro",
+            "fevereiro",
+            "março",
+            "abril",
+            "maio",
+            "junho",
+            "julho",
+            "agosto",
+            "setembro",
+            "outubro",
+            "novembro",
+            "dezembro",
+        ),
+        1,
+    )
+}
+_DATA_TITULO = re.compile(
+    r"\s*,?\s+de\s+(?:(\d{1,2})[º°o]?\s+de\s+([^\W\d_]+)\s+de\s+(\d{4})|(\d{2})/(\d{2})/(\d{4}))\b"
+)
+
+
+def urn_norma(tipo_urn: str, numero: str, ano: int) -> str:
+    """URN só com o ano (o resolvedor aceita), ex.: urn:lex:br:federal:lei:2020;3333."""
+    return f"urn:lex:br:federal:{tipo_urn}:{ano};{numero}"
+
+
+def data_no_titulo(titulo: str, tipo_urn: str, numero: str, ano: int) -> date | None:
+    """RN-107: a data da norma, lida do título do resolvedor. Só vale se o título começar pelo
+    mesmo tipo e número e a data for do mesmo ano; fora disso, None."""
+    nome = _NOMES_URN.get(tipo_urn)
+    base, _, reedicao = numero.partition("-")
+    if nome is None or not base.isdigit():
+        return None
+    milhar = f"{int(base):,}".replace(",", ".")
+    num = rf"(?:{re.escape(milhar)}|{base})" + (rf"-{re.escape(reedicao)}" if reedicao else "")
+    m = re.match(rf"{nome}\s+n[ºo°]\.?\s*{num}(?![\d-]|\.\d)", titulo, re.IGNORECASE)
+    if m is None:
+        return None
+    d = _DATA_TITULO.match(titulo, m.end())
+    if d is None:
+        return None
+    try:
+        if d[1]:
+            mes = _MESES.get(d[2].casefold())
+            data = date(int(d[3]), mes, int(d[1])) if mes else None
+        else:
+            data = date(int(d[6]), int(d[5]), int(d[4]))
+    except ValueError:
+        return None
+    return data if data is not None and data.year == ano else None
+
+
+class DatasGuardadas:
+    """RN-107: data da norma alteradora pelo LexML, com as respostas guardadas em JSON
+    versionado, para a base sair igual sem rede. Sem rede ou sem resposta, devolve None, e o
+    adaptador conta o caso. Só se guarda a resposta que confirma a data: "urn não encontrada" ou
+    outra página inconclusiva é consultada de novo na próxima ingestão com rede (ex.: lei ainda
+    não indexada), e sem rede dá o mesmo None."""
+
+    def __init__(self, caminho: Path, rede: ResolverLexml | None) -> None:
+        self._caminho = caminho
+        self._rede = rede
+        self.respostas: dict[str, dict[str, str]] = (
+            json.loads(caminho.read_text(encoding="utf-8")) if caminho.exists() else {}
+        )
+        self._sem_resposta: set[str] = set()
+        self.novas = 0
+        self.falhas = 0  # sem resposta do resolvedor
+        self.inconclusivas = 0  # respondeu, mas sem confirmar a norma
+
+    def __call__(self, tipo_urn: str, numero: str, ano: int) -> date | None:
+        urn = urn_norma(tipo_urn, numero, ano)
+        if urn not in self.respostas:
+            if self._rede is None or urn in self._sem_resposta:
+                return None
+            titulo = self._rede.titulo(urn)
+            if titulo is None:
+                self._sem_resposta.add(urn)
+                self.falhas += 1
+                return None
+            if data_no_titulo(titulo, tipo_urn, numero, ano) is None:
+                self._sem_resposta.add(urn)
+                self.inconclusivas += 1
+                return None
+            self.respostas[urn] = {
+                "titulo": titulo[:200],
+                "consultado_em": hoje_no_brasil().isoformat(),
+            }
+            self.novas += 1
+        return data_no_titulo(self.respostas[urn]["titulo"], tipo_urn, numero, ano)
+
+    def gravar(self) -> None:
+        self._caminho.parent.mkdir(parents=True, exist_ok=True)
+        self._caminho.write_text(
+            json.dumps(dict(sorted(self.respostas.items())), ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
 

@@ -90,7 +90,7 @@ Data: 03/12/2026. RN vigentes: v1.5 (sem mudança nesta etapa).
 
 ## Pendentes
 
-- Consultar a data no LexML quando a anotação só traz o ano. O resolvedor respondeu 503 em 03/12, e muitos dispositivos ficam sem data (CLT: 736).
+- ~~Consultar a data no LexML quando a anotação só traz o ano~~ Feito em 03/12/2026 (ver "Datas pelo LexML" no fim).
 - O CPC/1973 tem 392 rótulos repetidos (revogações em sequência). Estão listados no relatório e precisam de revisão por amostragem.
 - Falta conferir, com uma pessoa, uma amostra dos dispositivos de cada diploma contra a página do Planalto.
 - Continuam pendentes: RN-802 (respostas reais rotuladas), RN-701 × RN-802 e a rodada real das linhas de base e do T8.
@@ -127,7 +127,7 @@ O revisor-rn achou três defeitos que levavam a correção indevida na base nova
 
 **Não feito, e por quê:**
 - **Data pelo LexML (RN-107)** quando a anotação traz só o ano. O resolvedor precisa da data completa na URN, e a busca SRU não responde a partir da nuvem. Por isso o aviso ALTERACAO_RECENTE não sai para alterações de 2025 e 2026 nesses diplomas.
-- **Parágrafos de continuação no CC/1916** (cerca de 40) e no CPC/1973: os dois só servem para diagnóstico. As linhas ficam fora e são contadas.
+- ~~**Parágrafos de continuação no CC/1916** (cerca de 40) e no CPC/1973~~ Feito em 04/12/2026 (ver "Parágrafos de continuação" no fim).
 
 **Números depois das correções:**
 
@@ -154,7 +154,7 @@ Os cinco achados da primeira revisão foram conferidos como corrigidos. Avaliaç
   - pena por inciso só quando o inciso termina em ":", o que protege o inciso acrescentado logo depois da pena do dono;
   - testes sintéticos para ANEXO, "Medida Administrativa", fim do sufixo duplo num título e os dois lados das heurísticas.
 - **Voltaram ao usuário** (bloqueantes, fora da ingestão): a citação ao 359-M-A e a citação da alínea a da CLT, art. 652 (ver acima).
-- **Só diagnóstico, não tratado:** no CC/1916, art. 9º, o parágrafo único e o § 1º têm o mesmo texto (renumeração), e o § 2º começa com texto de errata.
+- **Só diagnóstico, não tratado:** ~~no CC/1916, art. 9º, o parágrafo único e o § 1º têm o mesmo texto (renumeração)~~ (feito em 04/12/2026, ver "Parágrafo único renumerado" no fim); o § 2º começa com texto de errata e fica como na fonte (a tabela `CORRECOES_DE_ROTULO` só corrige rótulo).
 
 ## RN v1.6: sufixo encadeado e estrutura fora do padrão (03/12/2026)
 
@@ -189,3 +189,49 @@ Decisões do usuário sobre as três lacunas da v1.6 (todas na opção recomenda
 - o 5c pode trocar o texto citado do art. 652 pelo de um inciso listado (a referência não muda);
 - o 5a com o art. 652 aponta `dispositivo_trecho_id` para um inciso listado;
 - a comparação sem ordem também manda "inciso I, alínea a" (que não existe na fonte) para FORA_DA_BASE.
+
+## Datas pelo LexML (RN-107, 03/12/2026)
+
+- **Achado:** o resolvedor de URN do LexML aceita URN só com o ano (`urn:lex:br:federal:lei:2017;13467`) e traz a data completa no título, em dois formatos ("de 13 de Julho de 2017" e "de 06/08/2026"). A memória anterior dizia que ele precisava da data completa; no dia, ele respondia 503. Ele ainda responde 503 de vez em quando, então há novas tentativas com espera e pausa de 1 s entre consultas. A busca SRU continua atrás da verificação anti-robô.
+- **Datas que a fonte já trazia e o adaptador não lia:** "de 1º.10.1973" (ordinal no dia) e ", 11.10.1945" (sem o "de"). Somam cerca de 300 dispositivos e não precisam do LexML.
+- **Regra de implementação** (`base/lexml.py`, `planalto_html._data_pelo_lexml`):
+  - só a norma alteradora escolhida, quando escrita exatamente como "Tipo nº N, de AAAA" (lei, lei complementar/Lcp, decreto-lei, medida provisória, com as grafias irregulares "Leinº", "Lei 12.550. de" e "pela Lei"), é consultada;
+  - a data vale só se o título começar com o mesmo tipo e número e o ano for o da anotação;
+  - "urn não encontrada", 503 persistente, verificação anti-robô, Ato Complementar, Decreto e datas malformadas deixam o campo vazio, contado em `sem_data_alteracao`.
+- **Reprodutibilidade:** as respostas ficam em `dados/fontes/lexml/datas_normas.json` (versionado). A ingestão só consulta o que falta; `--sem-rede-lexml` usa só o guardado. O teste de reconstrução (RN-109) usa o guardado, sem rede.
+- **Números:** 3.728 datas preenchidas; os dispositivos com `alterado_por` e sem data caíram de 3.751 para 23. O relatório ganhou `datas_pelo_lexml` (norma → data).
+- **Única data existente que mudou:** CPC_1973:art232.par1, de 10/09/1985 para 01/10/1973. A anotação traz a redação dada em 1973 e a renumeração em 1985; antes, o "1º." impedia ler a primeira data, e o adaptador pegava a da renumeração, que não conta como alteração (RN-107).
+- A data só alimenta o aviso ALTERACAO_RECENTE (RN-402, passo 7); o estado não muda. Avaliação: 440/440, 75 correções e 0 indevidas.
+- **Revisão do revisor-rn:** sem bloqueante; a data nunca é de outra norma, e a reconstrução sem rede sai idêntica, com o relatório inteiro.
+  - Corrigido: "urn não encontrada" ficava guardada, e a Lei 15.555/2026 nunca seria consultada de novo. Agora só a resposta que confirma a data é guardada; o resto é consultado de novo na próxima ingestão com rede. O 429 também ganha nova tentativa.
+  - Risco residual, só no aviso: decreto-lei tem duas numerações (1937–46 e 1965–88); uma anotação com ano errado que caísse num DL de mesmo número naquele ano daria a data errada. Não há caso na base.
+- **Restam sem data (23):** a Lei 9.528 com o ano de 1998 na anotação ("urn não encontrada" no LexML), a Lei 15.555/2026 (ainda não indexada) e as formas que não são consultadas.
+
+## Parágrafos de continuação (RN-105, 04/12/2026)
+
+- **Achado:** no CC/1916 e no CPC/1973, um artigo ou parágrafo às vezes tem um segundo parágrafo sem rótulo (ou a linha "Excetuam-se:" antes dos incisos). O adaptador o tratava como epígrafe e o descartava, e o texto ficava truncado. Nos seis vigentes do Planalto, fora as continuações depois de "…:" que já estavam na tabela (CPP, arts. 472 e 483, § 2º; CLT, art. 674), as linhas sem rótulo logo depois de um dispositivo são todas epígrafes (conferido por script).
+- **Regra:** a tabela fechada `SEM_ROTULO` passou a valer também depois de ponto, não só depois de "…:". Cada caso foi conferido na página.
+  - `continuacao`: 43 novos no CC/1916 (além dos arts. 178, § 8º, e 194, que já estavam) e 3 no CPC/1973. Junta as linhas até o próximo rótulo; anotação na linha vai para o dispositivo (RN-107).
+  - `retificacao`: 3 notas de errata da página no CC/1916 (arts. 10, 137 e 642). Ficam fora do texto, contadas em `nota_de_retificacao`. A errata não é aplicada ao texto.
+  - `sem_dono`: 2 linhas entre incisos no CC/1916 (art. 178, § 10, depois do inciso VI; art. 1.081, depois do inciso I), sem dono certo. Ficam fora, contadas em `continuacao_sem_dono`.
+  - Fora da tabela, nada muda: depois de "…:" vira erro; depois de ponto, é epígrafe.
+  - Revisão do revisor-rn: sem bloqueante (nos passos 3b e 5b, o texto de diploma revogado nunca é alvo de correção). Ajustes feitos: a continuação só junta linha que termina em pontuação (uma epígrafe solta depois dela fica fora), e errata ou linha sem dono fecha o trecho até o próximo rótulo. A base saiu igual.
+- O CPC/1973, art. 690, § 1º, está na tabela, mas a redação antiga que tinha a linha é substituída pela da Lei 11.382/2006 (vale a última ocorrência). Na base, nada muda.
+- **Efeito:** 45 dispositivos com texto completo (43 no CC/1916, 2 no CPC/1973); ids iguais; vigentes idênticos. Avaliação: 440/440, 75 correções e 0 indevidas; o conjunto injetado sai igual.
+
+## Parágrafo único renumerado (RN-106, 04/12/2026)
+
+- **Achado:** a página às vezes traz o "Parágrafo único" antigo, sem riscar, logo antes do "§ 1º" que o renumerou. A base ficava com os dois vigentes. Casos: CLT, art. 634 (vigente); CPC/1973, arts. 169, 285-B, 399, 417, 518, 982, 1.031 e 1.121; CC/1916, art. 9º.
+- **Decisão do usuário (04/12/2026):** manter a regra, endurecida. A RN-106 decide o resultado (o deslocado fica só na posição nova), mas não diz como achar a posição antiga quando a fonte não marca. A revisão do revisor-rn tratou isso como regra nova; por isso a decisão foi pedida.
+- **Regra** (`planalto_html._paragrafo_unico_renumerado`), quando o parágrafo único sai da base e vai a `paragrafos_unicos_renumerados`:
+  - o § 1º vem logo depois do parágrafo único do mesmo dono, e o parágrafo único é o último lido, sem filhos;
+  - os dois têm texto, e nenhum é vetado nem revogado. CTN, art. 205: o § 1º dado pela LC 236/2026 foi vetado, a renumeração caiu com o veto, e o parágrafo único fica;
+  - nos diplomas vigentes, a página prova a renumeração: anotação "Renumerado" no § 1º ou o mesmo texto. Na CLT, art. 634, o texto é o mesmo.
+- **Histórico** ("com o histórico da anterior"):
+  - com o mesmo texto (só espaço ou ponto final repetido de diferença), o § 1º leva as anotações do parágrafo único. A renumeração não é alteração (RN-107), então vale a inclusão original;
+  - com outro texto, valem só as anotações do § 1º. No CPC/1973, art. 518, o § 1º diz "Renumerado", mas o texto antigo reaparece no § 2º. No art. 417, uma vírgula difere.
+  - "Renumerado … com nova redação" conta como alteração (RN-107; `_tipo`). Só o CPC/1973, art. 982, tem isso.
+- **Ano errado na anotação:** "Lei nº 11.965, de 20090" no CPC/1973. A tabela `CORRECOES_DE_ANOTACAO` corrige para 2009, conferido no link da página e no LexML. Cada uso vai a `anotacoes_corrigidas`. Sem data no CPC/1973: de 1 para 0.
+- **Efeito na validação (CLT, art. 634):** "parágrafo único" sem texto passa de CONFERIDA a DIVERGENTE (T2). Com o texto do § 1º, passa a CORRIGIDA para o § 1º (passos 3b e 5b), o que está certo só porque o parágrafo único não vale mais.
+- **Efeito na base:** saem 10 parágrafos únicos; o resto muda só em `ordem` e no histórico de 5 § 1º do CPC/1973. O gerador (semente fixa) reembaralhou `injetados.jsonl`, regenerado pelo script e conferido byte a byte pelo revisor. Avaliação: 440/440, 75 correções e 0 indevidas.
+- Base: CLT 2.956, CPC/1973 3.201 e CC/1916 3.058 dispositivos.

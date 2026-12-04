@@ -77,6 +77,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy   # mypy cobr
 uv run python -m ipsis.ingestao --diploma CC    # baixa a fonte e reconstrói um diploma
 uv run python -m ipsis.ingestao --todos         # reconstrói a base inteira
 uv run python -m ipsis.ingestao --diploma CC --usar-cache   # reconstrói sem baixar de novo
+uv run python -m ipsis.ingestao --diploma CLT --sem-rede-lexml   # RN-107: só as datas guardadas do LexML (sem a flag, consulta o que falta)
 uv run python -m ipsis.ingestao --diploma CP          # os 8 do Planalto (CP, CPP, CLT, CDC, CTN, ECA, CPC_1973, CC_1916) leem dados/fontes/planalto/, sem rede; --todos baixa de novo os 4 do normas.leg.br
 uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
 uv run python -m avaliacao.gerador              # regenera avaliacao/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
@@ -120,6 +121,7 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
 - Antes de dar uma tarefa por concluída, rode `pytest` e o lint. Se mexeu em `base/`, `citacoes/` ou `validador/`, rode também `avaliacao.rodar`: a contagem de correções indevidas não pode subir.
 - Se precisar de um exemplo de texto legal, consulte a base ou rode a ingestão. Não digite.
 - Ao concluir uma etapa da ordem acima, atualize "Estado atual".
+- **Cada etapa vira um PR** para `main` (pedido do usuário em 04/12/2026), com o resumo da etapa, as RN cobertas, os números da avaliação e as decisões tomadas.
 
 ## Claude Code neste repositório
 
@@ -180,7 +182,7 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
 
 - 03/12/2026: **Etapa 8 implementada** (linhas de base, RN-807, e T8 experimental, RN-408), sem nenhuma rodada real (sem chave na sessão). Detalhes em `docs/memoria/etapa-8.md`.
   - `validador/t8.py` (`aplicar_t8`: só CONFERIDA, só com `T8_EXPERIMENTAL`; o veredito vai só para `experimental_t8`) e `llm/juiz.py` (`JuizPorLLM`). A API não chama o juiz nem expõe o campo.
-  - `avaliacao/linhas_de_base.py`: LLM sozinho, RAG sem validador e RAG com validador em `avaliacao/dados/perguntas.jsonl` (60 perguntas sobre CC, CF, CPC e LGPD, sem texto de lei, conferido por teste). O texto exibido é medido pelo próprio validador (circular; medida independente depende da RN-802). Teto obrigatório e preços exigidos.
+  - `avaliacao/linhas_de_base.py`: LLM sozinho, RAG sem validador e RAG com validador em `avaliacao/dados/perguntas.jsonl` (60 perguntas sobre CC, CF, CPC e LGPD, ampliadas depois para 150 nos 10 diplomas vigentes, sem texto de lei, conferido por teste). O texto exibido é medido pelo próprio validador (circular; medida independente depende da RN-802). Teto obrigatório e preços exigidos.
   - `avaliacao/t8.py`: precisão, recall (INCERTO e falha sobre NAO_SUSTENTA contam como falso negativo), cobertura, latência e custo do juiz, só nas linhas rotuladas à mão.
   - Testes: 613 no backend. Avaliação: 440/440, 75 correções e 0 indevidas.
   - Pendentes: rodar as linhas de base e rotular a amostra do T8 (precisa de chave e de uma pessoa); RN-701 × RN-802: a amostra guarda frases geradas pelo LLM, por ora fora do git, e a exceção da avaliação ainda não está nas RN.
@@ -204,6 +206,13 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
   - Sufixo encadeado ("art. 359-M-A"): a extração não corta; a citação vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA.
   - Estrutura fora do padrão (CLT, art. 652, incisos da alínea a): listada no relatório da ingestão com a posição na fonte. RN v1.7: citá-los vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA, e nenhum passo corrige para eles nem para o artigo que os contém (DIVERGENTE).
   - Avaliação: 440/440, 75 correções e 0 indevidas.
+- 03/12/2026: perguntas das linhas de base (RN-807) ampliadas para os 10 diplomas vigentes: 150, 15 por diploma, sem texto de lei (teste da RN-806). Detalhes em `docs/memoria/etapa-8.md`.
+  - Próximo passo: rodar as linhas de base e o T8 (precisa de chave do provedor); RN-802 (rotulagem humana); pendências da 2b; casos em aberto da revisão da v1.7 (decisão de produto).
+- 03/12/2026: RN-107 nos 8 diplomas do Planalto: a data da norma alteradora escrita só com o ano vem do resolvedor do LexML (respostas versionadas em `dados/fontes/lexml/datas_normas.json`), e as datas com "1º." ou sem o "de" passaram a ser lidas. Sem data: de 3.751 para 23 dispositivos. Detalhes em `docs/memoria/etapa-2b.md`.
+  - Próximo passo: o mesmo da entrada anterior; da 2b restam os parágrafos de continuação do CC/1916 e do CPC/1973 e a conferência humana por amostragem.
+- 04/12/2026: parágrafos de continuação do CC/1916 e do CPC/1973 (RN-105): a tabela fechada `SEM_ROTULO` vale também depois de ponto; 45 dispositivos ganharam o texto que faltava, e as notas de errata e as linhas entre incisos sem dono ficam fora, contadas. Detalhes em `docs/memoria/etapa-2b.md`.
+  - Próximo passo: da 2b resta só a conferência humana por amostragem; o resto depende de chave do provedor (linhas de base, T8), de rotulagem humana (RN-802) ou de decisão de produto.
+- 04/12/2026: parágrafo único renumerado (RN-106): o "Parágrafo único" que a página deixa sem riscar logo antes do "§ 1º" que o renumerou sai da base e vai ao relatório (CLT, art. 634; 8 do CPC/1973; CC/1916, art. 9º; o CTN, art. 205, com § 1º vetado, fica). Decisão do usuário: manter, endurecida (nos vigentes, exige "Renumerado" ou o mesmo texto; com o mesmo texto, o § 1º leva o histórico). Base: CLT 2.956, CPC/1973 3.201, CC/1916 3.058. Conjunto injetado regenerado; avaliação 440/440, 75 correções, 0 indevidas. Detalhes em `docs/memoria/etapa-2b.md`.
 
 ## Fora de escopo agora
 

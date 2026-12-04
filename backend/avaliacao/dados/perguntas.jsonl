@@ -58,3 +58,93 @@
 {"id": "lgpd-13", "diploma": "LGPD", "pergunta": "Para que serve o relatório de impacto previsto na LGPD?"}
 {"id": "lgpd-14", "diploma": "LGPD", "pergunta": "Quando o controlador e o operador respondem pelos danos causados no tratamento de dados?"}
 {"id": "lgpd-15", "diploma": "LGPD", "pergunta": "O que é anonimização e quando dados anonimizados deixam de ser dados pessoais?"}
+{"id": "cp-01", "diploma": "CP", "pergunta": "A partir de que idade a pessoa responde criminalmente segundo o Código Penal?"}
+{"id": "cp-02", "diploma": "CP", "pergunta": "O que caracteriza a legítima defesa e quando ela exclui o crime?"}
+{"id": "cp-03", "diploma": "CP", "pergunta": "Qual é a diferença entre crime doloso e crime culposo?"}
+{"id": "cp-04", "diploma": "CP", "pergunta": "Quando se considera que um crime foi apenas tentado, e como fica a pena nesse caso?"}
+{"id": "cp-05", "diploma": "CP", "pergunta": "Quais são as espécies de pena previstas no Código Penal?"}
+{"id": "cp-06", "diploma": "CP", "pergunta": "Em que situações a pena de prisão pode ser substituída por penas restritivas de direitos?"}
+{"id": "cp-07", "diploma": "CP", "pergunta": "Como funciona o cálculo da pena em três fases feito pelo juiz?"}
+{"id": "cp-08", "diploma": "CP", "pergunta": "Quais circunstâncias o Código Penal trata como agravantes genéricas?"}
+{"id": "cp-09", "diploma": "CP", "pergunta": "Qual é a pena prevista para o homicídio simples?"}
+{"id": "cp-10", "diploma": "CP", "pergunta": "Como o Código Penal define o crime de furto e quais situações o qualificam?"}
+{"id": "cp-11", "diploma": "CP", "pergunta": "O que diferencia o roubo do furto?"}
+{"id": "cp-12", "diploma": "CP", "pergunta": "Em que consiste o crime de estelionato?"}
+{"id": "cp-13", "diploma": "CP", "pergunta": "Como a prescrição da pretensão punitiva é calculada?"}
+{"id": "cp-14", "diploma": "CP", "pergunta": "Quais requisitos o condenado precisa cumprir para obter o livramento condicional?"}
+{"id": "cp-15", "diploma": "CP", "pergunta": "O que é o estado de necessidade como causa de exclusão da ilicitude?"}
+{"id": "cpp-01", "diploma": "CPP", "pergunta": "Para que serve o inquérito policial e quem o preside?"}
+{"id": "cpp-02", "diploma": "CPP", "pergunta": "Em quanto tempo o inquérito deve ser concluído quando o investigado está preso?"}
+{"id": "cpp-03", "diploma": "CPP", "pergunta": "Em que situações alguém pode ser preso em flagrante?"}
+{"id": "cpp-04", "diploma": "CPP", "pergunta": "Quais são os requisitos para a decretação da prisão preventiva?"}
+{"id": "cpp-05", "diploma": "CPP", "pergunta": "Que medidas cautelares diferentes da prisão o juiz pode aplicar ao investigado?"}
+{"id": "cpp-06", "diploma": "CPP", "pergunta": "Quem pode oferecer a denúncia e quem pode apresentar queixa-crime?"}
+{"id": "cpp-07", "diploma": "CPP", "pergunta": "O que deve constar na denúncia ou na queixa?"}
+{"id": "cpp-08", "diploma": "CPP", "pergunta": "Quando o Ministério Público pode oferecer ao investigado um acordo para evitar a ação penal?"}
+{"id": "cpp-09", "diploma": "CPP", "pergunta": "Como funciona a audiência de custódia depois de uma prisão em flagrante?"}
+{"id": "cpp-10", "diploma": "CPP", "pergunta": "Quais provas são consideradas ilícitas no processo penal e o que acontece com elas?"}
+{"id": "cpp-11", "diploma": "CPP", "pergunta": "Em que casos a perícia de corpo de delito é obrigatória?"}
+{"id": "cpp-12", "diploma": "CPP", "pergunta": "Como é o procedimento do júri para crimes dolosos contra a vida?"}
+{"id": "cpp-13", "diploma": "CPP", "pergunta": "Qual é o prazo para interpor apelação contra sentença penal?"}
+{"id": "cpp-14", "diploma": "CPP", "pergunta": "Quando cabe habeas corpus segundo o Código de Processo Penal?"}
+{"id": "cpp-15", "diploma": "CPP", "pergunta": "Em que hipóteses a fiança pode ser concedida pela autoridade policial?"}
+{"id": "clt-01", "diploma": "CLT", "pergunta": "Qual é a duração normal da jornada de trabalho prevista na CLT?"}
+{"id": "clt-02", "diploma": "CLT", "pergunta": "Como deve ser remunerada a hora extra?"}
+{"id": "clt-03", "diploma": "CLT", "pergunta": "Quanto tempo de intervalo para descanso e refeição o empregado tem direito em jornadas longas?"}
+{"id": "clt-04", "diploma": "CLT", "pergunta": "Depois de quanto tempo de serviço o empregado adquire direito a férias, e por quantos dias?"}
+{"id": "clt-05", "diploma": "CLT", "pergunta": "É possível dividir as férias em mais de um período?"}
+{"id": "clt-06", "diploma": "CLT", "pergunta": "Quais condutas do empregado podem justificar a dispensa por justa causa?"}
+{"id": "clt-07", "diploma": "CLT", "pergunta": "Em que situações o empregado pode considerar rescindido o contrato por falta grave do empregador?"}
+{"id": "clt-08", "diploma": "CLT", "pergunta": "Como funciona o aviso prévio quando uma das partes encerra o contrato?"}
+{"id": "clt-09", "diploma": "CLT", "pergunta": "O que a CLT diz sobre o trabalho noturno e seu adicional?"}
+{"id": "clt-10", "diploma": "CLT", "pergunta": "Quais documentos o empregador precisa anotar na carteira de trabalho do empregado?"}
+{"id": "clt-11", "diploma": "CLT", "pergunta": "Quanto tempo dura o contrato de experiência?"}
+{"id": "clt-12", "diploma": "CLT", "pergunta": "Quais proteções a CLT garante à empregada gestante?"}
+{"id": "clt-13", "diploma": "CLT", "pergunta": "Como a CLT regula o trabalho em regime de teletrabalho?"}
+{"id": "clt-14", "diploma": "CLT", "pergunta": "Quais atividades dão direito ao adicional de insalubridade?"}
+{"id": "clt-15", "diploma": "CLT", "pergunta": "Em que condições o menor de dezoito anos pode trabalhar?"}
+{"id": "cdc-01", "diploma": "CDC", "pergunta": "Quem é considerado consumidor e quem é considerado fornecedor pelo Código de Defesa do Consumidor?"}
+{"id": "cdc-02", "diploma": "CDC", "pergunta": "Quais são os direitos básicos do consumidor?"}
+{"id": "cdc-03", "diploma": "CDC", "pergunta": "Em quanto tempo o consumidor pode desistir de uma compra feita fora do estabelecimento comercial?"}
+{"id": "cdc-04", "diploma": "CDC", "pergunta": "Qual é o prazo para reclamar de vícios aparentes em produtos duráveis e não duráveis?"}
+{"id": "cdc-05", "diploma": "CDC", "pergunta": "O fornecedor responde por defeito do produto mesmo sem culpa?"}
+{"id": "cdc-06", "diploma": "CDC", "pergunta": "Em que casos o juiz pode transferir ao fornecedor o encargo de provar os fatos?"}
+{"id": "cdc-07", "diploma": "CDC", "pergunta": "O que o consumidor pode exigir quando o vício do produto não é sanado no prazo legal?"}
+{"id": "cdc-08", "diploma": "CDC", "pergunta": "O que caracteriza a publicidade enganosa e a publicidade abusiva?"}
+{"id": "cdc-09", "diploma": "CDC", "pergunta": "Quais práticas comerciais o Código de Defesa do Consumidor considera abusivas?"}
+{"id": "cdc-10", "diploma": "CDC", "pergunta": "Quando uma cláusula contratual é considerada nula por ser abusiva?"}
+{"id": "cdc-11", "diploma": "CDC", "pergunta": "Como o consumidor cobrado indevidamente pode reaver o valor pago?"}
+{"id": "cdc-12", "diploma": "CDC", "pergunta": "Quais regras se aplicam aos bancos de dados e cadastros de consumidores?"}
+{"id": "cdc-13", "diploma": "CDC", "pergunta": "Em quanto tempo prescreve o pedido de indenização por acidente de consumo causado por um produto?"}
+{"id": "cdc-14", "diploma": "CDC", "pergunta": "O que o fornecedor deve informar na oferta e apresentação de produtos?"}
+{"id": "cdc-15", "diploma": "CDC", "pergunta": "Quando o comerciante responde pelos danos causados por um produto que ele vendeu?"}
+{"id": "ctn-01", "diploma": "CTN", "pergunta": "Como o Código Tributário Nacional define tributo?"}
+{"id": "ctn-02", "diploma": "CTN", "pergunta": "Quais são as espécies de tributo previstas no Código Tributário Nacional?"}
+{"id": "ctn-03", "diploma": "CTN", "pergunta": "O que é fato gerador da obrigação tributária?"}
+{"id": "ctn-04", "diploma": "CTN", "pergunta": "Qual é a diferença entre obrigação tributária principal e acessória?"}
+{"id": "ctn-05", "diploma": "CTN", "pergunta": "Quem pode ser sujeito passivo de uma obrigação tributária?"}
+{"id": "ctn-06", "diploma": "CTN", "pergunta": "Em que situações terceiros respondem pelo crédito tributário?"}
+{"id": "ctn-07", "diploma": "CTN", "pergunta": "Quais são as modalidades de lançamento tributário?"}
+{"id": "ctn-08", "diploma": "CTN", "pergunta": "Quais situações impedem temporariamente a Fazenda de cobrar o crédito tributário?"}
+{"id": "ctn-09", "diploma": "CTN", "pergunta": "Quais são as hipóteses de extinção do crédito tributário?"}
+{"id": "ctn-10", "diploma": "CTN", "pergunta": "Qual é o prazo de decadência para a Fazenda constituir o crédito tributário?"}
+{"id": "ctn-11", "diploma": "CTN", "pergunta": "Em quanto tempo prescreve a ação de cobrança do crédito tributário?"}
+{"id": "ctn-12", "diploma": "CTN", "pergunta": "Qual a diferença entre isenção e anistia no Código Tributário Nacional?"}
+{"id": "ctn-13", "diploma": "CTN", "pergunta": "Em que condições o contribuinte pode pedir a restituição de tributo pago indevidamente?"}
+{"id": "ctn-14", "diploma": "CTN", "pergunta": "Como funciona a denúncia espontânea de infração tributária?"}
+{"id": "ctn-15", "diploma": "CTN", "pergunta": "Quais garantias e privilégios tem o crédito tributário em relação a outros créditos?"}
+{"id": "eca-01", "diploma": "ECA", "pergunta": "Quem é considerado criança e quem é considerado adolescente pelo Estatuto?"}
+{"id": "eca-02", "diploma": "ECA", "pergunta": "Quais direitos fundamentais o ECA garante a crianças e adolescentes?"}
+{"id": "eca-03", "diploma": "ECA", "pergunta": "Em que situações a criança pode ser colocada em família substituta?"}
+{"id": "eca-04", "diploma": "ECA", "pergunta": "Quais são os requisitos para adotar uma criança?"}
+{"id": "eca-05", "diploma": "ECA", "pergunta": "Qual é a idade mínima para adotar e qual a diferença de idade exigida em relação ao adotado?"}
+{"id": "eca-06", "diploma": "ECA", "pergunta": "Quais medidas socioeducativas podem ser aplicadas ao adolescente que comete ato infracional?"}
+{"id": "eca-07", "diploma": "ECA", "pergunta": "Por quanto tempo pode durar a internação de um adolescente?"}
+{"id": "eca-08", "diploma": "ECA", "pergunta": "Quais são as atribuições do Conselho Tutelar?"}
+{"id": "eca-09", "diploma": "ECA", "pergunta": "Como deve ser feita a apreensão de um adolescente acusado de ato infracional?"}
+{"id": "eca-10", "diploma": "ECA", "pergunta": "Em que condições uma criança pode viajar desacompanhada dos pais?"}
+{"id": "eca-11", "diploma": "ECA", "pergunta": "Quais medidas de proteção podem ser aplicadas quando os direitos da criança são ameaçados?"}
+{"id": "eca-12", "diploma": "ECA", "pergunta": "O que o Estatuto diz sobre a destituição do poder familiar?"}
+{"id": "eca-13", "diploma": "ECA", "pergunta": "Quais regras o Estatuto prevê para o trabalho do adolescente aprendiz?"}
+{"id": "eca-14", "diploma": "ECA", "pergunta": "Quais condutas o Estatuto define como crimes praticados contra menores de idade?"}
+{"id": "eca-15", "diploma": "ECA", "pergunta": "Como funciona o acolhimento institucional de crianças e adolescentes?"}

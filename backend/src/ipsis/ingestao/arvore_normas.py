@@ -161,6 +161,8 @@ class RelatorioIngestao:
     excluidos_mp: list[str] = field(default_factory=list)
     supressoes_fora_de_mp: list[str] = field(default_factory=list)
     sem_data_alteracao: list[str] = field(default_factory=list)
+    # RN-107: norma alteradora (como na fonte) → data lida no LexML, quando a fonte só traz o ano.
+    datas_pelo_lexml: dict[str, str] = field(default_factory=dict)
     rotulos_ausentes: list[str] = field(default_factory=list)
     revogados_com_filhos_vigentes: list[str] = field(default_factory=list)
     conflitos_artigo_caput: list[str] = field(default_factory=list)
@@ -173,6 +175,8 @@ class RelatorioIngestao:
     linhas_fora_de_dispositivo: dict[str, int] = field(default_factory=dict)
     vigentes_sem_texto: list[str] = field(default_factory=list)
     rotulos_corrigidos: list[str] = field(default_factory=list)
+    # Anotação com ano digitado errado, corrigida pela tabela `planalto_html.CORRECOES_DE_ANOTACAO`.
+    anotacoes_corrigidas: list[str] = field(default_factory=list)
     artigos_ausentes: list[int] = field(default_factory=list)
     # Dispositivos que faltam na sequência dos irmãos (inciso, parágrafo, alínea, item).
     lacunas_de_sequencia: list[str] = field(default_factory=list)
@@ -180,6 +184,8 @@ class RelatorioIngestao:
     rotulos_fora_da_rn303: list[str] = field(default_factory=list)
     # Dispositivos seguidos de tabela (ver `planalto_html.SEM_ROTULO`): a tabela fica fora.
     tabelas_fora: list[str] = field(default_factory=list)
+    # RN-106: "Parágrafo único" logo antes do "§ 1º" que o renumerou; fica só o § 1º.
+    paragrafos_unicos_renumerados: list[str] = field(default_factory=list)
     # RN-105 v1.7: dispositivos postos pela fonte numa hierarquia fora da RN-303 (ex.: incisos
     # dentro de uma alínea), guardados no nível mais próximo: ID na base → posição na fonte.
     estrutura_fora_do_padrao: dict[str, str] = field(default_factory=dict)

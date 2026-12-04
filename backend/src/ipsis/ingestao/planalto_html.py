@@ -27,7 +27,7 @@ Regras de implementação (fora das RN, registradas em `docs/memoria/etapa-2b.md
 
 import re
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
 from html.parser import HTMLParser
@@ -304,7 +304,12 @@ _MESES = {
         1,
     )
 }
-_DATA_PONTOS = re.compile(r"\bde\s+(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{2,4})\b")
+# "de 21.3.1995"; "de 1º.10.1973" (ordinal no primeiro dia do mês); ", 11.10.1945" (sem o "de",
+# só com o ano em quatro dígitos).
+_DATA_PONTOS = re.compile(
+    r"(?:\bde\s+(\d{1,2})[º°o]?\s*\.\s*(\d{1,2})\s*\.\s*(\d{2,4})"
+    r"|,\s*(\d{1,2})[º°o]?\.(\d{1,2})\.(\d{4}))\b"
+)
 _DATA_EXTENSO = re.compile(r"\bde\s+(\d{1,2})[º°o]?\s+de\s+([a-zç]+)\s+de\s+(\d{4})\b", re.I)
 _ANO = re.compile(r"\bde\s+(\d{4})\b")
 
@@ -326,8 +331,9 @@ def _ano4(a: str) -> int:
 def _data_anotacao(texto: str) -> tuple[date | None, int | None]:
     m = _DATA_PONTOS.search(texto)
     if m:
+        dia, mes, ano = (m.group(1), m.group(2), m.group(3)) if m.group(1) else m.group(4, 5, 6)
         try:
-            d = date(_ano4(m.group(3)), int(m.group(2)), int(m.group(1)))
+            d = date(_ano4(ano), int(mes), int(dia))
         except ValueError:
             return None, None
         return d, d.year
@@ -369,6 +375,9 @@ def ler_anotacoes(texto: str) -> tuple[str, list[Anotacao]]:
 def _tipo(a: Anotacao) -> str:
     if re.match(_VERBOS_ALTERACAO, a.verbo, re.I):
         return "alteracao"
+    if re.match(r"Renumerad", a.verbo, re.I) and re.search(r"nova\s+reda", a.texto, re.I):
+        # RN-107: renumeração não é alteração, mas "com nova redação" é.
+        return "alteracao"
     if re.match(_VERBOS_REVOGACAO, a.verbo, re.I):
         return "revogacao"
     if re.match(_VERBOS_RETIFICACAO, a.verbo, re.I):
@@ -385,6 +394,37 @@ def _norma_com_data(a: Anotacao) -> str:
         return m.group(1).rstrip(")").strip()
     m = re.search(r"^\(\s*" + re.escape(a.verbo) + r"\s+(.+?)\s*\)?$", a.texto, re.IGNORECASE)
     return m.group(1).rstrip(")").strip() if m else a.norma
+
+
+# RN-107: data pelo LexML quando a fonte só traz o ano. Recebe (tipo na URN, número, ano).
+DatasLexml = Callable[[str, str, int], "date | None"]
+# Só a forma simples "Tipo nº N, de AAAA" (com as grafias irregulares da fonte: "Leinº",
+# "Lei 12.550. de"): anotação com mais de uma norma não é consultada.
+_NORMA_SO_ANO = re.compile(
+    r"^(?:pel[oa]s?\s+)?"
+    r"(?P<tipo>Lei\s+Complementar|Lcp|Lei|Decreto[-\s]?lei|Medida\s+provis[óo]ria)"
+    r"\s*(?:n[º°o]\.?)?\s*(?P<num>\d{1,3}(?:\.?\d{3})*(?:-\d+)?)\s*[,.]?\s+de\s+(?P<ano>\d{4})\.?$",
+    re.IGNORECASE,
+)
+_TIPO_URN = {
+    "lei complementar": "lei.complementar",
+    "lcp": "lei.complementar",
+    "lei": "lei",
+    "decreto-lei": "decreto.lei",
+    "decreto lei": "decreto.lei",
+    "decretolei": "decreto.lei",
+    "medida provisória": "medida.provisoria",
+    "medida provisoria": "medida.provisoria",
+}
+
+
+def norma_para_lexml(norma: str) -> tuple[str, str, int] | None:
+    """(tipo na URN, número, ano) da norma alteradora escrita só com o ano, ou None."""
+    m = _NORMA_SO_ANO.match(norma)
+    if m is None:
+        return None
+    tipo = _TIPO_URN.get(re.sub(r"\s+", " ", m["tipo"]).casefold())
+    return (tipo, m["num"].replace(".", ""), int(m["ano"])) if tipo else None
 
 
 def limpar(texto: str) -> str:
@@ -540,8 +580,11 @@ class _Estado:
 
 
 class _Conversor:
-    def __init__(self, entrada: EntradaCatalogo, revogado: bool) -> None:
+    def __init__(
+        self, entrada: EntradaCatalogo, revogado: bool, datas_lexml: DatasLexml | None = None
+    ) -> None:
         self.entrada = entrada
+        self.datas_lexml = datas_lexml
         self.diploma_id = entrada.id
         self.ignorar_risco = revogado  # RN-102: o diploma inteiro está riscado
         self.relatorio = RelatorioIngestao(diploma_id=entrada.id)
@@ -558,6 +601,10 @@ class _Conversor:
             if texto.startswith(errado):
                 self.relatorio.rotulos_corrigidos.append(f"{errado!r} → {certo!r}")
                 return certo + texto[len(errado) :]
+        for errado, certo in CORRECOES_DE_ANOTACAO.get(self.diploma_id, {}).items():
+            if errado in texto:
+                self.relatorio.anotacoes_corrigidas.append(f"{errado!r} → {certo!r}")
+                texto = texto.replace(errado, certo)
         if (m := _ROMANO_COM_L.match(texto)) and romano_para_int(m[1].replace("l", "I")):
             certo = m[1].replace("l", "I")
             self.relatorio.rotulos_corrigidos.append(f"{m[1]!r} → {certo!r}")
@@ -749,18 +796,25 @@ class _Conversor:
             self.fora["hierarquia"] += 1
             return
         if e.continuacao is not None and not e.depois_de_titulo:
-            e.continuacao.textos.append(resto)
-            e.continuacao.anotacoes.extend(anotacoes)
+            if re.search(r"[.;:,]$", resto):
+                e.continuacao.textos.append(resto)
+                e.continuacao.anotacoes.extend(anotacoes)
+                return
+            # Só linha de prosa (termina em pontuação) continua o texto; epígrafe solta logo
+            # depois de uma continuação (sem palavra de título) fica fora, como epígrafe.
+            e.continuacao = None
+            self.fora["sem_rotulo"] += 1
+            e.depois_de_titulo = True
             return
-        if (
-            e.ultimo
-            and not e.depois_de_titulo
-            and not e.apos_pena
-            and "".join(e.ultimo.textos).endswith(":")
-        ):
-            # Linha sem rótulo depois de "…:": continuação do texto, tabela ou epígrafe. Só a
-            # tabela fechada `SEM_ROTULO` decide; o resto vira erro, para não truncar o texto.
+        if e.ultimo and not e.depois_de_titulo and not e.apos_pena:
+            # Linha sem rótulo logo depois de um dispositivo: continuação do texto, tabela,
+            # epígrafe ou nota. Só a tabela fechada `SEM_ROTULO` decide. Depois de "…:", fora
+            # dela, vira erro, para não truncar o texto; depois de ponto, é epígrafe.
             tratamento = SEM_ROTULO.get(self.diploma_id, {}).get(e.ultimo.id)
+            if tratamento in _FORA_CONFERIDO:
+                self.fora[_FORA_CONFERIDO[tratamento]] += 1
+                e.depois_de_titulo = True  # o que vier depois, até o próximo rótulo, fica fora
+                return
             if tratamento == "continuacao":
                 e.continuacao = e.ultimo
                 e.ultimo.textos.append(resto)
@@ -771,11 +825,13 @@ class _Conversor:
                 self.relatorio.tabelas_fora.append(e.ultimo.id)
                 self.fora["tabela"] += 1
                 return
-            if tratamento != "epigrafe":
+            dois_pontos = "".join(e.ultimo.textos).endswith(":")
+            if dois_pontos and tratamento != "epigrafe":
                 self._erro(n, f"linha sem rótulo depois de {e.ultimo.id} (termina em ':')")
                 e.depois_de_titulo = True
                 return
-            self.fora["epigrafe_apos_dois_pontos"] += 1
+            if dois_pontos:
+                self.fora["epigrafe_apos_dois_pontos"] += 1
         # Epígrafe, nome de título: não é dispositivo, e a anotação solta que vier depois vale
         # para ela.
         self.fora["sem_rotulo"] += 1
@@ -854,6 +910,16 @@ class _Conversor:
             self._remover(antigo)
             self.relatorio.rotulos_repetidos.append(id_canonico)
 
+        renumerado, mesmo_texto = self._paragrafo_unico_renumerado(rot, anterior, pai_id)
+        if renumerado is not None:
+            # RN-106: o "Parágrafo único" logo antes do "§ 1º" do mesmo dono é a posição
+            # anterior do parágrafo renumerado (a página nem sempre a risca, ex.: CLT, art. 634).
+            # Fica só a posição nova; com o mesmo texto, ela leva o histórico da anterior
+            # (decisão de 04/12/2026). Com outro texto, a página não diz de onde veio o § 1º
+            # (CPC/1973, art. 518), e valem só as anotações dele.
+            self._remover(renumerado)
+            self.relatorio.paragrafos_unicos_renumerados.append(renumerado.id)
+
         resto, anotacoes = ler_anotacoes(rot.resto)
         no = _No(
             id=id_canonico,
@@ -865,6 +931,8 @@ class _Conversor:
             id_fonte=f"linha{n}",
             ordem=rot.ordem,
         )
+        if renumerado is not None and mesmo_texto:
+            no.anotacoes[:0] = renumerado.anotacoes
         e.nos[id_canonico] = no
         e.sequencia.append(no)
         e.pilha.append(no)
@@ -921,6 +989,36 @@ class _Conversor:
 
     def _ancestral(self, antigo: _No, outro: _No) -> bool:
         return outro.id.startswith(antigo.id + ".")
+
+    def _paragrafo_unico_renumerado(
+        self, rot: Rotulo, anterior: "_No | None", pai_id: str | None
+    ) -> "tuple[_No | None, bool]":
+        """RN-106 (decisão do usuário de 04/12/2026): o parágrafo único vigente lido logo antes
+        do § 1º do mesmo dono é a posição anterior do § 1º, quando o § 1º não é vetado nem
+        revogado (CTN, art. 205: a renumeração caiu com o veto). Nos diplomas vigentes, exige
+        também a prova na página: anotação "Renumerado" no § 1º ou o mesmo texto. Devolve o
+        parágrafo único (ou None) e se o texto é o mesmo (só espaço ou ponto final repetido)."""
+        nada: tuple[_No | None, bool] = (None, False)
+        if (
+            rot.segmento != "par1"
+            or anterior is None
+            or anterior.id != f"{pai_id}.parunico"
+            or self.e.ultimo is not anterior
+        ):
+            return nada
+        texto_novo, anot_novas = ler_anotacoes(rot.resto)
+        texto_novo, texto_antigo = limpar(texto_novo), limpar(" ".join(anterior.textos))
+        for texto in (texto_novo, texto_antigo):
+            if not texto or _VETADO.match(texto) or _REVOGADO.match(texto):
+                return nada
+        if any(_tipo(a) == "revogacao" for a in anterior.anotacoes):
+            return nada
+        mesmo = re.sub(r"\.+$", ".", texto_novo) == re.sub(r"\.+$", ".", texto_antigo)
+        if not self.ignorar_risco and not (
+            mesmo or any(re.match(r"Renumerad", a.verbo, re.I) for a in anot_novas)
+        ):
+            return nada
+        return anterior, mesmo
 
     def _remover(self, no: _No) -> None:
         for x in self.e.sequencia:
@@ -979,6 +1077,8 @@ class _Conversor:
             escolhida = self._mais_recente(alteracoes)
             alterado_por, data_alt = _norma_com_data(escolhida), escolhida.data
             if data_alt is None:
+                data_alt = self._data_pelo_lexml(alterado_por)
+            if data_alt is None:
                 self.relatorio.sem_data_alteracao.append(no.id)
         return Dispositivo(
             id=no.id,
@@ -995,6 +1095,18 @@ class _Conversor:
             id_fonte=no.id_fonte,
             anotacoes=tuple(dict.fromkeys(a.texto for a in no.anotacoes)),
         )
+
+    def _data_pelo_lexml(self, norma: str) -> date | None:
+        """RN-107: sem a data completa na fonte, ela é buscada nos metadados do LexML. Vale só
+        com tipo, número e ano conferidos no título (ver `ipsis.base.lexml.data_no_titulo`)."""
+        chave = norma_para_lexml(norma)
+        if self.datas_lexml is None or chave is None:
+            return None
+        data = self.datas_lexml(*chave)
+        if data is None or data.year != chave[2]:
+            return None
+        self.relatorio.datas_pelo_lexml[norma] = data.isoformat()
+        return data
 
     def _restauracao(
         self, id_: str, restauracoes: list[Anotacao], alteracoes: list[Anotacao]
@@ -1108,10 +1220,21 @@ CORRECOES_DE_ROTULO: dict[str, dict[str, str]] = {
     "CLT": {"a. em zona urbana": "a) em zona urbana", "b. em zona rural": "b) em zona rural"},
 }
 
-# Linhas sem rótulo depois de um dispositivo que termina em ":", conferidas uma a uma na página
-# (revisão de 03/12/2026). "continuacao": as linhas seguintes, até o próximo rótulo, são texto do
-# dispositivo; "tabela": a tabela fica fora (o dispositivo vai a `tabelas_fora`); "epigrafe": a
-# linha é a epígrafe do dispositivo seguinte. Fora desta tabela, a linha vira erro.
+# Ano digitado errado na anotação da página, conferido no link da própria página e no LexML
+# (RN-107). Só a anotação é corrigida; o texto do dispositivo fica como na fonte.
+CORRECOES_DE_ANOTACAO: dict[str, dict[str, str]] = {
+    # Link para .../2009/Lei/L11965.htm; LexML: urn:lex:br:federal:lei:2009;11965.
+    "CPC_1973": {"Lei nº 11.965, de 20090)": "Lei nº 11.965, de 2009)"},
+}
+
+# Linhas sem rótulo logo depois de um dispositivo, conferidas uma a uma na página (revisões de
+# 03/12/2026). "continuacao": as linhas seguintes, até o próximo rótulo, são texto do dispositivo
+# (no CC/1916 e no CPC/1973, parágrafos do caput ou do parágrafo sem rótulo próprio); "tabela": a
+# tabela fica fora (o dispositivo vai a `tabelas_fora`); "epigrafe": a linha é a epígrafe do
+# dispositivo seguinte; "retificacao": nota de errata da página ("Diga-se … em vez de …"), fora
+# do texto; "sem_dono": texto entre incisos sem dono certo (inciso anterior ou dono da lista),
+# fora da base. Fora desta tabela, a linha depois de "…:" vira erro, e a depois de ponto é
+# epígrafe.
 SEM_ROTULO: dict[str, dict[str, str]] = {
     "CP": {
         i: "epigrafe"
@@ -1129,8 +1252,69 @@ SEM_ROTULO: dict[str, dict[str, str]] = {
     "CPP": {"CPP:art472": "continuacao", "CPP:art483.par2": "continuacao"},
     "CLT": {"CLT:art580.inc3": "tabela", "CLT:art674": "continuacao"},
     "CTN": {"CTN:art90": "tabela", "CTN:art91.par1.alia": "tabela", "CTN:art91.par2": "tabela"},
-    "CC_1916": {"CC_1916:art178.par8": "continuacao", "CC_1916:art194": "continuacao"},
+    "CC_1916": {
+        **{
+            f"CC_1916:{i}": "continuacao"
+            for i in (
+                "art20.par1",
+                "art120",
+                "art148",
+                "art161",
+                "art178.par8",
+                "art194",
+                "art195",
+                "art233",
+                "art306",
+                "art412",
+                "art416",
+                "art683",
+                "art736",
+                "art737",
+                "art811",
+                "art815.par1",
+                "art816.par3",
+                "art818",
+                "art825",
+                "art848",
+                "art865",
+                "art887",
+                "art927",
+                "art960",
+                "art964",
+                "art991",
+                "art994",
+                "art1057",
+                "art1092",
+                "art1230",
+                "art1262",
+                "art1286",
+                "art1288",
+                "art1307",
+                "art1407",
+                "art1466",
+                "art1468",
+                "art1487",
+                "art1510",
+                "art1514",
+                "art1586",
+                "art1686",
+                "art1720",
+                "art1732",
+                "art1779",
+            )
+        },
+        "CC_1916:art10": "retificacao",
+        "CC_1916:art137": "retificacao",
+        "CC_1916:art642": "retificacao",
+        "CC_1916:art178.par10.inc6": "sem_dono",
+        "CC_1916:art1081.inc1": "sem_dono",
+    },
+    "CPC_1973": {
+        i: "continuacao"
+        for i in ("CPC_1973:art13", "CPC_1973:art99.parunico", "CPC_1973:art690.par1")
+    },
 }
+_FORA_CONFERIDO = {"retificacao": "nota_de_retificacao", "sem_dono": "continuacao_sem_dono"}
 
 _MARCA_VAZIA = {StatusDispositivo.VETADO: "(VETADO)", StatusDispositivo.REVOGADO: "(Revogado)"}
 
@@ -1205,12 +1389,16 @@ def _lacunas(dispositivos: list[Dispositivo]) -> list[str]:
 
 
 def converter_planalto(
-    conteudo: bytes, entrada: EntradaCatalogo, metadados: MetadadosFonte
+    conteudo: bytes,
+    entrada: EntradaCatalogo,
+    metadados: MetadadosFonte,
+    datas_lexml: DatasLexml | None = None,
 ) -> ResultadoConversao:
-    """Converte a página compilada do Planalto em dispositivos da base."""
+    """Converte a página compilada do Planalto em dispositivos da base. `datas_lexml` completa a
+    data da norma alteradora quando a fonte só traz o ano (RN-107)."""
     linhas = linhas_da_pagina(decodificar(conteudo))
     conferir_epigrafe(linhas, entrada)
-    conv = _Conversor(entrada, revogado=entrada.revogado)
+    conv = _Conversor(entrada, revogado=entrada.revogado, datas_lexml=datas_lexml)
     conv.converter(linhas)
     dispositivos = conv.dispositivos()
     r = conv.relatorio

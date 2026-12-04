@@ -6,6 +6,7 @@ RN-806).
 
 import json
 import re
+from collections import Counter
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -207,6 +208,16 @@ def test_rn807_perguntas_versionadas() -> None:
     assert {p.diploma for p in perguntas} <= diplomas
     for p in perguntas:  # sem número de dispositivo: a pergunta não pode trazer a resposta
         assert "art." not in p.pergunta.lower() and "artigo" not in p.pergunta.lower()
+
+
+def test_rn807_perguntas_cobrem_os_diplomas_vigentes() -> None:
+    """RN-807 com a RN-102: as perguntas cobrem cada diploma não revogado da base (o RAG só
+    busca neles); os revogados servem só ao diagnóstico e ficam de fora."""
+    base = Path(__file__).resolve().parents[2] / "dados" / "base" / "diplomas.json"
+    vigentes = {d["id"] for d in json.loads(base.read_text())["diplomas"] if not d["revogado"]}
+    por_diploma = Counter(p.diploma for p in ler_perguntas(PERGUNTAS))
+    assert set(por_diploma) == vigentes
+    assert min(por_diploma.values()) >= 10
 
 
 def _palavras(texto: str) -> list[str]:
