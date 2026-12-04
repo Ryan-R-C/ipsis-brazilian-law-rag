@@ -331,7 +331,7 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
 - 04/12/2026: provedores de LLM OpenAI e Kimi (Moonshot AI), além da Anthropic, escolhidos por `IPSIS_LLM_PROVEDOR` (`llm/provedores.py`; `llm/compativel_openai.py` sobre o SDK da OpenAI). Fora da Anthropic, o modelo é obrigatório e o esforço só vai se definido; no Kimi, o JSON sai em modo objeto, e o extrator e o juiz validam a resposta. Nenhuma chamada real (sem chave na sessão). Testes: 806 no backend.
 - 04/12/2026: **refatoração, fase 1 concluída** (camadas e montagem). Detalhes em `docs/memoria/refactoring.md`.
   - Novos, em inglês: `ipsis/assembly.py` (raiz de composição), `environment.py` (antes `api/ambiente.py`), `clock.py`, `official_sources.py`, `ingestao/common.py`; `count_by_state` e `RN_101_ORDER`. `tests/test_layers.py` barra dependência na direção errada.
-  - Sem mudança de comportamento: avaliação igual (440/440, 75 correções, 0 indevidas) e base reconstruída idêntica byte a byte à do código anterior. Testes: 819 no backend.
+  - Sem mudança de comportamento: avaliação igual (440/440, 75 correções, 0 indevidas) e base reconstruída idêntica byte a byte à do código anterior. Testes: 821 no backend.
   - Achado: a base versionada está defasada em metadados (data de coleta dos 4 diplomas do normas.leg.br e campos novos do relatório); os dispositivos estão iguais. Fica para um PR próprio.
 
 ## Fora de escopo agora

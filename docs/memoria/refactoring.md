@@ -47,3 +47,13 @@ The fix is to regenerate the base and commit it in its own PR. The PR has to tou
 
 - A third "demote a correction to DIVERGENTE" helper exists, `_sem_correcao` in `validador/aplicacao.py`. Phase 3 should unify it with the two in `validador.py`.
 - `romano_para_int` (ingestion) and `citacoes.numeros.de_romano` duplicate RN-304. Before merging them, check that both accept the same inputs, because a merge must not change the base.
+
+### Review (revisor-rn)
+
+The review found nothing blocking. Its suggestions were applied as tests:
+
+- The RN-101 order is now pinned.
+- `build_api` is tested: one meter for generation and extraction, the ceiling passed to the assistant, the extractor reused in the API context, and the four price variables read.
+- `tests/test_layers.py` covers more cases. `validador` may not import `clock` or `environment` (RN-401), and only entry points may import `assembly`.
+
+Left as is: `avaliacao/rodar.py` now imports `ipsis.assembly`, which pulls `fastapi` and the LLM modules into the deterministic evaluation without calling them. Splitting the validator wiring from the LLM wiring is an option for phase 2.

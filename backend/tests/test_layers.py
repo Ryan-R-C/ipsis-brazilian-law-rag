@@ -11,14 +11,18 @@ EVALUATION = Path(__file__).resolve().parents[1] / "avaliacao"
 
 # Package → packages of `ipsis` it must not import (directly or lazily).
 FORBIDDEN = {
-    "dominio": {"base", "citacoes", "validador", "rag", "api", "llm", "ingestao"},
-    "base": {"citacoes", "validador", "rag", "api", "llm", "ingestao"},
-    "citacoes": {"validador", "rag", "api", "ingestao"},
-    "validador": {"rag", "api", "llm", "ingestao"},
+    "dominio": {"base", "citacoes", "validador", "rag", "api", "llm", "ingestao", "environment"},
+    "base": {"citacoes", "validador", "rag", "api", "llm", "ingestao", "environment"},
+    "citacoes": {"validador", "rag", "api", "ingestao", "environment"},
+    # RN-401: no clock, no settings; the date counts from the base.
+    "validador": {"rag", "api", "llm", "ingestao", "environment", "clock"},
     "rag": {"api", "ingestao"},
     "llm": {"validador", "rag", "api", "ingestao"},
     "ingestao": {"citacoes", "validador", "rag", "api", "llm"},
 }
+# Only entry points (`__main__.py`, `api.main.criar_app_padrao`) may reach the composition root.
+for _package in FORBIDDEN:
+    FORBIDDEN[_package] = FORBIDDEN[_package] | {"assembly"}
 
 
 def _ipsis_imports(path: Path) -> set[str]:
@@ -39,11 +43,11 @@ def _ipsis_imports(path: Path) -> set[str]:
 
 @pytest.mark.parametrize("package", sorted(FORBIDDEN))
 def test_package_does_not_import_upper_layers(package: str) -> None:
-    offenders = {
-        f"{p.relative_to(SRC)} → {sorted(_ipsis_imports(p) & FORBIDDEN[package])}"
-        for p in (SRC / package).rglob("*.py")
-        if _ipsis_imports(p) & FORBIDDEN[package]
-    }
+    offenders = {}
+    for p in (SRC / package).rglob("*.py"):
+        forbidden = FORBIDDEN[package] - ({"assembly"} if p.name == "__main__.py" else set())
+        if bad := _ipsis_imports(p) & forbidden:
+            offenders[str(p.relative_to(SRC))] = sorted(bad)
     assert not offenders
 
 
