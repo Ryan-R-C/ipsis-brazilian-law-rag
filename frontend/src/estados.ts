@@ -1,6 +1,6 @@
 import type { Estado } from "./api";
 
-// RN-601: cor, ícone e rótulo; a cor nunca aparece sozinha.
+// RN-601: color, icon and label; the color never shows alone.
 export const VISUAL: Record<Estado | "CONFERINDO", { rotulo: string; icone: string; classe: string }> = {
   CONFERIDA: { rotulo: "Conferida", icone: "✓", classe: "conferida" },
   CORRIGIDA: { rotulo: "Corrigida", icone: "✎", classe: "corrigida" },

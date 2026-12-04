@@ -1,7 +1,7 @@
 import type { RespostaVerificar } from "./api";
 
-// RN-705: sem login, o histórico fica só no navegador e o usuário pode apagá-lo. Só o modo
-// Perguntar entra: um texto colado no Verificar texto pode ter dados de clientes (RN-702).
+// RN-705: with no login, the history stays only in the browser and the user can clear it. Only
+// Perguntar mode goes in: a text pasted in Verificar texto may hold client data (RN-702).
 export interface ItemHistorico {
   data: string; // ISO
   pergunta: string;
@@ -9,33 +9,33 @@ export interface ItemHistorico {
   resposta: RespostaVerificar;
 }
 
-const CHAVE = "ipsis.historico.v1";
+const STORAGE_KEY = "ipsis.historico.v1";
 export const MAX_HISTORICO = 20;
 
 export function lerHistorico(): ItemHistorico[] {
   try {
-    const bruto = localStorage.getItem(CHAVE);
-    const itens = bruto ? (JSON.parse(bruto) as unknown) : [];
-    return Array.isArray(itens) ? (itens as ItemHistorico[]) : [];
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const items = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(items) ? (items as ItemHistorico[]) : [];
   } catch {
-    return []; // armazenamento bloqueado ou corrompido: segue sem histórico
+    return []; // storage blocked or corrupted: carry on without history
   }
 }
 
 export function guardarNoHistorico(item: ItemHistorico): ItemHistorico[] {
-  const itens = [item, ...lerHistorico()].slice(0, MAX_HISTORICO);
+  const items = [item, ...lerHistorico()].slice(0, MAX_HISTORICO);
   try {
-    localStorage.setItem(CHAVE, JSON.stringify(itens));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   } catch {
-    // sem espaço ou bloqueado: o histórico fica só nesta página
+    // no space or blocked: the history stays only on this page
   }
-  return itens;
+  return items;
 }
 
 export function apagarHistorico(): void {
   try {
-    localStorage.removeItem(CHAVE);
+    localStorage.removeItem(STORAGE_KEY);
   } catch {
-    // nada a apagar
+    // nothing to clear
   }
 }

@@ -4,23 +4,23 @@ import { Perguntar } from "./componentes/Perguntar";
 import { VerificarTexto } from "./componentes/VerificarTexto";
 import { formatarData, TEXTOS } from "./textos";
 
-type Aba = "perguntar" | "verificar";
+type Tab = "perguntar" | "verificar";
 
 export function App() {
   const [base, setBase] = useState<RespostaBase | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const [aba, setAba] = useState<Aba>("verificar");
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("verificar");
 
   useEffect(() => {
     obterBase()
       .then((b) => {
         setBase(b);
-        if (b.perguntar_disponivel) setAba("perguntar");
+        if (b.perguntar_disponivel) setTab("perguntar");
       })
-      .catch((e: Error) => setErro(e.message));
+      .catch((e: Error) => setError(e.message));
   }, []);
 
-  const perguntarLigado = base?.perguntar_disponivel ?? false;
+  const askEnabled = base?.perguntar_disponivel ?? false;
 
   return (
     <div className="pagina">
@@ -28,7 +28,7 @@ export function App() {
         <h1>
           {TEXTOS.titulo} <small>{TEXTOS.lema}</small>
         </h1>
-        {/* RN-603: a data da base fica sempre visível. */}
+        {/* RN-603: the base date is always visible. */}
         <p className="data-base" data-testid="data-base">
           {TEXTOS.dataBase}: <strong>{formatarData(base?.data_base ?? null)}</strong>
         </p>
@@ -37,23 +37,23 @@ export function App() {
         <button
           type="button"
           role="tab"
-          aria-selected={aba === "perguntar"}
-          disabled={!perguntarLigado}
-          onClick={() => setAba("perguntar")}
+          aria-selected={tab === "perguntar"}
+          disabled={!askEnabled}
+          onClick={() => setTab("perguntar")}
         >
           {TEXTOS.abaPerguntar}
-          {base && !perguntarLigado && <small> ({TEXTOS.indisponivel})</small>}
+          {base && !askEnabled && <small> ({TEXTOS.indisponivel})</small>}
         </button>
-        <button type="button" role="tab" aria-selected={aba === "verificar"} onClick={() => setAba("verificar")}>
+        <button type="button" role="tab" aria-selected={tab === "verificar"} onClick={() => setTab("verificar")}>
           {TEXTOS.abaVerificar}
         </button>
       </nav>
-      {/* RN-706: com o teto atingido, a mensagem explica o que continua funcionando. */}
+      {/* RN-706: with the cap reached, the message explains what keeps working. */}
       {base?.aviso_llm && <p className="aviso-llm" role="note">{base.aviso_llm}</p>}
       <main role="tabpanel">
-        {erro && <p role="alert" className="erro">{erro}</p>}
-        {base && aba === "perguntar" && <Perguntar base={base} />}
-        {base && aba === "verificar" && <VerificarTexto base={base} />}
+        {error && <p role="alert" className="erro">{error}</p>}
+        {base && tab === "perguntar" && <Perguntar base={base} />}
+        {base && tab === "verificar" && <VerificarTexto base={base} />}
       </main>
     </div>
   );
