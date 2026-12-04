@@ -123,11 +123,15 @@ def relatorio_md(r: Mapping[str, Any], data: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o provedor
     from avaliacao.linhas_de_base import MedidorDeRodada
-    from ipsis.api.ambiente import carregar_ambiente, precos_por_modelo
+    from ipsis.api.ambiente import (
+        carregar_ambiente,
+        chave_do_provedor,
+        criar_cliente_llm,
+        precos_por_modelo,
+    )
     from ipsis.base.repositorio import SqliteRepositorio
     from ipsis.config import carregar_config
     from ipsis.ingestao.coleta import hoje_no_brasil
-    from ipsis.llm import ClienteAnthropic
     from ipsis.llm.juiz import JuizPorLLM
     from ipsis.validador.indice import IndiceBase
 
@@ -139,8 +143,9 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
     if not config.t8_experimental:
         print("defina IPSIS_T8_EXPERIMENTAL=1 (RN-408)")
         return 2
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        print("defina ANTHROPIC_API_KEY: o juiz chama o provedor")
+    chave = chave_do_provedor(carregar_ambiente())
+    if not os.environ.get(chave):
+        print(f"defina {chave}: o juiz chama o provedor")
         return 2
     if not a.rotulos.exists():
         print(f"{a.rotulos} não existe: rotule a amostra das linhas de base primeiro (RN-802)")
@@ -151,11 +156,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
         print("defina IPSIS_LLM_PRECO_ENTRADA_USD_MTOK e IPSIS_LLM_PRECO_SAIDA_USD_MTOK (RN-706)")
         return 2
     medidor = MedidorDeRodada(precos)
-    juiz = JuizPorLLM(
-        ClienteAnthropic(
-            modelo=ambiente.llm_modelo, esforco=ambiente.llm_esforco, medidor=medidor.registrar
-        )
-    )
+    juiz = JuizPorLLM(criar_cliente_llm(ambiente, extracao=False, medidor=medidor.registrar))
     indice = IndiceBase(SqliteRepositorio.construir(ambiente.dir_base))
     r = avaliar_t8(ler_linhas(a.rotulos), juiz, config, texto_oficial=indice.texto_integral)
     r["custo_usd"] = medidor.total_usd

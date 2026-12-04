@@ -11,14 +11,18 @@ from ipsis.llm.cliente import (
     Uso,
 )
 from ipsis.llm.extrator import ExtratorPorLLM
+from ipsis.llm.provedores import PROVEDORES, Provedor, criar_cliente
 
 __all__ = [
+    "PROVEDORES",
     "ClienteAnthropic",
     "ExtratorPorLLM",
     "Mensagem",
     "ModeloDeTexto",
     "Precos",
+    "Provedor",
     "RecusaDoModelo",
     "RespostaIncompleta",
     "Uso",
+    "criar_cliente",
 ]

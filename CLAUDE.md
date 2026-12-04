@@ -29,7 +29,7 @@ A manchete do portfólio é um número: quantas citações erradas o validador d
 | API | FastAPI |
 | Base de dispositivos | SQLite, com busca exata por ID canônico (RN-303) |
 | Busca do RAG | busca lexical (BM25) + índice vetorial local sobre os artigos (ex.: sqlite-vec ou Chroma) |
-| LLM | provedor via API, acessado só por `llm/`; provedor e modelo definidos em variáveis de ambiente |
+| LLM | provedor via API, acessado só por `llm/`: Anthropic, OpenAI ou Kimi (Moonshot AI, pela API compatível com a OpenAI); provedor e modelo definidos em variáveis de ambiente |
 | Parsing das fontes | lxml / BeautifulSoup |
 | Testes e qualidade | pytest, ruff (lint + format), mypy |
 | Frontend | React + Vite + TypeScript, página única com as abas Perguntar e Verificar texto |
@@ -86,7 +86,7 @@ uv run python -m avaliacao.readme              # depois de avaliacao.rodar: regr
 uv run python -m ipsis.rag                      # pré-calcula os embeddings do RAG em dados/cache/ (senão, a API calcula na primeira subida, ~1,5 min)
 uv run python -m avaliacao.linhas_de_base --teto-usd 2 --limite 5   # RN-807: as três versões nas perguntas; chama o provedor (fora do CI), exige preços e teto; grava a amostra do T8 para rotular
 IPSIS_T8_EXPERIMENTAL=1 uv run python -m avaliacao.t8   # RN-408: mede o juiz em avaliacao/dados/t8_rotulos.jsonl (rotulado à mão, fora do git)
-IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn --factory ipsis.api.main:criar_app_padrao --reload --no-access-log   # API na porta 8000 (RN-702: não sobe sem o provedor; RN-706: Perguntar e extração por LLM só com IPSIS_TETO_CUSTO_MENSAL_USD, preços e ANTHROPIC_API_KEY; variáveis em .env.example)
+IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn --factory ipsis.api.main:criar_app_padrao --reload --no-access-log   # API na porta 8000 (RN-702: não sobe sem o provedor; RN-706: Perguntar e extração por LLM só com IPSIS_TETO_CUSTO_MENSAL_USD, preços e a chave do provedor: ANTHROPIC_API_KEY, OPENAI_API_KEY ou MOONSHOT_API_KEY; variáveis em .env.example)
 
 cd ../frontend && npm install && npm run dev    # Vite, com /api apontando para a porta 8000
 npm run typecheck && npm test && npm run build  # o build em frontend/dist é servido pela API em /
@@ -213,6 +213,7 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
 - 04/12/2026: parágrafos de continuação do CC/1916 e do CPC/1973 (RN-105): a tabela fechada `SEM_ROTULO` vale também depois de ponto; 45 dispositivos ganharam o texto que faltava, e as notas de errata e as linhas entre incisos sem dono ficam fora, contadas. Detalhes em `docs/memoria/etapa-2b.md`.
   - Próximo passo: da 2b resta só a conferência humana por amostragem; o resto depende de chave do provedor (linhas de base, T8), de rotulagem humana (RN-802) ou de decisão de produto.
 - 04/12/2026: parágrafo único renumerado (RN-106): o "Parágrafo único" que a página deixa sem riscar logo antes do "§ 1º" que o renumerou sai da base e vai ao relatório (CLT, art. 634; 8 do CPC/1973; CC/1916, art. 9º; o CTN, art. 205, com § 1º vetado, fica). Decisão do usuário: manter, endurecida (nos vigentes, exige "Renumerado" ou o mesmo texto; com o mesmo texto, o § 1º leva o histórico). Base: CLT 2.956, CPC/1973 3.201, CC/1916 3.058. Conjunto injetado regenerado; avaliação 440/440, 75 correções, 0 indevidas. Detalhes em `docs/memoria/etapa-2b.md`.
+- 04/12/2026: provedores de LLM OpenAI e Kimi (Moonshot AI), além da Anthropic, escolhidos por `IPSIS_LLM_PROVEDOR` (`llm/provedores.py`; `llm/compativel_openai.py` sobre o SDK da OpenAI). Fora da Anthropic, o modelo é obrigatório e o esforço só vai se definido; no Kimi, o JSON sai em modo objeto, e o extrator e o juiz validam a resposta. Nenhuma chamada real (sem chave na sessão). Testes: 806 no backend.
 
 ## Fora de escopo agora
 
