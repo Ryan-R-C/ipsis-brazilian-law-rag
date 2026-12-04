@@ -74,7 +74,7 @@ Só dá para afirmar que um artigo não existe se a base tiver o diploma inteiro
 | ESC-10 | Com que frequência a base é atualizada, e como o usuário sabe a data? | Uma lei nova pode deixar a base errada sem aviso. | Atualização semanal por script e data da base visível na interface. |
 | ESC-11 | Incluir diplomas revogados que os LLMs confundem com os atuais, como CPC/1973 e CC/1916? | Sem eles, não dá para diagnosticar "esse número é do código antigo". | Sim, marcados como revogados e usados só para diagnóstico. |
 
-Fontes oficiais candidatas (nenhuma testada ainda; a primeira tarefa técnica é baixar um mesmo diploma de cada uma e comparar):
+Fontes oficiais candidatas (tabela de 30/11/2026; o resultado dos testes vem logo depois):
 
 | Fonte | O que oferece | Ponto de atenção |
 | --- | --- | --- |
@@ -82,6 +82,13 @@ Fontes oficiais candidatas (nenhuma testada ainda; a primeira tarefa técnica é
 | [normas.leg.br (Senado)](https://www25.senado.leg.br/web/atividade/legislacao/legislacao-federal) | Compilação estruturada do CC, do CPC e das leis a partir de 2019, com histórico por dispositivo e anotações de alteração, regulamentação e controle de constitucionalidade | Diplomas anteriores a 2019 têm compilação manual; acesso programático não confirmado |
 | [LexML](https://www12.senado.leg.br/dados-abertos/legislativo/legislacao/acervo-do-portal-lexml) | API de busca no padrão SRU, com resposta em XML; URN LexML como identificador de normas | Confirmar se o texto integral dos dispositivos vem pela API ou só metadados |
 | [Dados abertos do Senado](https://www12.senado.leg.br/dados-abertos/legislativo/legislacao) | Normas jurídicas federais, com pesquisa por tipo, número e ano | Verificar formato do texto e limites de requisição |
+
+**Resultado (01 a 03/12/2026), registrado nas RN e em `docs/memoria/`:**
+
+- **normas.leg.br:** a API pública responde com a árvore e as versões de cada dispositivo. Ela é a fonte canônica de CF, CC, CPC e LGPD.
+- **Planalto:** recusa conexão a partir da nuvem. Os outros seis diplomas e os dois de diagnóstico (CPC/1973 e CC/1916) vêm do HTML compilado, baixado pelo usuário no navegador e versionado no repositório com o hash de cada arquivo.
+- **LexML:** a busca SRU fica atrás de verificação anti-robô. O resolvedor de URN responde e serve para a existência da norma (T1) e para a data da norma alteradora (RN-107).
+- **Câmara:** a compilação está atrasada em relação à árvore do normas.leg.br, e ficou de fora.
 
 ## O que conta como citação errada
 
@@ -191,12 +198,16 @@ As fases não têm datas porque o prazo (OBJ-3) ainda não foi definido.
 
 A ordem sugerida começa pelo conjunto de teste e pelo validador isolado, e deixa o RAG por último.
 
-- [ ] Responder as nove decisões bloqueantes e mudar o status para Decidida
+Situação em 04/12/2026:
+
+- [x] Responder as nove decisões bloqueantes e mudar o status para Decidida
 - [ ] Conversar com 3 a 5 advogados ou estudantes de Direito (USR-3)
-- [ ] Baixar um mesmo diploma de cada fonte oficial e escolher a canônica (ESC-5)
-- [ ] Montar o conjunto de teste com erros injetados, antes de escrever o validador (AVA-1)
-- [ ] Construir o validador isolado (modo texto colado) e medir contra o conjunto de teste
-- [ ] Ligar o RAG e comparar as três versões (AVA-3)
+- [x] Baixar um mesmo diploma de cada fonte oficial e escolher a canônica (ESC-5)
+- [x] Montar o conjunto de teste com erros injetados, antes de escrever o validador (AVA-1)
+- [x] Construir o validador isolado (modo texto colado) e medir contra o conjunto de teste: 440/440, 0 correções indevidas
+- [x] Ligar o RAG (aba Perguntar, com regeneração)
+- [ ] Comparar as três versões (AVA-3): o código e as 150 perguntas estão prontos; a rodada precisa de chave do provedor
+- [ ] Respostas reais de LLM rotuladas à mão (RN-802), para medir fora do conjunto injetado
 
 ## Fontes
 
