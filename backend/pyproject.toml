@@ -42,3 +42,4 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 python_version = "3.12"
 strict = true
 mypy_path = "src"
+files = ["src", "avaliacao"]
