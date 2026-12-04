@@ -21,7 +21,7 @@ from typing import Any
 
 from avaliacao.linhas_de_base import percentil
 from ipsis.config import Config
-from ipsis.validador.t8 import JuizT8
+from ipsis.validator.t8 import JuizT8
 
 DIR_AVALIACAO = Path(__file__).resolve().parent
 ROTULOS = DIR_AVALIACAO / "dados" / "t8_rotulos.jsonl"

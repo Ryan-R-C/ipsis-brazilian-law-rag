@@ -3,7 +3,7 @@
 from collections import Counter
 
 from avaliacao.modelo import INEXISTENTE, Caso
-from ipsis.dominio import EstadoCitacao, TipoErro
+from ipsis.domain import EstadoCitacao, TipoErro
 
 # RN-802: tipos com mínimo de casos (T8 é rotulado só à mão e fica fora).
 TIPOS_EXIGIDOS = tuple(t for t in TipoErro if t is not TipoErro.T8)

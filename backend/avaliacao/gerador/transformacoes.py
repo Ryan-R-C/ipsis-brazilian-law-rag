@@ -30,7 +30,7 @@ from avaliacao.gerador.trechos import (
 from avaliacao.modelo import INEXISTENTE, Caso, CitacaoOuro, FonteCaso, Transformacao
 from ipsis.base.apelidos import expressoes_do_diploma
 from ipsis.base.lexml import ConsultaLexml
-from ipsis.dominio import EstadoCitacao, StatusDispositivo, TipoErro
+from ipsis.domain import EstadoCitacao, StatusDispositivo, TipoErro
 
 MIN_PALAVRAS_TRECHO_GERADO = 10  # T5 leve precisa de trecho com pelo menos 10 palavras
 MAX_PALAVRAS_TRECHO_GERADO = 20

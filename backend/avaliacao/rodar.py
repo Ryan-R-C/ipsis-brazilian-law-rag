@@ -26,8 +26,8 @@ from ipsis.assembly import build_index, build_validator
 from ipsis.base.lexml import ConsultaGuardada, ConsultaNormasLexml, ResolverLexml
 from ipsis.clock import today_in_brazil
 from ipsis.config import Config, carregar_config
-from ipsis.dominio import EstadoCitacao, ResultadoValidacao, TipoErro
-from ipsis.validador.validador import Validador
+from ipsis.domain import EstadoCitacao, ResultadoValidacao, TipoErro
+from ipsis.validator.validador import Validador
 
 RAIZ = Path(__file__).resolve().parents[2]
 DIR_BASE = RAIZ / "dados" / "base"

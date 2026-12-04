@@ -8,12 +8,12 @@ import pytest
 from avaliacao.modelo import Caso, ler_casos
 from avaliacao.rodar import CASOS, avaliar, main, montar_validador, resumo
 from ipsis.base.ids import canonizar_id
-from ipsis.citacoes.escrita import escrever_id
-from ipsis.citacoes.extracao import extrair_por_regra
-from ipsis.citacoes.normalizacao import normalizar
+from ipsis.citations.escrita import escrever_id
+from ipsis.citations.extracao import extrair_por_regra
+from ipsis.citations.normalizacao import normalizar
 from ipsis.config import Config
-from ipsis.dominio import EstadoCitacao, TipoErro
-from ipsis.validador.validador import Validador
+from ipsis.domain import EstadoCitacao, TipoErro
+from ipsis.validator.validador import Validador
 
 
 @pytest.fixture(scope="module")

@@ -16,11 +16,11 @@ from ipsis.api.limites import LimitePorIP
 from ipsis.api.main import Contexto, criar_app
 from ipsis.api.reportes import Acao, Reportes
 from ipsis.config import Config
-from ipsis.dominio import EstadoCitacao
+from ipsis.domain import EstadoCitacao
 from ipsis.environment import Environment, InvalidConfiguration, load_environment
-from ipsis.validador.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
-from ipsis.validador.indice import IndiceBase
-from ipsis.validador.validador import Validador
+from ipsis.validator.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
+from ipsis.validator.indice import IndiceBase
+from ipsis.validator.validador import Validador
 from tests.test_validador import BASE, F_ART1, F_ART2, ConsultaFalsa, _repo
 
 PROVEDOR = "ProvedorDeTeste"

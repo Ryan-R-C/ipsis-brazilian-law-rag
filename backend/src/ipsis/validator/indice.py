@@ -12,8 +12,8 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from ipsis.base.repositorio import RepositorioBase, data_da_base
-from ipsis.dominio import BlocoAlteracao, Diploma, Dispositivo, NivelDispositivo, StatusDispositivo
-from ipsis.validador.comparacao import normalizar_peca, similaridade
+from ipsis.domain import BlocoAlteracao, Diploma, Dispositivo, NivelDispositivo, StatusDispositivo
+from ipsis.validator.comparacao import normalizar_peca, similaridade
 
 _ARTIGO = re.compile(r"art(\d+)([A-Z]?)$")
 _PALAVRA = re.compile(r"\w{4,}")

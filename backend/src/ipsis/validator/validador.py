@@ -13,13 +13,13 @@ from typing import Protocol
 
 from ipsis.base.diplomas_rn import DIPLOMAS_REVOGADOS, RN_101_ORDER
 from ipsis.base.ids import canonizar_id
-from ipsis.citacoes.diplomas import NormaEscrita
-from ipsis.citacoes.escrita import escrever_id
-from ipsis.citacoes.extracao import ExtratorLLM, extrair
-from ipsis.citacoes.normalizacao import CitacaoNormalizada, normalizar
-from ipsis.citacoes.texto import frases, paragrafos, regioes_entre_aspas
+from ipsis.citations.diplomas import NormaEscrita
+from ipsis.citations.escrita import escrever_id
+from ipsis.citations.extracao import ExtratorLLM, extrair
+from ipsis.citations.normalizacao import CitacaoNormalizada, normalizar
+from ipsis.citations.texto import frases, paragrafos, regioes_entre_aspas
 from ipsis.config import Config, carregar_config
-from ipsis.dominio import (
+from ipsis.domain import (
     Aviso,
     Citacao,
     Correcao,
@@ -29,11 +29,11 @@ from ipsis.dominio import (
     TipoDiploma,
     TipoErro,
 )
-from ipsis.dominio import ResultadoValidacao as Resultado
-from ipsis.validador.aplicacao import TextoVerificado, aplicar_correcoes
-from ipsis.validador.comparacao import contar_palavras, normalizar_citado, similaridade
-from ipsis.validador.explicacoes import LIMITE, Motivo, explicar
-from ipsis.validador.indice import IndiceBase, segmentos_sem_ordem
+from ipsis.domain import ResultadoValidacao as Resultado
+from ipsis.validator.aplicacao import TextoVerificado, aplicar_correcoes
+from ipsis.validator.comparacao import contar_palavras, normalizar_citado, similaridade
+from ipsis.validator.explicacoes import LIMITE, Motivo, explicar
+from ipsis.validator.indice import IndiceBase, segmentos_sem_ordem
 
 log = logging.getLogger(__name__)
 

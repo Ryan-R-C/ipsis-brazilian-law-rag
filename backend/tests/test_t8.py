@@ -10,11 +10,11 @@ import pytest
 
 from ipsis.api.esquemas import CitacaoSaida
 from ipsis.config import Config
-from ipsis.dominio import EstadoCitacao
+from ipsis.domain import EstadoCitacao
 from ipsis.llm.juiz import ESQUEMA, JuizPorLLM
-from ipsis.validador.indice import IndiceBase
-from ipsis.validador.t8 import aplicar_t8
-from ipsis.validador.validador import Validador
+from ipsis.validator.indice import IndiceBase
+from ipsis.validator.t8 import aplicar_t8
+from ipsis.validator.validador import Validador
 from tests.test_validador import F_ART1, ConsultaFalsa, _repo
 
 C = EstadoCitacao

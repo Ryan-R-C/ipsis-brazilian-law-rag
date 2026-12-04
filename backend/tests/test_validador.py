@@ -9,10 +9,10 @@ from datetime import date
 
 import pytest
 
-from ipsis.citacoes.diplomas import NormaEscrita
-from ipsis.citacoes.normalizacao import CitacaoNormalizada
+from ipsis.citations.diplomas import NormaEscrita
+from ipsis.citations.normalizacao import CitacaoNormalizada
 from ipsis.config import Config
-from ipsis.dominio import (
+from ipsis.domain import (
     Aviso,
     BlocoAlteracao,
     Citacao,
@@ -26,9 +26,9 @@ from ipsis.dominio import (
     TipoDiploma,
     TipoErro,
 )
-from ipsis.validador.explicacoes import LIMITE, templates
-from ipsis.validador.indice import IndiceBase
-from ipsis.validador.validador import Validador
+from ipsis.validator.explicacoes import LIMITE, templates
+from ipsis.validator.indice import IndiceBase
+from ipsis.validator.validador import Validador
 
 C = EstadoCitacao
 T = TipoErro
@@ -670,8 +670,8 @@ def indice_real() -> IndiceBase:
 def test_rn402_v16_casos_da_revisao_na_base_real(indice_real: IndiceBase) -> None:
     """CP, art. 359-M-A (sufixo encadeado) e CLT, art. 652 (incisos da alínea a). O texto citado
     vem da base, nunca digitado (RN-806)."""
-    from ipsis.citacoes.extracao import extrair_por_regra
-    from ipsis.citacoes.normalizacao import normalizar
+    from ipsis.citations.extracao import extrair_por_regra
+    from ipsis.citations.normalizacao import normalizar
 
     v = _validador(indice_real, consulta=None)
     (c,) = extrair_por_regra("O art. 359-M-A do CP diz.")

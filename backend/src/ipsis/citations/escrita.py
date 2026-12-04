@@ -5,7 +5,7 @@ Forma descendente ("inciso LXXVIII do art. 5º da CF"), que a extração lê de 
 
 import re
 
-from ipsis.citacoes.numeros import para_romano
+from ipsis.citations.numeros import para_romano
 
 _SEGMENTO = re.compile(r"(art|par|inc|ali|item)(\d+|unico|[a-z])([A-Z]?)$")
 _FEMININOS = {"CF", "CLT", "LGPD"}

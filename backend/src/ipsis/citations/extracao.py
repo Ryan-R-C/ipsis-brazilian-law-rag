@@ -16,8 +16,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Protocol
 
-from ipsis.citacoes.diplomas import LeitorDeDiploma, Mencao
-from ipsis.citacoes.dispositivos import (
+from ipsis.citations.diplomas import LeitorDeDiploma, Mencao
+from ipsis.citations.dispositivos import (
     INICIO_DE_CADEIA,
     Cadeia,
     LeitorDeDispositivo,
@@ -28,11 +28,11 @@ from ipsis.citacoes.dispositivos import (
     fim_do_sufixo,
     sufixo_lido,
 )
-from ipsis.citacoes.normalizacao import ler_dispositivo
-from ipsis.citacoes.numeros import numero_legal, numeros_escritos
-from ipsis.citacoes.texto import dobrar, frases, paragrafos, regioes_entre_aspas, termina_frase
+from ipsis.citations.normalizacao import ler_dispositivo
+from ipsis.citations.numeros import numero_legal, numeros_escritos
+from ipsis.citations.texto import dobrar, frases, paragrafos, regioes_entre_aspas, termina_frase
 from ipsis.config import carregar_config
-from ipsis.dominio import Citacao, MetodoExtracao, TipoCitacao
+from ipsis.domain import Citacao, MetodoExtracao, TipoCitacao
 
 log = logging.getLogger(__name__)
 

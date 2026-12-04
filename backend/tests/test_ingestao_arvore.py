@@ -2,7 +2,7 @@
 
 Textos, normas e datas esperados são lidos do recorte da fonte (RN-806), nunca digitados.
 Casos sintéticos usam marcadores ("texto sintético", "Norma sintética"), sem texto de lei.
-Decisões de ingestão de 30/11/2026 estão descritas no módulo `ipsis.ingestao.arvore_normas`.
+Decisões de ingestão de 30/11/2026 estão descritas no módulo `ipsis.ingestion.arvore_normas`.
 """
 
 import copy
@@ -12,10 +12,10 @@ from typing import Any
 
 import pytest
 
-from ipsis.dominio import Dispositivo, NivelDispositivo, StatusDispositivo, TipoDiploma
-from ipsis.ingestao.arvore_normas import conferir_metadados, converter_arvore
-from ipsis.ingestao.catalogo import CATALOGO
-from ipsis.ingestao.common import MetadadosDivergentes, ResultadoConversao
+from ipsis.domain import Dispositivo, NivelDispositivo, StatusDispositivo, TipoDiploma
+from ipsis.ingestion.arvore_normas import conferir_metadados, converter_arvore
+from ipsis.ingestion.catalogo import CATALOGO
+from ipsis.ingestion.common import MetadadosDivergentes, ResultadoConversao
 from tests.conftest import no_da_fonte, versoes
 
 CC = CATALOGO["CC"]

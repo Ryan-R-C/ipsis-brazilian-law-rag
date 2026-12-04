@@ -3,11 +3,11 @@
 from dataclasses import dataclass, replace
 from datetime import date
 
-from ipsis.citacoes.diplomas import NormaEscrita, resolver_diploma
-from ipsis.citacoes.dispositivos import LeitorDeDispositivo, segmentos
-from ipsis.citacoes.texto import dobrar
+from ipsis.citations.diplomas import NormaEscrita, resolver_diploma
+from ipsis.citations.dispositivos import LeitorDeDispositivo, segmentos
+from ipsis.citations.texto import dobrar
 from ipsis.clock import today_in_brazil
-from ipsis.dominio import Citacao, TipoCitacao
+from ipsis.domain import Citacao, TipoCitacao
 
 __all__ = ["CitacaoNormalizada", "NormaEscrita", "ler_dispositivo", "normalizar"]
 

@@ -17,9 +17,9 @@ from typing import Protocol
 import numpy as np
 from numpy.typing import NDArray
 
-from ipsis.citacoes.texto import dobrar
-from ipsis.dominio import StatusDispositivo
-from ipsis.validador.indice import IndiceBase
+from ipsis.citations.texto import dobrar
+from ipsis.domain import StatusDispositivo
+from ipsis.validator.indice import IndiceBase
 
 log = logging.getLogger(__name__)
 

@@ -5,7 +5,7 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict, Field
 
 from ipsis.api.reportes import Acao
-from ipsis.dominio import EstadoCitacao, MetodoExtracao, StatusDispositivo, TipoErro
+from ipsis.domain import EstadoCitacao, MetodoExtracao, StatusDispositivo, TipoErro
 
 
 class Estrito(BaseModel):

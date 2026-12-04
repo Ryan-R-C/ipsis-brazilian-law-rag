@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from ipsis.dominio.enums import (
+from ipsis.domain.enums import (
     Aviso,
     EstadoCitacao,
     MetodoExtracao,

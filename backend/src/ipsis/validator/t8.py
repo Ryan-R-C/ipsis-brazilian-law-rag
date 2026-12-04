@@ -11,10 +11,10 @@ from dataclasses import replace
 from typing import Any, Protocol
 
 from ipsis.config import Config
-from ipsis.dominio import EstadoCitacao
-from ipsis.validador.aplicacao import TextoVerificado
-from ipsis.validador.indice import IndiceBase
-from ipsis.validador.validador import frase_da_afirmacao
+from ipsis.domain import EstadoCitacao
+from ipsis.validator.aplicacao import TextoVerificado
+from ipsis.validator.indice import IndiceBase
+from ipsis.validator.validador import frase_da_afirmacao
 
 log = logging.getLogger(__name__)
 

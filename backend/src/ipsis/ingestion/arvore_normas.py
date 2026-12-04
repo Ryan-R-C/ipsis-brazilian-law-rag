@@ -36,15 +36,15 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from ipsis.dominio import (
+from ipsis.domain import (
     BlocoAlteracao,
     Dispositivo,
     NivelDispositivo,
     StatusDispositivo,
     TipoDiploma,
 )
-from ipsis.ingestao.catalogo import EntradaCatalogo
-from ipsis.ingestao.common import (
+from ipsis.ingestion.catalogo import EntradaCatalogo
+from ipsis.ingestion.common import (
     MetadadosDivergentes,
     MetadadosFonte,
     RelatorioIngestao,

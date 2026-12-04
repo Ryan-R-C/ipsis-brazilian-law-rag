@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from ipsis.dominio import (
+from ipsis.domain import (
     BlocoAlteracao,
     Diploma,
     Dispositivo,

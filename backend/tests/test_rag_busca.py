@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from ipsis.rag.busca import BuscaHibrida, texto_do_artigo
-from ipsis.validador.indice import IndiceBase
+from ipsis.validator.indice import IndiceBase
 from tests.test_validador import F_ART1, F_ART1_INC1, F_ART1_INC2, F_ART4, F_OUTRO, _repo
 
 

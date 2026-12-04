@@ -47,11 +47,11 @@ ipsis-brazilian-law-rag/
 ├── backend/
 │   ├── pyproject.toml
 │   ├── src/ipsis/
-│   │   ├── dominio/            # Diploma, Dispositivo, Citacao, ResultadoValidacao, enums (RN seção 4)
-│   │   ├── ingestao/           # coleta e parsing das fontes oficiais (RN-1xx)
+│   │   ├── domain/             # Diploma, Dispositivo, Citacao, ResultadoValidacao, enums (RN seção 4)
+│   │   ├── ingestion/          # coleta e parsing das fontes oficiais (RN-1xx)
 │   │   ├── base/               # repositório SQLite, dicionário de apelidos (RN-110)
-│   │   ├── citacoes/           # extração (RN-2xx) e normalização (RN-3xx)
-│   │   ├── validador/          # validação (RN-4xx) e correção (RN-5xx), sem I/O direto
+│   │   ├── citations/          # extração (RN-2xx) e normalização (RN-3xx)
+│   │   ├── validator/          # validação (RN-4xx) e correção (RN-5xx), sem I/O direto
 │   │   ├── rag/                # recuperação, geração e regeneração (RN-504)
 │   │   ├── llm/                # único ponto de acesso a LLM
 │   │   ├── api/                # FastAPI e limites de uso (RN-704)
@@ -78,11 +78,11 @@ cd backend
 uv sync
 uv run pytest                                   # testes `fonte` pulam sem dados/cache/
 uv run ruff check . && uv run ruff format --check . && uv run mypy   # mypy cobre src/ e avaliacao/
-uv run python -m ipsis.ingestao --diploma CC    # baixa a fonte e reconstrói um diploma
-uv run python -m ipsis.ingestao --todos         # reconstrói a base inteira
-uv run python -m ipsis.ingestao --diploma CC --usar-cache   # reconstrói sem baixar de novo
-uv run python -m ipsis.ingestao --diploma CLT --sem-rede-lexml   # RN-107: só as datas guardadas do LexML (sem a flag, consulta o que falta)
-uv run python -m ipsis.ingestao --diploma CP          # os 8 do Planalto (CP, CPP, CLT, CDC, CTN, ECA, CPC_1973, CC_1916) leem dados/fontes/planalto/, sem rede; --todos baixa de novo os 4 do normas.leg.br
+uv run python -m ipsis.ingestion --diploma CC    # baixa a fonte e reconstrói um diploma
+uv run python -m ipsis.ingestion --todos         # reconstrói a base inteira
+uv run python -m ipsis.ingestion --diploma CC --usar-cache   # reconstrói sem baixar de novo
+uv run python -m ipsis.ingestion --diploma CLT --sem-rede-lexml   # RN-107: só as datas guardadas do LexML (sem a flag, consulta o que falta)
+uv run python -m ipsis.ingestion --diploma CP          # os 8 do Planalto (CP, CPP, CLT, CDC, CTN, ECA, CPC_1973, CC_1916) leem dados/fontes/planalto/, sem rede; --todos baixa de novo os 4 do normas.leg.br
 uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
 uv run python -m avaliacao.gerador              # regenera avaliacao/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
 uv run python -m avaliacao.rodar                # grava avaliacao/relatorios/<data>.md e resumo.json (RN-804); --comparar-com <resumo.json> falha se as indevidas subirem (RN-808)
@@ -119,8 +119,8 @@ Complementam as convenções acima. O que ainda não está no código está marc
 
 ### Camadas
 
-- **Dependências numa só direção:** `dominio` ← `base` e `citacoes` ← `validador` ← `rag` ← `api`.
-  - `ingestao` só escreve a base e não é importada pelo resto. Utilitários de que outros módulos precisam, como a data no fuso do Brasil, ficam em módulos neutros na raiz do pacote (`clock.py`, `official_sources.py`, `environment.py`). Um teste (`tests/test_layers.py`) barra import na direção errada.
+- **Dependências numa só direção:** `domain` ← `base` e `citations` ← `validator` ← `rag` ← `api`.
+  - `ingestion` só escreve a base e não é importada pelo resto. Utilitários de que outros módulos precisam, como a data no fuso do Brasil, ficam em módulos neutros na raiz do pacote (`clock.py`, `official_sources.py`, `environment.py`). Um teste (`tests/test_layers.py`) barra import na direção errada.
   - Nada em `src/` importa de `api`. A `avaliacao` não importa função privada (`_nome`) de nenhum módulo.
 - **Montagem num só lugar.** Índice, validador, busca e clientes de LLM são ligados em `ipsis/assembly.py`, usado pela API, pela avaliação, pelas linhas de base e por `ipsis.rag`. Ninguém monta o validador à mão fora dela, salvo os testes.
 - **Interfaces como `Protocol`:** `RepositorioBase`, `ConsultaNormas`, `BuscaAfirmacao`, `ModeloDeTexto` e `ExtratorLLM`. Quem usa recebe a interface no construtor, e os testes passam versões falsas, compartilhadas no `conftest.py`.
@@ -157,7 +157,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 - **Limites da ferramenta:** linha de até 100 colunas, ruff com as regras do `pyproject.toml` e mypy estrito em `src/` e `avaliacao/`.
 - **Funções curtas.** Uma função com complexidade acima de 15 é dividida. Quando a regra tem passos numerados, cada passo vira uma função ou um método com o número na docstring. O ruff passa a barrar isso (C901) depois da refatoração *(fase 6)*.
 - **Módulo grande vira pacote** por responsabilidade, como tokenizador, rótulos, anotações, tabelas e conversor no adaptador do Planalto *(refatoração, fase 4)*.
-- **Textos ao usuário** ficam em `api/textos.py`, `validador/explicacoes.py` e `frontend/src/textos.ts`, nunca espalhados pelo código.
+- **Textos ao usuário** ficam em `api/textos.py`, `validator/explicacoes.py` e `frontend/src/textos.ts`, nunca espalhados pelo código.
 
 ### Testes
 
@@ -209,9 +209,11 @@ Os valores de enum gravados em dados, como `VIGENTE` e `ARTIGO`, continuam como 
   - os testes passam;
   - a avaliação fica igual: mesmo `resumo.json`, exceto as latências, e 0 correções indevidas;
   - a base reconstruída (`--usar-cache` nos 4 do normas.leg.br e as fontes locais nos 8 do Planalto) sai idêntica byte a byte.
-- **Revisão:** fases que tocam `base/`, `citacoes/` ou `validador/` passam pelo revisor-rn.
+- **Revisão:** fases que tocam `base/`, `citations/` ou `validator/` passam pelo revisor-rn.
 - **Um PR por fase.**
 - **Tradução para o inglês na mesma fase.** Cada fase traduz os módulos que toca, seguindo o glossário. A renomeação de pacotes (`dominio` → `domain`, `citacoes` → `citations`, `validador` → `validator`…) vai num commit separado dentro do PR, para a revisão ver a refatoração sem o ruído do rename, e atualiza no mesmo PR o `CLAUDE.md`, os caminhos em `.claude/` (permissões, hook, revisor-rn, skills) e o CI. Os nomes de teste mantêm o prefixo da RN, com o resto em inglês: `test_rn402_3b_quoted_text_in_another_article_corrects`.
+
+Antes da onda de fases em paralelo, um PR só com a renomeação dos pacotes (`dominio` → `domain`, `ingestao` → `ingestion`, `citacoes` → `citations`, `validador` → `validator`; concluído em 04/12/2026). Os módulos dentro deles e o pacote `avaliacao` mudam de nome na fase que os traduz.
 
 1. **Camadas e montagem** *(concluída em 04/12/2026)*: `ipsis/assembly.py`; data no fuso do Brasil fora de `ingestao`; tipos comuns da ingestão em `ingestao/common.py`; cache do LexML em `base/lexml.py`; uma só contagem por estado; a ordem da RN-101 vem de `base/diplomas_rn.py`.
 2. **API em módulos:** middlewares, serialização e rotas (`APIRouter`) em arquivos próprios; o detalhe de cada dispositivo montado uma vez por requisição.
@@ -220,15 +222,15 @@ Os valores de enum gravados em dados, como `VIGENTE` e `ARTIGO`, continuam como 
 5. **Extração:** os passos de `_extrair_paragrafo` viram métodos.
 6. **Testes e lint:** índice de sessão; uma só `ConsultaFalsa`; helper de log da RN-701 com teste; C901 com máximo de 15.
 7. **Frontend:** tipos gerados do OpenAPI; `Perguntar` com `useReducer` e um hook para o SSE.
-8. **Tradução do que sobrar:** módulos que nenhuma fase tocou (`ingestao/arvore_normas.py`, `avaliacao/gerador/`, `rag/`, `llm/` e afins) e o código do frontend.
+8. **Tradução do que sobrar:** módulos que nenhuma fase tocou (`ingestion/arvore_normas.py`, `avaliacao/gerador/`, `rag/`, `llm/` e afins) e o código do frontend.
 
 Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e adotar um framework de LLM.
 
 ## Como trabalhar aqui
 
-- Antes de mexer em `citacoes/` ou `validador/`, leia a seção correspondente das RN.
+- Antes de mexer em `citations/` ou `validator/`, leia a seção correspondente das RN.
 - Escreva o teste primeiro, citando a RN.
-- Antes de dar uma tarefa por concluída, rode `pytest` e o lint. Se mexeu em `base/`, `citacoes/` ou `validador/`, rode também `avaliacao.rodar`: a contagem de correções indevidas não pode subir.
+- Antes de dar uma tarefa por concluída, rode `pytest` e o lint. Se mexeu em `base/`, `citations/` ou `validator/`, rode também `avaliacao.rodar`: a contagem de correções indevidas não pode subir.
 - Se precisar de um exemplo de texto legal, consulte a base ou rode a ingestão. Não digite.
 - Ao concluir uma etapa da ordem acima, atualize "Estado atual".
 - **Cada etapa vira um PR** para `main` (pedido do usuário em 04/12/2026), com o resumo da etapa, as RN cobertas, os números da avaliação e as decisões tomadas. Vale também para cada fase da refatoração e para mudanças avulsas, como os provedores de LLM.
@@ -239,7 +241,7 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
 
 - **`/proxima-etapa`** retoma a próxima etapa da "Ordem de implementação" a partir do "Estado atual".
 - **`/implementar-rn RN-xxx`** implementa uma regra com teste primeiro.
-- **Subagente `revisor-rn`**: use-o antes de dar por concluída qualquer mudança em `base/`, `citacoes/` ou `validador/`. Ele revisa o diff contra as RN sem ter escrito o código.
+- **Subagente `revisor-rn`**: use-o antes de dar por concluída qualquer mudança em `base/`, `citations/` ou `validator/`. Ele revisa o diff contra as RN sem ter escrito o código.
 - **Permissões** (`.claude/settings.json`): editar `docs/regras-de-negocio.md`, `dados/base/` ou `backend/avaliacao/dados/` sempre pede confirmação, porque a especificação muda só por decisão de produto, a base só pela ingestão e os rótulos-ouro só pela mão de uma pessoa. Ler `.env` é bloqueado.
 - **Hook de formatação**: depois de cada edição em `.py` dentro de `backend/`, roda `ruff format` e `ruff check --fix` no arquivo e devolve os erros que sobrarem. Não faz nada enquanto `backend/pyproject.toml` não existir.
 
@@ -265,13 +267,13 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
   - Pendentes: respostas reais de LLMs e peças sancionadas (RN-802, precisam de rotulagem humana); regenerar o conjunto depois da 2b.
   - Próximo passo: etapa 4 (extração e normalização, RN-2xx e RN-3xx).
 - 01/12/2026: **Etapa 4 concluída** (extração e normalização, RN-201 a RN-208 e RN-301 a RN-305). Detalhes em `docs/memoria/etapa-4.md`.
-  - `ipsis.citacoes`: `extrair_por_regra`/`extrair` (regras primeiro; LLM injetado por `ExtratorLLM`, só nas frases com indício não reconhecido) e `normalizar` → `CitacaoNormalizada` (diploma, norma por número, apelido desconhecido, ID canônico, RN-304/305).
+  - `ipsis.citations`: `extrair_por_regra`/`extrair` (regras primeiro; LLM injetado por `ExtratorLLM`, só nas frases com indício não reconhecido) e `normalizar` → `CitacaoNormalizada` (diploma, norma por número, apelido desconhecido, ID canônico, RN-304/305).
   - Decisões do usuário: itens de lista/intervalo e aspas ambíguas ficam sem texto citado; lei sem ano só resolve se for única nas RN-101/102; parágrafo = quebra de linha; apelido solto precisa de maiúscula.
   - Ida e volta: todo dispositivo da base, nas três formas, volta ao mesmo ID; recall da extração no conjunto injetado = 100%.
   - Pendentes: cliente LLM real (etapa 7); recall em texto livre depende das respostas de LLM rotuladas (RN-802).
   - Próximo passo: etapa 5 (validador e correção, script de avaliação e CI). O validador canoniza `.cpt` (`base.ids.canonizar_id`).
 - 02/12/2026: RN v1.5. **Etapa 5 concluída** (validador e correção, RN-401 a RN-407 e RN-501 a RN-506; avaliação RN-804/805; CI RN-808). Detalhes em `docs/memoria/etapa-5.md`.
-  - `ipsis.validador`: `Validador(IndiceBase(repo), ConsultaNormas, Config)`, com os passos da RN-402 em ordem, o bloqueio por bloco e as explicações por template. `ConsultaNormasLexml` fica em `ipsis.base.lexml`.
+  - `ipsis.validator`: `Validador(IndiceBase(repo), ConsultaNormas, Config)`, com os passos da RN-402 em ordem, o bloqueio por bloco e as explicações por template. `ConsultaNormasLexml` fica em `ipsis.base.lexml`.
   - RN v1.5 (decisões do usuário): diploma não ingerido vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA; 3a exige que o texto bata com a leitura alternativa; 5c exige o mínimo de palavras; métrica do T5 = M ÷ maior lado; hierarquia impossível com as duas leituras na base vira T7 DIVERGENTE, salvo se o texto citado decidir.
   - Avaliação: 440/440 iguais ao ouro, 75 correções e 0 indevidas. Isso mede a coerência com as RN, porque o conjunto vem do gerador. O CI compara o `portao_rn808` com o branch de destino.
   - Pendentes: aplicar as correções ao texto (etapa 6); regeneração e busca semântica nos candidatos (etapa 7); LexML para LC e DL; o "6º da CF" em lista mista vira genérica (extração).
@@ -333,6 +335,7 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
   - Novos, em inglês: `ipsis/assembly.py` (raiz de composição), `environment.py` (antes `api/ambiente.py`), `clock.py`, `official_sources.py`, `ingestao/common.py`; `count_by_state` e `RN_101_ORDER`. `tests/test_layers.py` barra dependência na direção errada.
   - Sem mudança de comportamento: avaliação igual (440/440, 75 correções, 0 indevidas) e base reconstruída idêntica byte a byte à do código anterior. Testes: 821 no backend.
   - Achado: a base versionada está defasada em metadados (data de coleta dos 4 diplomas do normas.leg.br e campos novos do relatório); os dispositivos estão iguais. Fica para um PR próprio.
+- 04/12/2026: **refatoração, renomeação dos pacotes** (onda B): `ipsis.dominio` → `ipsis.domain`, `ipsis.ingestao` → `ipsis.ingestion`, `ipsis.citacoes` → `ipsis.citations`, `ipsis.validador` → `ipsis.validator`, com os imports, os comandos (`python -m ipsis.ingestion`) e os caminhos em `.claude/`. Só renomeação: os módulos internos, o pacote `avaliacao`, as chaves JSON e os dados não mudaram. Avaliação e base iguais.
 
 ## Fora de escopo agora
 

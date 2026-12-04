@@ -3,9 +3,9 @@ no resultado)."""
 
 from dataclasses import dataclass, replace
 
-from ipsis.citacoes.escrita import escrever_id
-from ipsis.dominio import Aviso, EstadoCitacao, ResultadoValidacao, TipoErro
-from ipsis.validador.explicacoes import Motivo, explicar
+from ipsis.citations.escrita import escrever_id
+from ipsis.domain import Aviso, EstadoCitacao, ResultadoValidacao, TipoErro
+from ipsis.validator.explicacoes import Motivo, explicar
 
 
 @dataclass(frozen=True, slots=True)

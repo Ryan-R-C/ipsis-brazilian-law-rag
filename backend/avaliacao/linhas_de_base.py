@@ -25,11 +25,11 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from ipsis.dominio import EstadoCitacao, ResultadoValidacao
+from ipsis.domain import EstadoCitacao, ResultadoValidacao
 from ipsis.llm import Mensagem, Precos, Uso
 from ipsis.rag.assistente import Assistente, Final
-from ipsis.validador.indice import IndiceBase
-from ipsis.validador.validador import frase_da_afirmacao
+from ipsis.validator.indice import IndiceBase
+from ipsis.validator.validador import frase_da_afirmacao
 
 DIR_AVALIACAO = Path(__file__).resolve().parent
 PERGUNTAS = DIR_AVALIACAO / "dados" / "perguntas.jsonl"

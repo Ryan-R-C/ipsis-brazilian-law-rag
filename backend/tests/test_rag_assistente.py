@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from ipsis.config import Config
-from ipsis.dominio import EstadoCitacao
+from ipsis.domain import EstadoCitacao
 from ipsis.llm import Mensagem
 from ipsis.rag.assistente import (
     Assistente,
@@ -21,8 +21,8 @@ from ipsis.rag.assistente import (
     Texto,
 )
 from ipsis.rag.busca import BuscaHibrida, texto_do_artigo
-from ipsis.validador.indice import IndiceBase
-from ipsis.validador.validador import Validador
+from ipsis.validator.indice import IndiceBase
+from ipsis.validator.validador import Validador
 from tests.test_validador import F_ART1, F_ART1_INC1, ConsultaFalsa, _repo
 
 C = EstadoCitacao

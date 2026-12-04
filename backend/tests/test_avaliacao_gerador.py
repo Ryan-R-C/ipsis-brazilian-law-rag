@@ -26,7 +26,7 @@ from ipsis.base.lexml import (
     interpretar,
     urn_lei,
 )
-from ipsis.dominio import Dispositivo, EstadoCitacao, NivelDispositivo, StatusDispositivo, TipoErro
+from ipsis.domain import Dispositivo, EstadoCitacao, NivelDispositivo, StatusDispositivo, TipoErro
 
 V, R = StatusDispositivo.VIGENTE, StatusDispositivo.REVOGADO
 

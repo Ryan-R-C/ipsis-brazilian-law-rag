@@ -1,5 +1,5 @@
-"""Package dependencies go one way (CLAUDE.md, coding standards): `dominio` ← `base` and
-`citacoes` ← `validador` ← `rag` ← `api`; `ipsis.assembly` is the only composition root."""
+"""Package dependencies go one way (CLAUDE.md, coding standards): `domain` ← `base` and
+`citations` ← `validator` ← `rag` ← `api`; `ipsis.assembly` is the only composition root."""
 
 import ast
 from pathlib import Path
@@ -11,14 +11,14 @@ EVALUATION = Path(__file__).resolve().parents[1] / "avaliacao"
 
 # Package → packages of `ipsis` it must not import (directly or lazily).
 FORBIDDEN = {
-    "dominio": {"base", "citacoes", "validador", "rag", "api", "llm", "ingestao", "environment"},
-    "base": {"citacoes", "validador", "rag", "api", "llm", "ingestao", "environment"},
-    "citacoes": {"validador", "rag", "api", "ingestao", "environment"},
+    "domain": {"base", "citations", "validator", "rag", "api", "llm", "ingestion", "environment"},
+    "base": {"citations", "validator", "rag", "api", "llm", "ingestion", "environment"},
+    "citations": {"validator", "rag", "api", "ingestion", "environment"},
     # RN-401: no clock, no settings; the date counts from the base.
-    "validador": {"rag", "api", "llm", "ingestao", "environment", "clock"},
-    "rag": {"api", "ingestao"},
-    "llm": {"validador", "rag", "api", "ingestao"},
-    "ingestao": {"citacoes", "validador", "rag", "api", "llm"},
+    "validator": {"rag", "api", "llm", "ingestion", "environment", "clock"},
+    "rag": {"api", "ingestion"},
+    "llm": {"validator", "rag", "api", "ingestion"},
+    "ingestion": {"citations", "validator", "rag", "api", "llm"},
 }
 # Only entry points (`__main__.py`, `api.main.criar_app_padrao`) may reach the composition root.
 for _package in FORBIDDEN:

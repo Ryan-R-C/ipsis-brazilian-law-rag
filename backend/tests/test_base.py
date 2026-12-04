@@ -10,7 +10,7 @@ import pytest
 from ipsis.base.arquivos import escrever_diploma, ler_blocos, ler_diplomas, ler_dispositivos
 from ipsis.base.ids import canonizar_id
 from ipsis.base.repositorio import SqliteRepositorio, data_da_base
-from ipsis.dominio import (
+from ipsis.domain import (
     BlocoAlteracao,
     Diploma,
     Dispositivo,
@@ -18,15 +18,15 @@ from ipsis.dominio import (
     StatusDispositivo,
     TipoDiploma,
 )
-from ipsis.ingestao.catalogo import CATALOGO
-from ipsis.ingestao.coleta import (
+from ipsis.ingestion.catalogo import CATALOGO
+from ipsis.ingestion.coleta import (
     CacheInvalido,
     Coleta,
     baixar,
     metadados_do_cache,
 )
-from ipsis.ingestao.common import MetadadosDivergentes
-from ipsis.ingestao.pipeline import IngestaoComErros, ingerir
+from ipsis.ingestion.common import MetadadosDivergentes
+from ipsis.ingestion.pipeline import IngestaoComErros, ingerir
 from ipsis.official_sources import UnofficialSource, require_official_source
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -284,7 +284,7 @@ def test_rn104_coleta_grava_cache_com_data_e_url(
 
         def raise_for_status(self) -> None: ...
 
-    monkeypatch.setattr("ipsis.ingestao.coleta.httpx.get", lambda *a, **k: _Resposta())
+    monkeypatch.setattr("ipsis.ingestion.coleta.httpx.get", lambda *a, **k: _Resposta())
     url = "https://normas.leg.br/api/x"
     cache = tmp_path / "X.json"
     c = baixar(url, cache, hoje=date(2026, 11, 30))

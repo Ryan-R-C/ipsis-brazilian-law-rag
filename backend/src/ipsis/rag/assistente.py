@@ -16,14 +16,14 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Protocol
 
-from ipsis.citacoes.escrita import escrever_id
-from ipsis.citacoes.extracao import ExtratorLLM, extrair_por_regra
-from ipsis.dominio import EstadoCitacao, TipoCitacao
+from ipsis.citations.escrita import escrever_id
+from ipsis.citations.extracao import ExtratorLLM, extrair_por_regra
+from ipsis.domain import EstadoCitacao, TipoCitacao
 from ipsis.llm import Mensagem, ModeloDeTexto
 from ipsis.rag.busca import texto_do_artigo
-from ipsis.validador.aplicacao import TextoVerificado
-from ipsis.validador.indice import IndiceBase
-from ipsis.validador.validador import Validador
+from ipsis.validator.aplicacao import TextoVerificado
+from ipsis.validator.indice import IndiceBase
+from ipsis.validator.validador import Validador
 
 log = logging.getLogger(__name__)
 

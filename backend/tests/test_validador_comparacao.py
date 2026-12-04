@@ -3,7 +3,7 @@
 Texto sintético, sem texto de lei (RN-806).
 """
 
-from ipsis.validador.comparacao import (
+from ipsis.validator.comparacao import (
     contar_palavras,
     normalizar_citado,
     normalizar_oficial,

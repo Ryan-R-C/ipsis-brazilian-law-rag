@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from ipsis.base.arquivos import escrever_diploma, escrever_relatorio
-from ipsis.dominio import Diploma
-from ipsis.ingestao.arvore_normas import conferir_metadados, converter_arvore
-from ipsis.ingestao.catalogo import Adaptador, EntradaCatalogo
-from ipsis.ingestao.coleta import Coleta, baixar, ler_fonte_local
-from ipsis.ingestao.common import RelatorioIngestao
-from ipsis.ingestao.planalto_html import DatasLexml, converter_planalto, metadados_normas
+from ipsis.domain import Diploma
+from ipsis.ingestion.arvore_normas import conferir_metadados, converter_arvore
+from ipsis.ingestion.catalogo import Adaptador, EntradaCatalogo
+from ipsis.ingestion.coleta import Coleta, baixar, ler_fonte_local
+from ipsis.ingestion.common import RelatorioIngestao
+from ipsis.ingestion.planalto_html import DatasLexml, converter_planalto, metadados_normas
 
 
 class IngestaoComErros(RuntimeError):

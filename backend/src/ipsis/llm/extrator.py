@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, StrictStr
 
-from ipsis.citacoes.extracao import CitacaoLLM
+from ipsis.citations.extracao import CitacaoLLM
 from ipsis.llm.cliente import ModeloDeTexto
 
 SISTEMA = """\

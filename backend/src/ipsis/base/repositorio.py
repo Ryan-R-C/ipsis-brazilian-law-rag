@@ -21,7 +21,7 @@ from ipsis.base.arquivos import (
     para_json,
 )
 from ipsis.base.ids import canonizar_id
-from ipsis.dominio import BlocoAlteracao, Diploma, Dispositivo
+from ipsis.domain import BlocoAlteracao, Diploma, Dispositivo
 
 
 def data_da_base(diplomas: Iterable[Diploma]) -> date | None:

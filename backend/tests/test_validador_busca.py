@@ -8,11 +8,11 @@ from collections.abc import Sequence
 
 import pytest
 
-from ipsis.citacoes.extracao import CitacaoLLM
+from ipsis.citations.extracao import CitacaoLLM
 from ipsis.config import Config
-from ipsis.dominio import EstadoCitacao, MetodoExtracao, TipoErro
-from ipsis.validador.indice import IndiceBase
-from ipsis.validador.validador import Validador
+from ipsis.domain import EstadoCitacao, MetodoExtracao, TipoErro
+from ipsis.validator.indice import IndiceBase
+from ipsis.validator.validador import Validador
 from tests.test_validador import F_REPETIDA, ConsultaFalsa, _repo
 
 C = EstadoCitacao
