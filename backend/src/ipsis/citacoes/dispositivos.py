@@ -43,7 +43,7 @@ class Valor:
     numero: int | None = None  # arábico
     romano: str | None = None  # letras romanas, como escritas (podem ser inválidas, RN-304)
     letra: str | None = None  # alínea
-    sufixo: str = ""  # artigo/parágrafo/inciso acrescido ("-A"), RN-302
+    sufixo: str = ""  # artigo/parágrafo/inciso acrescido ("-A"; encadeado: "M-A"), RN-302
     unico: bool = False  # parágrafo único
 
 
@@ -80,7 +80,29 @@ class Cadeia:
 # --- Expressões sobre o texto dobrado ---------------------------------------------------------
 
 _NUM = r"(?P<num>\d{1,3}(?:\.\d{3})+(?!\d)|\d+)(?P<ord>\s?[º°ª]|o(?![a-z0-9]))?"
-_SUF = r"(?:-(?P<suf>[a-z])(?![a-z0-9]))?"
+# RN-302 v1.6: o sufixo encadeado ("-M-A") é lido inteiro, para não ser cortado.
+_SUF = r"(?:[-–](?P<suf>[a-z](?:[-–][a-z])*)(?![a-z0-9]))?"
+# Resto de um sufixo encadeado que o `_SUF` não alcança, lido no texto original (RN-302 v1.6):
+# "-AB", "-1", "–A", ou com espaço ("-M - A") quando a parte seguinte é maiúscula ou número.
+_RESTO_DE_SUFIXO = re.compile(r"(?:[-–][A-Za-z0-9]+|\s?[-–]\s?(?:[A-Z]+|\d+)(?![^\W\d_]))+")
+
+
+def fim_do_sufixo(m: re.Match[str], original: str, limite: int) -> int:
+    """RN-302 v1.6: onde termina o valor, contando o resto de um sufixo encadeado."""
+    if not m.groupdict().get("suf"):
+        return m.end()
+    r = _RESTO_DE_SUFIXO.match(original, m.end(), limite)
+    return r.end() if r else m.end()
+
+
+def sufixo_lido(m: re.Match[str], original: str, fim: int) -> str:
+    """Sufixo como na RN-303 ("A"); encadeado, com hífen ("M-A")."""
+    if not m.groupdict().get("suf"):
+        return ""
+    bruto = original[m.start("suf") : fim]
+    return re.sub(r"\s+", "", bruto).replace("–", "-").upper()
+
+
 _ROM = r"(?P<rom>[ivxlcdm]+)(?![a-z0-9])"
 _VAL_ARTIGO = re.compile(_NUM + _SUF)
 _VAL_PARAGRAFO = re.compile(rf"(?:{_NUM}|{_ROM}){_SUF}")
@@ -123,10 +145,10 @@ INICIO_DE_CADEIA = re.compile(
 )
 
 
-def _valor(m: re.Match[str], nivel: Nivel, original: str) -> Valor:
+def _valor(m: re.Match[str], nivel: Nivel, original: str, fim: int) -> Valor:
     g = m.groupdict()
-    bruto = original[m.start() : m.end()]
-    sufixo = (g.get("suf") or "").upper()
+    bruto = original[m.start() : fim]
+    sufixo = sufixo_lido(m, original, fim)
     if nivel is Nivel.ALINEA:
         return Valor(bruto, letra=g["letra"])
     if g.get("rom"):
@@ -211,25 +233,28 @@ class LeitorDeDispositivo:
             return m
 
         def valor(m: re.Match[str]) -> Valor:
-            return _valor(m, nivel, self.o)
+            return _valor(m, nivel, self.o, fim_do_sufixo(m, self.o, limite))
+
+        def fim_de(m: re.Match[str]) -> int:
+            return fim_do_sufixo(m, self.o, limite)
 
         m = ler(p)
         if m is None:
             return None
         valores = [valor(m)]
-        fim = m.end()
+        fim = fim_de(m)
         if plural or solto:
             i = _INTERVALO.match(self.f, fim, limite)
             m2 = ler(i.end()) if i else None
             if m2 is not None:
-                return Unidade(nivel, [valores[0], valor(m2)], inicio, m2.end(), intervalo=True)
+                return Unidade(nivel, [valores[0], valor(m2)], inicio, fim_de(m2), intervalo=True)
             while True:
                 s = _LISTA.match(self.f, fim, limite)
                 m2 = ler(s.end()) if s else None
                 if m2 is None or (solto and self._e_diploma(m2.start(), limite)):
                     break
                 valores.append(valor(m2))
-                fim = m2.end()
+                fim = fim_de(m2)
         return Unidade(nivel, valores, inicio, fim)
 
     def cadeia(self, p: int, limite: int, *, lista_no_singular: bool = False) -> Cadeia | None:
@@ -283,6 +308,7 @@ class Segmentos:
     hierarquia_impossivel: bool = False
     romano_invalido: bool = False
     partes: list[str] = field(default_factory=list)
+    sufixo_encadeado: bool = False  # RN-302 v1.6: sem ID canônico
 
 
 def segmentos(caminho: list[tuple[Nivel, Valor]]) -> Segmentos:
@@ -292,6 +318,8 @@ def segmentos(caminho: list[tuple[Nivel, Valor]]) -> Segmentos:
     impossivel = False
     invalido = False
     profundo = max(_PROFUNDIDADE[n] for n, _ in caminho)
+    if any("-" in v.sufixo for _, v in caminho):
+        return Segmentos(None, sufixo_encadeado=True)  # RN-302 v1.6
     for nivel, v in caminho:
         if nivel is Nivel.CAPUT:
             if _PROFUNDIDADE[nivel] == profundo:  # RN-303: cpt só quando é o mais profundo

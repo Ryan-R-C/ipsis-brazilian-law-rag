@@ -1,0 +1,101 @@
+{
+  "_leia": "HTML compilado do Planalto, baixado pelo navegador do usuário em 03/12/2026 (o Planalto recusa conexão a partir da nuvem); fontes.txt é o registro original da coleta. Metadados (URN, tipo, data, situação) do normas.leg.br, coletados na mesma data. A ingestão confere o SHA-256 de cada arquivo.",
+  "diplomas": {
+    "CC_1916": {
+      "arquivo": "l3071.htm",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l3071.htm",
+      "data_coleta": "2026-12-03",
+      "sha256": "11059fbdbc3f5ed23925c4e2dc5149719bd8b6751748ec19cfb55911c104fab9",
+      "metadados": {
+        "arquivo": "CC_1916.normas.json",
+        "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:lei:1916-01-01;3071&tipo_documento=maior-detalhe",
+        "data_coleta": "2026-12-03",
+        "sha256": "2580de26dada8f454e5804d59c167a94233fadba63207723eff11b5dfca24f43"
+      }
+    },
+    "CDC": {
+      "arquivo": "l8078compilado.htm",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm",
+      "data_coleta": "2026-12-03",
+      "sha256": "1b3aa7cffab07581690e6a6f7f599f216c6f6a4a23d395e2b9725992231d02ad",
+      "metadados": {
+        "arquivo": "CDC.normas.json",
+        "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:lei:1990-09-11;8078&tipo_documento=maior-detalhe",
+        "data_coleta": "2026-12-03",
+        "sha256": "65440a603f5b1732a76d235f976fd75ed1eb3f13738a824d254547cd43b60042"
+      }
+    },
+    "CLT": {
+      "arquivo": "del5452compilado.htm",
+      "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm",
+      "data_coleta": "2026-12-03",
+      "sha256": "9d8de5e3d9292b1e217ac0e41c9449ff267ad48228095f1ee05ef2799c6ec2d6",
+      "metadados": {
+        "arquivo": "CLT.normas.json",
+        "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:decreto.lei:1943-05-01;5452&tipo_documento=maior-detalhe",
+        "data_coleta": "2026-12-03",
+        "sha256": "42c0906483ae11694d528bd53f576e0731771f488a24cd3f3983fde533d61ae4"
+      }
+    },
+    "CP": {
+      "arquivo": "del2848compilado.htm",
+      "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del2848compilado.htm",
+      "data_coleta": "2026-12-03",
+      "sha256": "c027acedf2ecde546ca53c3fb43d772d0efc768dd00852a8ec32423ac80e84dc",
+      "metadados": {
+        "arquivo": "CP.normas.json",
+        "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:decreto.lei:1940-12-07;2848&tipo_documento=maior-detalhe",
+        "data_coleta": "2026-12-03",
+        "sha256": "a2c50b67da4a589bfe8f57e58a56752540f334187b0136a14edef89808b15d88"
+      }
+    },
+    "CPC_1973": {
+      "arquivo": "l5869.htm",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l5869.htm",
+      "data_coleta": "2026-12-03",
+      "sha256": "e84cd694c848ce40d7a3c19d0a3655164227842a7240d49467bd77b61e4f46ca",
+      "metadados": {
+        "arquivo": "CPC_1973.normas.json",
+        "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:lei:1973-01-11;5869&tipo_documento=maior-detalhe",
+        "data_coleta": "2026-12-03",
+        "sha256": "d315656b034a0f29c5bc45868f447eda5958e5e6fbff8ee5789830a82872474c"
+      }
+    },
+    "CPP": {
+      "arquivo": "del3689compilado.htm",
+      "url": "https://www.planalto.gov.br/ccivil_03/decreto-lei/del3689compilado.htm",
+      "data_coleta": "2026-12-03",
+      "sha256": "3acb56ef75febba36a2b5dc125e76c2f1ca152e92f4565f1b0e4e054eae5e4fa",
+      "metadados": {
+        "arquivo": "CPP.normas.json",
+        "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:decreto.lei:1941-10-03;3689&tipo_documento=maior-detalhe",
+        "data_coleta": "2026-12-03",
+        "sha256": "63e44fcf2c4e5062378295c43eafc1404f776af20dabc6e37faf00f33cfe6b74"
+      }
+    },
+    "CTN": {
+      "arquivo": "l5172compilado.htm",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm",
+      "data_coleta": "2026-12-03",
+      "sha256": "aa2ba33d52226dacb8a95e698c9f94264be3a5bfc7aa7dfab85d8f08e4c74f6b",
+      "metadados": {
+        "arquivo": "CTN.normas.json",
+        "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:lei:1966-10-25;5172&tipo_documento=maior-detalhe",
+        "data_coleta": "2026-12-03",
+        "sha256": "f7dd5997ef5a438e3810e9cec3e602045fb057e690de0bfefd3d37e361d4107a"
+      }
+    },
+    "ECA": {
+      "arquivo": "l8069compilado.htm",
+      "url": "https://www.planalto.gov.br/ccivil_03/leis/l8069compilado.htm",
+      "data_coleta": "2026-12-03",
+      "sha256": "0895ae15295196bdacf6ccfc9a530505e885dbc9f1a3c5c4e368d05363f6acee",
+      "metadados": {
+        "arquivo": "ECA.normas.json",
+        "url": "https://normas.leg.br/api/public/normas?urn=urn:lex:br:federal:lei:1990-07-13;8069&tipo_documento=maior-detalhe",
+        "data_coleta": "2026-12-03",
+        "sha256": "84eef19bcbbd66aa31531e5d128cd10aafa5d79bcd86833e9599ec27eaf96586"
+      }
+    }
+  }
+}

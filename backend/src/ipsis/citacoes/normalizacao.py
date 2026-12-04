@@ -29,6 +29,8 @@ class CitacaoNormalizada:
     # Dispositivo escrito que não se lê como um dispositivo (ex.: vindo do LLM): na dúvida,
     # DIVERGENTE (RN-503). A extração por regra não produz esse caso.
     dispositivo_ilegivel: bool = False
+    # RN-302 v1.6: sufixo encadeado ("art. 359-M-A"), sem ID na RN-303 (RN-402: FORA_DA_BASE).
+    sufixo_encadeado: bool = False
 
     @property
     def dispositivo_id(self) -> str | None:
@@ -43,9 +45,10 @@ class CitacaoNormalizada:
         return f"{self.diploma_id}:{self.caminho_alternativo}"
 
 
-def ler_dispositivo(escrito: str) -> tuple[str | None, str | None, bool, bool] | None:
+def ler_dispositivo(escrito: str) -> tuple[str | None, str | None, bool, bool, bool] | None:
     """Lê um `dispositivo_escrito` de um só dispositivo. Devolve (caminho, alternativo,
-    hierarquia impossível, romano inválido), ou None se não for um dispositivo reconhecível."""
+    hierarquia impossível, romano inválido, sufixo encadeado), ou None se não for um
+    dispositivo reconhecível."""
     texto = escrito.strip()
     leitor = LeitorDeDispositivo(dobrar(texto), texto)
     cadeia = leitor.cadeia(0, len(texto))
@@ -55,7 +58,7 @@ def ler_dispositivo(escrito: str) -> tuple[str | None, str | None, bool, bool] |
     if len(caminhos) != 1:
         return None
     s = segmentos(caminhos[0])
-    return s.caminho, s.alternativo, s.hierarquia_impossivel, s.romano_invalido
+    return s.caminho, s.alternativo, s.hierarquia_impossivel, s.romano_invalido, s.sufixo_encadeado
 
 
 def normalizar(citacao: Citacao, *, hoje: date | None = None) -> CitacaoNormalizada:
@@ -73,11 +76,12 @@ def normalizar(citacao: Citacao, *, hoje: date | None = None) -> CitacaoNormaliz
     lido = ler_dispositivo(citacao.dispositivo_escrito)
     if lido is None:
         return replace(base, dispositivo_ilegivel=True)
-    caminho, alternativo, impossivel, invalido = lido
+    caminho, alternativo, impossivel, invalido, encadeado = lido
     return replace(
         base,
         caminho=caminho,
         caminho_alternativo=alternativo,
         hierarquia_impossivel=impossivel,
         romano_invalido=invalido,
+        sufixo_encadeado=encadeado,
     )

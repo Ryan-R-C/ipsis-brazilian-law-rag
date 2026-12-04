@@ -272,7 +272,8 @@ class Armadilhas:
     """Trechos de `palavras` palavras, em ordem estável.
 
     - `repetidos`: (trecho, dispositivos) — o trecho está, pela normalização leve, no texto
-      próprio de dois ou mais dispositivos vigentes na linha, sem relação de ascendência entre
+      próprio de dois ou mais dispositivos vigentes na linha (fora de diploma revogado), sem
+      relação de ascendência entre
       eles, e em nenhum bloco de alteração (pela normalização forte). RN-406: não há "exatamente
       um" dispositivo.
     - `em_blocos`: (trecho, dispositivo) — o trecho é único entre os dispositivos (forte), está
@@ -288,7 +289,9 @@ class Armadilhas:
 def _achar_armadilhas(ix: IndiceBase, palavras: int) -> Armadilhas:
     por_trecho: dict[str, dict[str, str]] = defaultdict(dict)  # leve -> {id: trecho bruto}
     for id_, d in ix.dispositivos.items():
-        if not ix.vigente_na_linha(id_):
+        # RN-406: só conta dispositivo vigente na linha e fora de diploma revogado (RN-102); a
+        # cópia de um texto no CC/1916 ou no CPC/1973 não torna o trecho ambíguo.
+        if not ix.vigente_na_linha(id_) or id_.split(":")[0] in ix.diplomas_revogados:
             continue
         ws = d.texto.split()
         for k in range(len(ws) - palavras + 1):

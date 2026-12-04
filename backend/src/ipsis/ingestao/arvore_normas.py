@@ -167,6 +167,25 @@ class RelatorioIngestao:
     deslocados: list[str] = field(default_factory=list)
     mp_repetidas_pela_lei: list[str] = field(default_factory=list)
     em_blocos_de_alteracao: list[str] = field(default_factory=list)
+    # Só no adaptador do Planalto (etapa 2b): rótulo repetido (vale a última ocorrência) e
+    # linhas da página que não são dispositivo, por categoria.
+    rotulos_repetidos: list[str] = field(default_factory=list)
+    linhas_fora_de_dispositivo: dict[str, int] = field(default_factory=dict)
+    vigentes_sem_texto: list[str] = field(default_factory=list)
+    rotulos_corrigidos: list[str] = field(default_factory=list)
+    artigos_ausentes: list[int] = field(default_factory=list)
+    # Dispositivos que faltam na sequência dos irmãos (inciso, parágrafo, alínea, item).
+    lacunas_de_sequencia: list[str] = field(default_factory=list)
+    # Rótulo sem ID na RN-303 (ex.: sufixo duplo "359-M-A"): fica fora com os filhos.
+    rotulos_fora_da_rn303: list[str] = field(default_factory=list)
+    # Dispositivos seguidos de tabela (ver `planalto_html.SEM_ROTULO`): a tabela fica fora.
+    tabelas_fora: list[str] = field(default_factory=list)
+    # RN-105 v1.7: dispositivos postos pela fonte numa hierarquia fora da RN-303 (ex.: incisos
+    # dentro de uma alínea), guardados no nível mais próximo: ID na base → posição na fonte.
+    estrutura_fora_do_padrao: dict[str, str] = field(default_factory=dict)
+    # Informativo, não é lacuna: dispositivos cuja anotação de restauração leva à redação
+    # original (RN-107: campos vazios). Ver `planalto_html.RESTAURACOES`.
+    redacao_original_restaurada: int = 0
     erros: list[str] = field(default_factory=list)
 
 

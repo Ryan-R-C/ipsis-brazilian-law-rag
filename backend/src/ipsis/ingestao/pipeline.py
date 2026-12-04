@@ -13,7 +13,8 @@ from ipsis.ingestao.arvore_normas import (
     converter_arvore,
 )
 from ipsis.ingestao.catalogo import Adaptador, EntradaCatalogo
-from ipsis.ingestao.coleta import Coleta, baixar
+from ipsis.ingestao.coleta import Coleta, baixar, ler_fonte_local
+from ipsis.ingestao.planalto_html import converter_planalto, metadados_normas
 
 
 class IngestaoComErros(RuntimeError):
@@ -44,17 +45,25 @@ def ingerir(
     baixador: Baixador = baixar,
     *,
     usar_cache: bool = False,
+    dir_fontes: Path | None = None,
 ) -> RelatorioIngestao:
     """Reconstrói um diploma na base.
 
     Metadados divergentes (RN-103) ou erros no relatório interrompem antes de gravar a base.
+    Os diplomas do Planalto (etapa 2b) vêm de `dir_fontes`, sem rede.
     """
-    if entrada.adaptador is not Adaptador.ARVORE_NORMAS:
-        raise NotImplementedError(f"adaptador {entrada.adaptador} ainda não implementado")
-
-    coleta = baixador(entrada.url, dir_cache / f"{entrada.id}.json", usar_cache=usar_cache)
-    resultado = converter_arvore(json.loads(coleta.conteudo), entrada)
-    conferir_metadados(resultado.metadados, entrada)
+    if entrada.adaptador is Adaptador.HTML_PLANALTO:
+        if dir_fontes is None:
+            raise ValueError(f"{entrada.id}: fonte local exigida (dados/fontes/planalto)")
+        fonte = ler_fonte_local(dir_fontes, entrada.id, entrada.url)
+        coleta = fonte.texto
+        meta_fonte = metadados_normas(json.loads(fonte.metadados.conteudo))
+        conferir_metadados(meta_fonte, entrada)
+        resultado = converter_planalto(coleta.conteudo, entrada, meta_fonte)
+    else:
+        coleta = baixador(entrada.url, dir_cache / f"{entrada.id}.json", usar_cache=usar_cache)
+        resultado = converter_arvore(json.loads(coleta.conteudo), entrada)
+        conferir_metadados(resultado.metadados, entrada)
     if resultado.relatorio.erros:
         # Faltar um dispositivo vigente abriria caminho para correção indevida (RN-402, 3b).
         escrever_relatorio(dir_base, entrada.id, _relatorio(resultado.relatorio, coleta))

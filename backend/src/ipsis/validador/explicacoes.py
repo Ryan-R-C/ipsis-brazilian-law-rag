@@ -17,6 +17,8 @@ class Motivo(StrEnum):
     T9 = "T9"  # 1e
     DIPLOMA_REVOGADO = "DIPLOMA_REVOGADO"  # 2
     FORA_NAO_INGERIDO = "FORA_NAO_INGERIDO"  # v1.5
+    FORA_SEM_ID = "FORA_SEM_ID"  # v1.6: sufixo encadeado (RN-302)
+    FORA_ESTRUTURA = "FORA_ESTRUTURA"  # v1.7: estrutura fora do padrão (RN-105)
     ILEGIVEL = "ILEGIVEL"  # RN-503
     ROMANO_INVALIDO = "ROMANO_INVALIDO"  # RN-304
     T7 = "T7"  # 3a
@@ -25,6 +27,9 @@ class Motivo(StrEnum):
     T3 = "T3"  # 3b, 5b
     T4 = "T4"  # 3b, 5b
     BLOQUEIO_BLOCO = "BLOQUEIO_BLOCO"
+    BLOQUEIO_ESTRUTURA = "BLOQUEIO_ESTRUTURA"  # v1.6 (RN-105)
+    T7_ESTRUTURA = "T7_ESTRUTURA"  # v1.7: 3a para dispositivo listado (RN-105)
+    T7_ESTRUTURA_DUAS = "T7_ESTRUTURA_DUAS"  # v1.7: as duas leituras, a correta listada
     T4_DIPLOMA_REVOGADO = "T4_DIPLOMA_REVOGADO"  # 3c
     T2 = "T2"  # 3d
     T6 = "T6"  # 4
@@ -51,6 +56,14 @@ _TEMPLATES: dict[Motivo, str] = {
     Motivo.DIPLOMA_REVOGADO: "{diploma} está revogado: o dispositivo citado não é texto vigente.",
     Motivo.FORA_NAO_INGERIDO: "{diploma} ainda não foi carregado na base do Ipsis; a citação "
     "não foi conferida.",
+    Motivo.FORA_SEM_ID: "O dispositivo citado tem uma numeração que a base do Ipsis não "
+    "representa; a citação não foi conferida.",
+    Motivo.FORA_ESTRUTURA: "Na fonte oficial, a estrutura deste dispositivo não segue o padrão "
+    "da base do Ipsis; a citação não foi conferida.",
+    Motivo.T7_ESTRUTURA: "O dispositivo citado não existe; a leitura em outro nível seria {novo}, "
+    "mas a estrutura dele na fonte oficial não segue o padrão da base. Sem correção.",
+    Motivo.T7_ESTRUTURA_DUAS: "O texto citado é de {novo}, lido em outro nível, mas a estrutura "
+    "desse dispositivo na fonte oficial não segue o padrão da base. Sem correção.",
     Motivo.ILEGIVEL: "Não foi possível ler o dispositivo citado; a citação não foi conferida.",
     Motivo.ROMANO_INVALIDO: "O número romano do dispositivo citado é inválido.",
     Motivo.T7: "Nível do dispositivo trocado (parágrafo e inciso). Corrigido para {novo}.",
@@ -64,6 +77,8 @@ _TEMPLATES: dict[Motivo, str] = {
     "citado: {novo}. Confira se o argumento se sustenta com ele.",
     Motivo.BLOQUEIO_BLOCO: "O texto citado é de {novo}, mas também aparece em texto de outra "
     "norma reproduzido na base. Sem correção.",
+    Motivo.BLOQUEIO_ESTRUTURA: "O texto citado é de {novo}, mas a estrutura desse dispositivo "
+    "na fonte oficial não segue o padrão da base. Sem correção.",
     Motivo.T4_DIPLOMA_REVOGADO: "O texto citado é de diploma revogado ({diploma}).",
     Motivo.T2: "O dispositivo citado não existe no diploma.",
     Motivo.T6: "O dispositivo citado está revogado ou vetado.",

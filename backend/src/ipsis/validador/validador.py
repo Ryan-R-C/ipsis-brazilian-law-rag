@@ -33,7 +33,7 @@ from ipsis.dominio import ResultadoValidacao as Resultado
 from ipsis.validador.aplicacao import TextoVerificado, aplicar_correcoes
 from ipsis.validador.comparacao import contar_palavras, normalizar_citado, similaridade
 from ipsis.validador.explicacoes import LIMITE, Motivo, explicar
-from ipsis.validador.indice import IndiceBase
+from ipsis.validador.indice import IndiceBase, segmentos_sem_ordem
 
 log = logging.getLogger(__name__)
 
@@ -145,6 +145,25 @@ class Validador:
                 avisos=(Aviso.VERIFICACAO_INCOMPLETA,),
                 explicacao=explicar(Motivo.FORA_NAO_INGERIDO, diploma=n.diploma_id),
             )
+        if n.sufixo_encadeado:  # v1.6: dispositivo sem ID canônico (RN-302)
+            return Resultado(
+                c,
+                FORA_DA_BASE,
+                avisos=(Aviso.VERIFICACAO_INCOMPLETA,),
+                explicacao=explicar(Motivo.FORA_SEM_ID),
+            )
+        if n.caminho is not None:  # v1.7: citação de estrutura fora do padrão (RN-105)
+            citado_id = canonizar_id(f"{n.diploma_id}:{n.caminho}")
+            if (
+                citado_id in self.indice.estrutura_fora_do_padrao
+                or segmentos_sem_ordem(citado_id) in self.indice.posicoes_na_fonte
+            ):
+                return Resultado(
+                    c,
+                    FORA_DA_BASE,
+                    avisos=(Aviso.VERIFICACAO_INCOMPLETA,),
+                    explicacao=explicar(Motivo.FORA_ESTRUTURA),
+                )
         citado = normalizar_citado(c.texto_citado) if c.texto_citado else ""
         if n.romano_invalido:  # RN-304
             return self._divergente(
@@ -204,9 +223,20 @@ class Validador:
             explicacao=explicar(Motivo.T9, candidatos=bool(candidatos)),
         )
 
-    def _t7(self, c: Citacao, alternativa: str) -> Resultado:
-        """RN-402, passo 3a (v1.5): T7 para a leitura no nível correto."""
+    def _t7(self, c: Citacao, alternativa: str, escrito_existe: bool = False) -> Resultado:
+        """RN-402, passo 3a (v1.5): T7 para a leitura no nível correto. v1.7: leitura listada
+        como de estrutura fora do padrão (RN-105) não corrige."""
         novo = escrever_id(alternativa)
+        if alternativa in self.indice.estrutura_fora_do_padrao:
+            return Resultado(
+                c,
+                DIVERGENTE,
+                (TipoErro.T7,),
+                candidatos=(alternativa,),
+                explicacao=explicar(
+                    Motivo.T7_ESTRUTURA_DUAS if escrito_existe else Motivo.T7_ESTRUTURA, novo=novo
+                ),
+            )
         if self.indice.vigente_na_linha(alternativa):
             return Resultado(
                 c,
@@ -239,7 +269,7 @@ class Validador:
             )
             bate_escrito = bool(citado) and self.indice.achar_em(dispositivo_id, citado) is not None
             if bate_alternativa and not bate_escrito:
-                return self._t7(c, alternativa)
+                return self._t7(c, alternativa, escrito_existe=True)
             if bate_escrito and not bate_alternativa:
                 return None
         return Resultado(
@@ -374,7 +404,8 @@ class Validador:
         return alternativa
 
     def _corrigir_por_texto(self, n: CitacaoNormalizada, achado: str, citado: str) -> Resultado:
-        """RN-402, passos 3b e 5b, com o bloqueio por bloco de alteração (v1.4)."""
+        """RN-402, passos 3b e 5b, com o bloqueio por bloco de alteração (v1.4) e por estrutura
+        fora do padrão (v1.6 e v1.7)."""
         c = n.citacao
         erro = (
             TipoErro.T3
@@ -391,6 +422,17 @@ class Validador:
                 (erro,),
                 candidatos=tuple(candidatos[: self.config.max_candidatos]),
                 explicacao=explicar(Motivo.BLOQUEIO_BLOCO, novo=novo),
+            )
+        if (
+            achado in self.indice.estrutura_fora_do_padrao
+            or achado in self.indice.ancestrais_de_estrutura
+        ):  # v1.7: também o achado com descendente listado
+            return Resultado(
+                c,
+                DIVERGENTE,
+                (erro,),
+                candidatos=(achado,),
+                explicacao=explicar(Motivo.BLOQUEIO_ESTRUTURA, novo=novo),
             )
         motivo = Motivo.T3 if erro is TipoErro.T3 else Motivo.T4
         return Resultado(

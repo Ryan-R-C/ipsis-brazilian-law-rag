@@ -17,6 +17,7 @@ from ipsis.ingestao.pipeline import IngestaoComErros, ingerir
 RAIZ = Path(__file__).resolve().parents[4]
 DIR_BASE = RAIZ / "dados" / "base"
 DIR_CACHE = RAIZ / "dados" / "cache"
+DIR_FONTES_PLANALTO = RAIZ / "dados" / "fontes" / "planalto"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,7 +32,13 @@ def main(argv: list[str] | None = None) -> int:
     codigo = 0
     for diploma_id in ids:
         try:
-            rel = ingerir(CATALOGO[diploma_id], DIR_BASE, DIR_CACHE, usar_cache=args.usar_cache)
+            rel = ingerir(
+                CATALOGO[diploma_id],
+                DIR_BASE,
+                DIR_CACHE,
+                usar_cache=args.usar_cache,
+                dir_fontes=DIR_FONTES_PLANALTO,
+            )
         except IngestaoComErros as e:
             rel = e.relatorio
             print(
@@ -49,6 +56,9 @@ def main(argv: list[str] | None = None) -> int:
             f"deslocados: {len(rel.deslocados)} | "
             f"MP repetida pela lei: {len(rel.mp_repetidas_pela_lei)} | "
             f"em blocos de alteração: {len(rel.em_blocos_de_alteracao)} | "
+            f"rótulos repetidos: {len(rel.rotulos_repetidos)} | "
+            f"vigentes sem texto: {len(rel.vigentes_sem_texto)} | "
+            f"artigos ausentes: {rel.artigos_ausentes} | "
             f"erros: {len(rel.erros)}"
         )
         for erro in rel.erros:

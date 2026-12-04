@@ -1,0 +1,51 @@
+HTML bruto do Planalto (bytes exatos como servidos), baixado pelo navegador do usuário em 2026-12-03T16:41:04.671Z.
+O servidor responde Content-Type: text/html sem charset e as páginas não declaram charset no <meta>; o Planalto historicamente usa windows-1252, então confira a decodificação.
+
+planalto/del2848compilado.htm
+  Código Penal (Decreto-Lei 2.848/1940)
+  URL: https://www.planalto.gov.br/ccivil_03/decreto-lei/del2848compilado.htm
+  bytes: 683589
+  sha256: c027acedf2ecde546ca53c3fb43d772d0efc768dd00852a8ec32423ac80e84dc
+
+planalto/del3689compilado.htm
+  Código de Processo Penal (Decreto-Lei 3.689/1941)
+  URL: https://www.planalto.gov.br/ccivil_03/decreto-lei/del3689compilado.htm
+  bytes: 908608
+  sha256: 3acb56ef75febba36a2b5dc125e76c2f1ca152e92f4565f1b0e4e054eae5e4fa
+
+planalto/del5452compilado.htm
+  CLT (Decreto-Lei 5.452/1943)
+  URL: https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm
+  bytes: 1532358
+  sha256: 9d8de5e3d9292b1e217ac0e41c9449ff267ad48228095f1ee05ef2799c6ec2d6
+
+planalto/l8078compilado.htm
+  CDC (Lei 8.078/1990)
+  URL: https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm
+  bytes: 170672
+  sha256: 1b3aa7cffab07581690e6a6f7f599f216c6f6a4a23d395e2b9725992231d02ad
+
+planalto/l5172compilado.htm
+  CTN (Lei 5.172/1966)
+  URL: https://www.planalto.gov.br/ccivil_03/leis/l5172compilado.htm
+  bytes: 289910
+  sha256: aa2ba33d52226dacb8a95e698c9f94264be3a5bfc7aa7dfab85d8f08e4c74f6b
+
+planalto/l8069compilado.htm
+  ECA (Lei 8.069/1990)
+  URL: https://www.planalto.gov.br/ccivil_03/leis/l8069compilado.htm
+  bytes: 533568
+  sha256: 0895ae15295196bdacf6ccfc9a530505e885dbc9f1a3c5c4e368d05363f6acee
+
+planalto/l5869.htm
+  CPC/1973 (Lei 5.869/1973) — revogado; esta página já é a compilada, não há arquivo "compilado" separado
+  URL: https://www.planalto.gov.br/ccivil_03/leis/l5869.htm
+  bytes: 1257987
+  sha256: e84cd694c848ce40d7a3c19d0a3655164227842a7240d49467bd77b61e4f46ca
+
+planalto/l3071.htm
+  CC/1916 (Lei 3.071/1916) — revogado; esta página já é a compilada, não há arquivo "compilado" separado
+  URL: https://www.planalto.gov.br/ccivil_03/leis/l3071.htm
+  bytes: 1389278
+  sha256: 11059fbdbc3f5ed23925c4e2dc5149719bd8b6751748ec19cfb55911c104fab9
+

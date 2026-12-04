@@ -102,3 +102,44 @@ def baixar(url: str, cache: Path, *, usar_cache: bool = False, hoje: date | None
         encoding="utf-8",
     )
     return coleta
+
+
+class FonteLocalInvalida(RuntimeError):
+    """Arquivo de `dados/fontes/` ausente, fora do manifesto ou com hash diferente."""
+
+
+@dataclass(frozen=True, slots=True)
+class FonteLocal:
+    """Texto e metadados de um diploma guardados em `dados/fontes/` (etapa 2b)."""
+
+    texto: Coleta
+    metadados: Coleta
+
+
+def _ler_local(dir_fontes: Path, registro: dict[str, str]) -> Coleta:
+    exigir_fonte_oficial(registro["url"])
+    caminho = dir_fontes / registro["arquivo"]
+    if not caminho.is_file():
+        raise FonteLocalInvalida(f"arquivo da fonte ausente: {caminho}")
+    conteudo = caminho.read_bytes()
+    if _hash(conteudo) != registro["sha256"]:
+        raise FonteLocalInvalida(f"SHA-256 não confere com o manifesto: {caminho}")
+    return Coleta(
+        registro["url"], conteudo, date.fromisoformat(registro["data_coleta"]), registro["sha256"]
+    )
+
+
+def ler_fonte_local(dir_fontes: Path, diploma_id: str, url: str) -> FonteLocal:
+    """RN-104 e RN-109: fonte coletada fora da nuvem, versionada com URL, data e SHA-256.
+
+    A URL do manifesto tem de ser a do catálogo, e o hash de cada arquivo, o registrado.
+    """
+    manifesto = json.loads((dir_fontes / "manifesto.json").read_text(encoding="utf-8"))
+    registro = manifesto["diplomas"].get(diploma_id)
+    if registro is None:
+        raise FonteLocalInvalida(f"{diploma_id} fora do manifesto de {dir_fontes}")
+    if registro["url"] != url:
+        raise FonteLocalInvalida(f"{diploma_id}: URL do manifesto difere do catálogo")
+    return FonteLocal(
+        _ler_local(dir_fontes, registro), _ler_local(dir_fontes, registro["metadados"])
+    )
