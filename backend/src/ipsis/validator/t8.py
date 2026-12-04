@@ -1,9 +1,9 @@
-"""RN-408: T8 experimental, depois da validação.
+"""RN-408: experimental T8, after validation.
 
-Com `T8_EXPERIMENTAL` ativo, cada citação CONFERIDA vai a um juiz (injetado; o LLM fica em
-`llm/`), com a frase da afirmação e o texto integral do dispositivo na base. O veredito vai só
-para `experimental_t8`: o estado, os erros, a explicação e o texto corrigido não mudam (RN-401),
-e a API não expõe o campo (MVP).
+With `T8_EXPERIMENTAL` on, each CONFERIDA citation goes to a judge (injected; the LLM lives in
+`llm/`), with the claim's sentence and the provision's full text in the base. The verdict goes
+only to `experimental_t8`: the state, the errors, the explanation and the corrected text do not
+change (RN-401), and the API does not expose the field (MVP).
 """
 
 import logging
@@ -30,27 +30,27 @@ def aplicar_t8(
     juiz: JuizT8 | None,
     config: Config,
 ) -> TextoVerificado:
-    """RN-408. `texto` é o texto validado (as posições das citações são dele). Uma falha do juiz
-    fica registrada em `experimental_t8` e não bloqueia nada."""
+    """RN-408. `texto` is the validated text (the citation positions refer to it). A judge
+    failure is recorded in `experimental_t8` and blocks nothing."""
     if not config.t8_experimental or juiz is None:
         return verificado
-    resultados = []
+    results = []
     for r in verificado.resultados:
         if r.estado is not EstadoCitacao.CONFERIDA or r.dispositivo_id is None:
-            resultados.append(r)
+            results.append(r)
             continue
-        afirmacao = frase_da_afirmacao(texto, r.citacao).strip()
-        if not any(ch.isalnum() for ch in afirmacao):  # sem afirmação, não há o que julgar
-            resultados.append(r)
+        claim = frase_da_afirmacao(texto, r.citacao).strip()
+        if not any(ch.isalnum() for ch in claim):  # no claim, nothing to judge
+            results.append(r)
             continue
         try:
             t8 = juiz.julgar(
-                afirmacao,
+                claim,
                 r.dispositivo_id,
                 indice.texto_integral(r.dispositivo_id),
             )
         except Exception as e:
-            log.warning("juiz T8 falhou: %s", type(e).__name__)  # sem texto (RN-701)
+            log.warning("T8 judge failed: %s", type(e).__name__)  # no text (RN-701)
             t8 = {"veredito": None, "falha": type(e).__name__}
-        resultados.append(replace(r, experimental_t8=t8))
-    return replace(verificado, resultados=tuple(resultados))
+        results.append(replace(r, experimental_t8=t8))
+    return replace(verificado, resultados=tuple(results))

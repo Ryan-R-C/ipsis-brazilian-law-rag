@@ -75,3 +75,10 @@ Left as is: `avaliacao/rodar.py` now imports `ipsis.assembly`, which pulls `fast
   - `resumo` is narrowed to `Partial<Record<Estado, number>>`; `Correcao.motivo` became `TipoErro`.
 - **Perguntar.** The stream state is a reducer in `hooks/useAskStream.ts`; the form and history state are a second reducer in `Perguntar.tsx`. The rendered DOM was compared byte for byte with main's at 8 points of both tabs.
 - Internals translated; every exported name, the test files and the CSS classes stay for phase 8.
+## Phase 3: validator (04/12/2026)
+
+- `validator/outcomes.py`: `incomplete_out_of_base` (FORA_DA_BASE with VERIFICACAO_INCOMPLETA, formerly built in four places: 1c, statute not ingested, chained suffix, nonstandard structure) and `demote_correction` (CORRIGIDA → DIVERGENTE). The latter replaces the three demotion helpers, including `_sem_correcao`; each caller passes its own reason (CORRECAO_LLM, CORRECAO_EM_LISTA, CORRECAO_NAO_APLICAVEL), and the list case passes the target as written in the correction.
+- One method per RN-402 step, called in the rule's order. The chain of deciding checks compares with `is not None`, never truthiness, so a future `__len__` on `ResultadoValidacao` cannot skip a step.
+- Safety net: every validator result compared field by field on 880+ texts (main vs branch), identical; `resumo.json` identical.
+- Review (revisor-rn): nothing blocking. Applied: explicit `is not None` chain, an explicit raise instead of `assert` in `demote_correction`, and the three demotion tests now pin their explanation reason.
+- Left: step 7 builds the "Alterado nos últimos {n} dias." text inline; the same text exists as a supplement in `explicacoes.py`.

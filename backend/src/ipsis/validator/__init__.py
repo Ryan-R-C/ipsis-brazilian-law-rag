@@ -1,1 +1,1 @@
-"""Validação (RN-4xx) e correção (RN-5xx), sem I/O direto."""
+"""Validation (RN-4xx) and correction (RN-5xx), without direct I/O."""

@@ -1,8 +1,8 @@
-"""Validação de citações (RN-401 a RN-407) e correção (RN-501 a RN-503, RN-506).
+"""Citation validation (RN-401 to RN-407) and correction (RN-501 to RN-503, RN-506).
 
-Sem I/O direto: recebe o índice da base (montado de um `RepositorioBase`) e a `ConsultaNormas`.
-Determinístico (RN-401): nenhuma chamada a LLM, nenhuma aleatoriedade, nenhuma data do relógio
-(o ALTERACAO_RECENTE conta a partir da data da base).
+No direct I/O: it receives the base index (built from a `RepositorioBase`) and the
+`ConsultaNormas`. Deterministic (RN-401): no LLM call, no randomness, no date from the clock
+(ALTERACAO_RECENTE counts from the base date).
 """
 
 import logging
@@ -29,11 +29,12 @@ from ipsis.domain import (
     TipoDiploma,
     TipoErro,
 )
-from ipsis.domain import ResultadoValidacao as Resultado
+from ipsis.domain import ResultadoValidacao as Result
 from ipsis.validator.aplicacao import TextoVerificado, aplicar_correcoes
 from ipsis.validator.comparacao import contar_palavras, normalizar_citado, similaridade
 from ipsis.validator.explicacoes import LIMITE, Motivo, explicar
 from ipsis.validator.indice import IndiceBase, segmentos_sem_ordem
+from ipsis.validator.outcomes import demote_correction, incomplete_out_of_base
 
 log = logging.getLogger(__name__)
 
@@ -44,29 +45,29 @@ FORA_DA_BASE = EstadoCitacao.FORA_DA_BASE
 
 
 class ConsultaNormas(Protocol):
-    """Metadados do LexML para o passo 1 da RN-402. None: indisponível ou inconclusivo (1c)."""
+    """LexML metadata for RN-402 step 1. None: unavailable or inconclusive (1c)."""
 
     def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None: ...
 
 
 class BuscaAfirmacao(Protocol):
-    """RN-405: busca lexical e semântica da frase da afirmação no diploma. Devolve IDs de
-    dispositivos, do mais para o menos parecido. Implementada no RAG (`ipsis.rag`); só ordena
-    candidatos, nunca decide estado (RN-401)."""
+    """RN-405: lexical and semantic search of the claim's sentence in the statute. Returns
+    provision IDs, from most to least similar. Implemented in the RAG (`ipsis.rag`); it only
+    orders candidates and never decides a state (RN-401)."""
 
     def buscar(self, frase: str, diploma_id: str) -> list[str]: ...
 
 
 @dataclass(frozen=True, slots=True)
 class Validador:
-    """RN-402. `validar` aplica os passos em ordem; a primeira condição atendida decide."""
+    """RN-402. `validar` applies the steps in order; the first condition met decides."""
 
     indice: IndiceBase
     consulta: ConsultaNormas
     config: Config = field(default_factory=carregar_config)
-    busca: BuscaAfirmacao | None = None  # RN-405; sem ela, só similaridade e vizinhos
+    busca: BuscaAfirmacao | None = None  # RN-405; without it, only similarity and neighbors
 
-    # --- Entrada -------------------------------------------------------------------------------
+    # --- Entry points --------------------------------------------------------------------------
 
     def verificar_texto(
         self,
@@ -75,7 +76,8 @@ class Validador:
         hoje: date | None = None,
         extrator_llm: ExtratorLLM | None = None,
     ) -> TextoVerificado:
-        """RN-505: modo Verificar texto. Valida e aplica as correções; sem regeneração."""
+        """RN-505: Verificar texto mode. Validates and applies the corrections; no
+        regeneration."""
         resultados, corrigido = aplicar_correcoes(
             texto,
             self.validar_texto(texto, hoje=hoje, extrator_llm=extrator_llm),
@@ -89,489 +91,514 @@ class Validador:
         *,
         hoje: date | None = None,
         extrator_llm: ExtratorLLM | None = None,
-    ) -> list[Resultado]:
-        """Extração (RN-201: regras primeiro; o LLM, se houver, só no que elas não reconheceram),
-        normalização (RN-3xx) e validação de cada citação expandida (RN-403)."""
-        referencia = hoje or self.indice.data_base
-        extracao = extrair(
+    ) -> list[Result]:
+        """Extraction (RN-201: rules first; the LLM, if any, only on what they did not
+        recognize), normalization (RN-3xx) and validation of each expanded citation (RN-403)."""
+        reference_date = hoje or self.indice.data_base
+        extraction = extrair(
             texto, extrator_llm=extrator_llm, max_intervalo=self.config.max_intervalo
         )
-        resultados = []
-        for c in extracao.citacoes:
+        results = []
+        for c in extraction.citacoes:
             try:
-                n = normalizar(c, hoje=referencia)
+                n = normalizar(c, hoje=reference_date)
             except Exception as e:  # RN-503
-                log.warning("falha na normalização: %s", type(e).__name__)  # sem texto (RN-701)
-                resultados.append(_erro_interno(c))
+                log.warning("normalization failed: %s", type(e).__name__)  # no text (RN-701)
+                results.append(_internal_error(c))
                 continue
-            resultados.append(self.validar(n, frase=frase_da_afirmacao(texto, c)))
-        return _sem_correcao_em_trecho_compartilhado(resultados, self.config.max_candidatos)
+            results.append(self.validar(n, frase=frase_da_afirmacao(texto, c)))
+        return _demote_shared_span_corrections(results, self.config.max_candidatos)
 
-    def validar(self, n: CitacaoNormalizada, *, frase: str = "") -> Resultado:
-        """RN-402; RN-503: qualquer exceção resulta em DIVERGENTE. `frase` é a frase da
-        afirmação, sem a citação, para a busca de candidatos (RN-405)."""
+    def validar(self, n: CitacaoNormalizada, *, frase: str = "") -> Result:
+        """RN-402; RN-503: any exception results in DIVERGENTE. `frase` is the claim's sentence,
+        without the citation, for the candidate search (RN-405)."""
         try:
-            r = self._validar(n, frase)
+            r = self._validate(n, frase)
             if r.estado is CORRIGIDA and n.citacao.metodo_extracao is MetodoExtracao.LLM:
-                r = _sem_correcao_do_llm(r, self.config.max_candidatos)
-            return self._aviso_recente(r)
+                # RN-503 (user decision, stage 7): the provision of a citation extracted by the
+                # LLM was written by the LLM itself. It never becomes CORRIGIDA.
+                r = demote_correction(r, Motivo.CORRECAO_LLM, self.config.max_candidatos)
+            return self._step_7(r)
         except Exception as e:
-            log.warning("falha na validação: %s", type(e).__name__)  # sem texto (RN-701)
-            return _erro_interno(n.citacao)
+            log.warning("validation failed: %s", type(e).__name__)  # no text (RN-701)
+            return _internal_error(n.citacao)
 
     # --- RN-402 --------------------------------------------------------------------------------
 
-    def _validar(self, n: CitacaoNormalizada, frase: str) -> Resultado:
+    def _validate(self, n: CitacaoNormalizada, sentence: str) -> Result:
+        """RN-402: the steps in the rule's order; the first one that decides returns."""
         c = n.citacao
         if c.tipo is TipoCitacao.GENERICA:
-            return Resultado(
+            return Result(
                 c, EstadoCitacao.REFERENCIA_GENERICA, explicacao=explicar(Motivo.GENERICA)
             )
         if n.diploma_id is None:
-            return self._passo_1(n)
-        if n.diploma_id in DIPLOMAS_REVOGADOS or (
-            n.diploma_id in self.indice.diplomas and self.indice.diplomas[n.diploma_id].revogado
-        ):  # passo 2
-            return Resultado(
-                c,
-                DIVERGENTE,
-                (TipoErro.T6,),
-                explicacao=explicar(Motivo.DIPLOMA_REVOGADO, diploma=n.diploma_id),
-            )
-        if n.diploma_id not in self.indice.diplomas:  # v1.5: diploma ainda não ingerido
-            return Resultado(
-                c,
-                FORA_DA_BASE,
-                avisos=(Aviso.VERIFICACAO_INCOMPLETA,),
-                explicacao=explicar(Motivo.FORA_NAO_INGERIDO, diploma=n.diploma_id),
-            )
-        if n.sufixo_encadeado:  # v1.6: dispositivo sem ID canônico (RN-302)
-            return Resultado(
-                c,
-                FORA_DA_BASE,
-                avisos=(Aviso.VERIFICACAO_INCOMPLETA,),
-                explicacao=explicar(Motivo.FORA_SEM_ID),
-            )
-        if n.caminho is not None:  # v1.7: citação de estrutura fora do padrão (RN-105)
-            citado_id = canonizar_id(f"{n.diploma_id}:{n.caminho}")
-            if (
-                citado_id in self.indice.estrutura_fora_do_padrao
-                or segmentos_sem_ordem(citado_id) in self.indice.posicoes_na_fonte
-            ):
-                return Resultado(
-                    c,
-                    FORA_DA_BASE,
-                    avisos=(Aviso.VERIFICACAO_INCOMPLETA,),
-                    explicacao=explicar(Motivo.FORA_ESTRUTURA),
-                )
-        citado = normalizar_citado(c.texto_citado) if c.texto_citado else ""
+            return self._step_1(n)
+        # The first check that decides wins (RN-402); `is not None`, never truthiness.
+        decided = self._step_2(n, n.diploma_id)
+        if decided is None:
+            decided = self._statute_not_ingested(n, n.diploma_id)
+        if decided is None:
+            decided = self._without_canonical_id(n)
+        if decided is None:
+            decided = self._nonstandard_structure(n, n.diploma_id)
+        if decided is not None:
+            return decided
+        quoted = normalizar_citado(c.texto_citado) if c.texto_citado else ""
         if n.romano_invalido:  # RN-304
-            return self._divergente(
-                n, (TipoErro.T2,), Motivo.ROMANO_INVALIDO, citado, frase, dispositivo_id=None
+            return self._divergent(
+                n, (TipoErro.T2,), Motivo.ROMANO_INVALIDO, quoted, sentence, provision_id=None
             )
         if n.dispositivo_ilegivel or n.caminho is None:  # RN-503
-            return Resultado(c, DIVERGENTE, explicacao=explicar(Motivo.ILEGIVEL))
-        dispositivo_id = canonizar_id(f"{n.diploma_id}:{n.caminho}")
-        if dispositivo_id not in self.indice.dispositivos:
-            return self._passo_3(n, citado, frase)
-        duas = self._duas_leituras(n, dispositivo_id, citado)
-        if duas is not None:
-            return duas
-        nao_vigente = self.indice.primeiro_nao_vigente(dispositivo_id)
-        if nao_vigente is not None:  # passo 4
-            return Resultado(
-                c,
-                DIVERGENTE,
-                (TipoErro.T6,),
-                dispositivo_id=dispositivo_id,
-                explicacao=explicar(Motivo.T6, revogado_por=nao_vigente.revogado_por),
-            )
-        if citado:
-            return self._passo_5(n, dispositivo_id, citado, frase)
-        return Resultado(  # passo 6
-            c, CONFERIDA, dispositivo_id=dispositivo_id, explicacao=explicar(Motivo.CONFERIDA)
-        )
+            return Result(c, DIVERGENTE, explicacao=explicar(Motivo.ILEGIVEL))
+        provision_id = canonizar_id(f"{n.diploma_id}:{n.caminho}")
+        if provision_id not in self.indice.dispositivos:
+            return self._step_3(n, quoted, sentence)
+        decided = self._two_readings(n, provision_id, quoted)
+        if decided is None:
+            decided = self._step_4(c, provision_id)
+        if decided is not None:
+            return decided
+        if quoted:
+            return self._step_5(n, provision_id, quoted, sentence)
+        return self._step_6(c, provision_id)
 
-    def _passo_1(self, n: CitacaoNormalizada) -> Resultado:
-        """RN-402, passo 1: o diploma não foi resolvido."""
+    def _step_1(self, n: CitacaoNormalizada) -> Result:
+        """RN-402, step 1: the statute was not resolved."""
         c = n.citacao
         if n.norma is not None and n.norma.ano is not None:
-            norma = _escrever_norma(n.norma)
-            existe = self.consulta.existe(n.norma.tipo, n.norma.numero, n.norma.ano)
-            if existe is True:  # 1a
-                return Resultado(
-                    c, FORA_DA_BASE, explicacao=explicar(Motivo.FORA_NORMA, norma=norma)
-                )
-            if existe is False:  # 1b
-                return Resultado(
-                    c, DIVERGENTE, (TipoErro.T1,), explicacao=explicar(Motivo.T1, norma=norma)
-                )
-            return Resultado(  # 1c
-                c,
-                FORA_DA_BASE,
-                avisos=(Aviso.VERIFICACAO_INCOMPLETA,),
-                explicacao=explicar(Motivo.FORA_LEXML_INDISPONIVEL, norma=norma),
-            )
+            return self._step_1abc(c, n.norma, n.norma.ano)
         if n.apelido_desconhecido:  # 1d
-            return Resultado(c, FORA_DA_BASE, explicacao=explicar(Motivo.FORA_APELIDO))
-        candidatos = self._candidatos_t9(n)  # 1e
-        return Resultado(
+            return Result(c, FORA_DA_BASE, explicacao=explicar(Motivo.FORA_APELIDO))
+        candidates = self._t9_candidates(n)  # 1e
+        return Result(
             c,
             DIVERGENTE,
             (TipoErro.T9,),
-            candidatos=candidatos,
-            explicacao=explicar(Motivo.T9, candidatos=bool(candidatos)),
+            candidatos=candidates,
+            explicacao=explicar(Motivo.T9, candidatos=bool(candidates)),
         )
 
-    def _t7(self, c: Citacao, alternativa: str, escrito_existe: bool = False) -> Resultado:
-        """RN-402, passo 3a (v1.5): T7 para a leitura no nível correto. v1.7: leitura listada
-        como de estrutura fora do padrão (RN-105) não corrige."""
-        novo = escrever_id(alternativa)
-        if alternativa in self.indice.estrutura_fora_do_padrao:
-            return Resultado(
-                c,
-                DIVERGENTE,
-                (TipoErro.T7,),
-                candidatos=(alternativa,),
-                explicacao=explicar(
-                    Motivo.T7_ESTRUTURA_DUAS if escrito_existe else Motivo.T7_ESTRUTURA, novo=novo
-                ),
+    def _step_1abc(self, c: Citacao, norm: NormaEscrita, year: int) -> Result:
+        """RN-402, steps 1a to 1c: a norm by type, number and year, looked up in LexML."""
+        written = _write_norm(norm)
+        exists = self.consulta.existe(norm.tipo, norm.numero, year)
+        if exists is True:  # 1a
+            return Result(c, FORA_DA_BASE, explicacao=explicar(Motivo.FORA_NORMA, norma=written))
+        if exists is False:  # 1b
+            return Result(
+                c, DIVERGENTE, (TipoErro.T1,), explicacao=explicar(Motivo.T1, norma=written)
             )
-        if self.indice.vigente_na_linha(alternativa):
-            return Resultado(
-                c,
-                CORRIGIDA,
-                (TipoErro.T7,),
-                dispositivo_id=alternativa,
-                correcao=Correcao(c.trecho, novo, TipoErro.T7, alternativa),
-                explicacao=explicar(Motivo.T7, novo=novo),
-            )
-        return Resultado(
-            c,
-            DIVERGENTE,
-            (TipoErro.T7, TipoErro.T6),
-            candidatos=(alternativa,),
-            explicacao=explicar(Motivo.T7_REVOGADO, novo=novo),
+        return incomplete_out_of_base(  # 1c
+            c, explicar(Motivo.FORA_LEXML_INDISPONIVEL, norma=written)
         )
 
-    def _duas_leituras(
-        self, n: CitacaoNormalizada, dispositivo_id: str, citado: str
-    ) -> Resultado | None:
-        """RN-402 v1.5, hierarquia impossível com as duas leituras na base (antes do passo 4).
-        None: segue os passos 4 a 6 com o dispositivo escrito."""
-        alternativa = self._leitura_alternativa(n)
-        if alternativa is None:
+    def _step_2(self, n: CitacaoNormalizada, statute_id: str) -> Result | None:
+        """RN-402, step 2: the citation names a repealed statute explicitly."""
+        statute = self.indice.diplomas.get(statute_id)
+        if statute_id not in DIPLOMAS_REVOGADOS and (statute is None or not statute.revogado):
             return None
-        c = n.citacao
-        if c.texto_citado:
-            bate_alternativa = (
-                bool(citado) and self.indice.achar_em(alternativa, citado) is not None
-            )
-            bate_escrito = bool(citado) and self.indice.achar_em(dispositivo_id, citado) is not None
-            if bate_alternativa and not bate_escrito:
-                return self._t7(c, alternativa, escrito_existe=True)
-            if bate_escrito and not bate_alternativa:
-                return None
-        return Resultado(
-            c,
+        return Result(
+            n.citacao,
             DIVERGENTE,
-            (TipoErro.T7,),
-            candidatos=(dispositivo_id, alternativa)[: self.config.max_candidatos],
-            explicacao=explicar(Motivo.T7_AMBIGUO, novo=escrever_id(alternativa)),
+            (TipoErro.T6,),
+            explicacao=explicar(Motivo.DIPLOMA_REVOGADO, diploma=statute_id),
         )
 
-    def _passo_3(self, n: CitacaoNormalizada, citado: str, frase: str) -> Resultado:
-        """RN-402, passo 3: o dispositivo não existe no diploma."""
+    def _statute_not_ingested(self, n: CitacaoNormalizada, statute_id: str) -> Result | None:
+        """RN-402 v1.5, after step 2: statute resolved (RN-301) but not in the base."""
+        if statute_id in self.indice.diplomas:
+            return None
+        return incomplete_out_of_base(
+            n.citacao, explicar(Motivo.FORA_NAO_INGERIDO, diploma=statute_id)
+        )
+
+    def _without_canonical_id(self, n: CitacaoNormalizada) -> Result | None:
+        """RN-402 v1.6, after step 2: provision with a chained suffix, without a canonical ID
+        (RN-302)."""
+        if not n.sufixo_encadeado:
+            return None
+        return incomplete_out_of_base(n.citacao, explicar(Motivo.FORA_SEM_ID))
+
+    def _nonstandard_structure(self, n: CitacaoNormalizada, statute_id: str) -> Result | None:
+        """RN-402 v1.7, after step 2: citation of a provision listed as nonstandard structure,
+        or of the position one of them has in the source (RN-105)."""
+        if n.caminho is None:
+            return None
+        cited_id = canonizar_id(f"{statute_id}:{n.caminho}")
+        if (
+            cited_id not in self.indice.estrutura_fora_do_padrao
+            and segmentos_sem_ordem(cited_id) not in self.indice.posicoes_na_fonte
+        ):
+            return None
+        return incomplete_out_of_base(n.citacao, explicar(Motivo.FORA_ESTRUTURA))
+
+    def _step_3(self, n: CitacaoNormalizada, quoted: str, sentence: str) -> Result:
+        """RN-402, step 3: the provision does not exist in the statute."""
         c = n.citacao
-        alternativa = self._leitura_alternativa(n)
-        if alternativa is not None and (
-            not c.texto_citado or (citado and self.indice.achar_em(alternativa, citado) is not None)
+        alternative = self._alternative_reading(n)
+        if alternative is not None and (
+            not c.texto_citado or (quoted and self.indice.achar_em(alternative, quoted) is not None)
         ):  # 3a
-            return self._t7(c, alternativa)
-        preferidos: tuple[str, ...] = ()
-        if self._busca_outro(citado):
-            achados = self.indice.achar(citado)
-            vigentes = self._vigentes(achados)
-            if len(vigentes) == 1:  # 3b (RN-406: exatamente um)
-                return self._corrigir_por_texto(n, vigentes[0], citado)
-            de_revogado = [a for a in achados if self.indice.diploma_revogado(a)]
-            if not vigentes and achados and len(de_revogado) == len(achados):  # 3c
-                diploma = self.indice.dispositivos[de_revogado[0]].diploma_id
-                return Resultado(
-                    c,
-                    DIVERGENTE,
-                    (TipoErro.T4, TipoErro.T6),
-                    candidatos=tuple(de_revogado[: self.config.max_candidatos]),
-                    explicacao=explicar(Motivo.T4_DIPLOMA_REVOGADO, diploma=diploma),
-                )
-            preferidos = tuple(vigentes)
-        return self._divergente(  # 3d
+            return self._step_3a(c, alternative)
+        preferred: tuple[str, ...] = ()
+        if self._searches_elsewhere(quoted):
+            found = self.indice.achar(quoted)
+            in_force = self._in_force(found)
+            if len(in_force) == 1:  # 3b (RN-406: exactly one)
+                return self._correct_by_text(n, in_force[0], quoted)
+            decided = self._step_3c(c, found, in_force)
+            if decided is not None:
+                return decided
+            preferred = tuple(in_force)
+        return self._divergent(  # 3d
             n,
             (TipoErro.T2,),
             Motivo.T2,
-            citado,
-            frase,
-            dispositivo_id=None,
-            preferidos=preferidos,
+            quoted,
+            sentence,
+            provision_id=None,
+            preferred=preferred,
         )
 
-    def _passo_5(
-        self, n: CitacaoNormalizada, dispositivo_id: str, citado: str, frase: str
-    ) -> Resultado:
-        """RN-402, passo 5: o dispositivo existe, está vigente e há texto citado."""
+    def _step_3a(self, c: Citacao, alternative: str, written_exists: bool = False) -> Result:
+        """RN-402, step 3a (v1.5): T7 for the reading at the right level. v1.7: a reading listed
+        as nonstandard structure (RN-105) is not a correction."""
+        new = escrever_id(alternative)
+        if alternative in self.indice.estrutura_fora_do_padrao:
+            return Result(
+                c,
+                DIVERGENTE,
+                (TipoErro.T7,),
+                candidatos=(alternative,),
+                explicacao=explicar(
+                    Motivo.T7_ESTRUTURA_DUAS if written_exists else Motivo.T7_ESTRUTURA, novo=new
+                ),
+            )
+        if self.indice.vigente_na_linha(alternative):
+            return Result(
+                c,
+                CORRIGIDA,
+                (TipoErro.T7,),
+                dispositivo_id=alternative,
+                correcao=Correcao(c.trecho, new, TipoErro.T7, alternative),
+                explicacao=explicar(Motivo.T7, novo=new),
+            )
+        return Result(
+            c,
+            DIVERGENTE,
+            (TipoErro.T7, TipoErro.T6),
+            candidatos=(alternative,),
+            explicacao=explicar(Motivo.T7_REVOGADO, novo=new),
+        )
+
+    def _step_3c(self, c: Citacao, found: list[str], in_force: list[str]) -> Result | None:
+        """RN-402, step 3c: the quoted text matches only provisions of repealed statutes."""
+        from_repealed = [a for a in found if self.indice.diploma_revogado(a)]
+        if in_force or not found or len(from_repealed) != len(found):
+            return None
+        statute = self.indice.dispositivos[from_repealed[0]].diploma_id
+        return Result(
+            c,
+            DIVERGENTE,
+            (TipoErro.T4, TipoErro.T6),
+            candidatos=tuple(from_repealed[: self.config.max_candidatos]),
+            explicacao=explicar(Motivo.T4_DIPLOMA_REVOGADO, diploma=statute),
+        )
+
+    def _two_readings(self, n: CitacaoNormalizada, provision_id: str, quoted: str) -> Result | None:
+        """RN-402 v1.5, impossible hierarchy with both readings in the base (before step 4).
+        None: steps 4 to 6 follow with the written provision."""
+        alternative = self._alternative_reading(n)
+        if alternative is None:
+            return None
         c = n.citacao
-        trecho_id = self.indice.achar_em(dispositivo_id, citado)
-        if trecho_id is not None:  # 5a (nunca CORRIGIDA)
-            return Resultado(
+        if c.texto_citado:
+            matches_alternative = (
+                bool(quoted) and self.indice.achar_em(alternative, quoted) is not None
+            )
+            matches_written = (
+                bool(quoted) and self.indice.achar_em(provision_id, quoted) is not None
+            )
+            if matches_alternative and not matches_written:
+                return self._step_3a(c, alternative, written_exists=True)
+            if matches_written and not matches_alternative:
+                return None
+        return Result(
+            c,
+            DIVERGENTE,
+            (TipoErro.T7,),
+            candidatos=(provision_id, alternative)[: self.config.max_candidatos],
+            explicacao=explicar(Motivo.T7_AMBIGUO, novo=escrever_id(alternative)),
+        )
+
+    def _step_4(self, c: Citacao, provision_id: str) -> Result | None:
+        """RN-402, step 4: the provision exists but is repealed or vetoed (itself or an
+        ancestor)."""
+        not_in_force = self.indice.primeiro_nao_vigente(provision_id)
+        if not_in_force is None:
+            return None
+        return Result(
+            c,
+            DIVERGENTE,
+            (TipoErro.T6,),
+            dispositivo_id=provision_id,
+            explicacao=explicar(Motivo.T6, revogado_por=not_in_force.revogado_por),
+        )
+
+    def _step_5(
+        self, n: CitacaoNormalizada, provision_id: str, quoted: str, sentence: str
+    ) -> Result:
+        """RN-402, step 5: the provision exists, is in force and there is quoted text."""
+        c = n.citacao
+        excerpt_id = self.indice.achar_em(provision_id, quoted)
+        if excerpt_id is not None:  # 5a (never CORRIGIDA)
+            return Result(
                 c,
                 CONFERIDA,
-                dispositivo_id=dispositivo_id,
-                dispositivo_trecho_id=trecho_id,
+                dispositivo_id=provision_id,
+                dispositivo_trecho_id=excerpt_id,
                 explicacao=explicar(Motivo.CONFERIDA_TEXTO),
             )
-        preferidos: tuple[str, ...] = ()
-        if self._busca_outro(citado):
-            outros = [
+        preferred: tuple[str, ...] = ()
+        if self._searches_elsewhere(quoted):
+            others = [
                 a
-                for a in self.indice.achar(citado)
-                if a != dispositivo_id and not self.indice.descende_de(a, dispositivo_id)
+                for a in self.indice.achar(quoted)
+                if a != provision_id and not self.indice.descende_de(a, provision_id)
             ]
-            vigentes = self._vigentes(outros)
-            if len(vigentes) == 1:  # 5b
-                return self._corrigir_por_texto(n, vigentes[0], citado)
-            preferidos = tuple(vigentes)
-            if not outros:  # 5c: nenhum outro dispositivo bate
-                oficial = self.indice.texto_integral(dispositivo_id)
-                s = similaridade(citado, oficial)
-                if s.razao >= self.config.limiar_similaridade_t5 and self.indice.em_um_texto(
-                    dispositivo_id, oficial[s.inicio : s.fim]
-                ):  # RN-503: o novo tem de ser texto oficial de um só dispositivo
-                    alterado_por = self.indice.dispositivos[dispositivo_id].alterado_por
-                    erros = (TipoErro.T5, TipoErro.T6) if alterado_por else (TipoErro.T5,)
-                    avisos = (Aviso.REDACAO_ALTERADA,) if alterado_por else ()
-                    original = c.texto_citado or ""
-                    return Resultado(
-                        c,
-                        CORRIGIDA,
-                        erros,
-                        dispositivo_id=dispositivo_id,
-                        dispositivo_trecho_id=dispositivo_id,
-                        correcao=Correcao(
-                            original, oficial[s.inicio : s.fim], TipoErro.T5, dispositivo_id
-                        ),
-                        avisos=avisos,
-                        explicacao=explicar(Motivo.T5, alterado_por=alterado_por),
-                    )
-        return self._divergente(  # 5d
+            in_force = self._in_force(others)
+            if len(in_force) == 1:  # 5b
+                return self._correct_by_text(n, in_force[0], quoted)
+            preferred = tuple(in_force)
+            if not others:  # 5c: no other provision matches
+                corrected = self._step_5c(c, provision_id, quoted)
+                if corrected is not None:
+                    return corrected
+        return self._divergent(  # 5d
             n,
             (TipoErro.T5,),
             Motivo.T5_DIVERGENTE,
-            citado,
-            frase,
-            dispositivo_id=dispositivo_id,
-            preferidos=preferidos,
+            quoted,
+            sentence,
+            provision_id=provision_id,
+            preferred=preferred,
         )
 
-    # --- Apoio ---------------------------------------------------------------------------------
-
-    def _busca_outro(self, citado: str) -> bool:
-        """RN-404: texto citado curto não procura outro dispositivo (passos 3b e 5b) nem corrige
-        o texto (5c, v1.5)."""
-        return bool(citado) and contar_palavras(citado) >= self.config.min_palavras_texto_citado
-
-    def _vigentes(self, achados: list[str]) -> list[str]:
-        """RN-406: dispositivos vigentes (na linha), fora de diploma revogado."""
-        return [
-            a
-            for a in achados
-            if self.indice.vigente_na_linha(a) and not self.indice.diploma_revogado(a)
-        ]
-
-    def _leitura_alternativa(self, n: CitacaoNormalizada) -> str | None:
-        """RN-402, passo 3a: a leitura no nível correto (RN-305), se existe e é única.
-
-        "§ I" num artigo com parágrafo único não é única: pode ser o parágrafo único.
-        """
-        if not n.hierarquia_impossivel or n.leitura_alternativa_id is None:
+    def _step_5c(self, c: Citacao, provision_id: str, quoted: str) -> Result | None:
+        """RN-402, step 5c: T5, the quoted text is replaced by the official one. RN-503: the new
+        text must be official text of a single provision."""
+        official = self.indice.texto_integral(provision_id)
+        s = similaridade(quoted, official)
+        if s.razao < self.config.limiar_similaridade_t5 or not self.indice.em_um_texto(
+            provision_id, official[s.inicio : s.fim]
+        ):
             return None
-        alternativa = canonizar_id(n.leitura_alternativa_id)
-        if alternativa not in self.indice.dispositivos:
-            return None
-        escrito = canonizar_id(n.dispositivo_id or "")
-        pai, _, ultimo = escrito.rpartition(".")
-        if ultimo == "par1" and f"{pai}.parunico" in self.indice.dispositivos:
-            return None
-        return alternativa
-
-    def _corrigir_por_texto(self, n: CitacaoNormalizada, achado: str, citado: str) -> Resultado:
-        """RN-402, passos 3b e 5b, com o bloqueio por bloco de alteração (v1.4) e por estrutura
-        fora do padrão (v1.6 e v1.7)."""
-        c = n.citacao
-        erro = (
-            TipoErro.T3
-            if self.indice.dispositivos[achado].diploma_id == n.diploma_id
-            else TipoErro.T4
-        )
-        novo = escrever_id(achado)
-        blocos = self.indice.blocos_com(citado)
-        if blocos:
-            candidatos = _sem_repetir([achado, *(b.dispositivo_id for b in blocos)])
-            return Resultado(
-                c,
-                DIVERGENTE,
-                (erro,),
-                candidatos=tuple(candidatos[: self.config.max_candidatos]),
-                explicacao=explicar(Motivo.BLOQUEIO_BLOCO, novo=novo),
-            )
-        if (
-            achado in self.indice.estrutura_fora_do_padrao
-            or achado in self.indice.ancestrais_de_estrutura
-        ):  # v1.7: também o achado com descendente listado
-            return Resultado(
-                c,
-                DIVERGENTE,
-                (erro,),
-                candidatos=(achado,),
-                explicacao=explicar(Motivo.BLOQUEIO_ESTRUTURA, novo=novo),
-            )
-        motivo = Motivo.T3 if erro is TipoErro.T3 else Motivo.T4
-        return Resultado(
+        amended_by = self.indice.dispositivos[provision_id].alterado_por
+        errors = (TipoErro.T5, TipoErro.T6) if amended_by else (TipoErro.T5,)
+        warnings = (Aviso.REDACAO_ALTERADA,) if amended_by else ()
+        original = c.texto_citado or ""
+        return Result(
             c,
             CORRIGIDA,
-            (erro,),
-            dispositivo_id=achado,
-            dispositivo_trecho_id=achado,
-            correcao=Correcao(c.trecho, novo, erro, achado),
-            explicacao=explicar(motivo, novo=novo),
+            errors,
+            dispositivo_id=provision_id,
+            dispositivo_trecho_id=provision_id,
+            correcao=Correcao(original, official[s.inicio : s.fim], TipoErro.T5, provision_id),
+            avisos=warnings,
+            explicacao=explicar(Motivo.T5, alterado_por=amended_by),
         )
 
-    def _divergente(
-        self,
-        n: CitacaoNormalizada,
-        erros: tuple[TipoErro, ...],
-        motivo: Motivo,
-        citado: str,
-        frase: str,
-        *,
-        dispositivo_id: str | None,
-        preferidos: tuple[str, ...] = (),
-    ) -> Resultado:
-        candidatos = self._candidatos(n, citado, frase, dispositivo_id, preferidos)
-        return Resultado(
-            n.citacao,
-            DIVERGENTE,
-            erros,
-            dispositivo_id=dispositivo_id,
-            candidatos=candidatos,
-            explicacao=explicar(motivo, candidatos=bool(candidatos)),
+    def _step_6(self, c: Citacao, provision_id: str) -> Result:
+        """RN-402, step 6: the provision exists, is in force and there is no quoted text."""
+        return Result(
+            c, CONFERIDA, dispositivo_id=provision_id, explicacao=explicar(Motivo.CONFERIDA)
         )
 
-    def _candidatos(
-        self,
-        n: CitacaoNormalizada,
-        citado: str,
-        frase: str,
-        dispositivo_id: str | None,
-        preferidos: tuple[str, ...],
-    ) -> tuple[str, ...]:
-        """RN-405: maior similaridade com o texto citado; busca lexical e semântica da frase da
-        afirmação no mesmo diploma; artigos vizinhos. Um candidato nunca vira correção."""
-        lista: list[str] = list(preferidos)
-        if citado and self._busca_outro(citado):
-            lista += self.indice.parecidos(citado, self.config.limiar_similaridade_t5)
-        if self.busca is not None and n.diploma_id is not None and frase.strip():
-            lista += self._buscar(frase, n.diploma_id)
-        if n.diploma_id is not None and n.caminho is not None:
-            lista += self.indice.vizinhos(n.diploma_id, n.caminho)
-        saida = [i for i in _sem_repetir(lista) if i != dispositivo_id]
-        return tuple(saida[: self.config.max_candidatos])
-
-    def _buscar(self, frase: str, diploma_id: str) -> list[str]:
-        """RN-405. Falha da busca só tira os candidatos dela (o estado já é DIVERGENTE)."""
-        assert self.busca is not None
-        try:
-            achados = self.busca.buscar(frase, diploma_id)
-        except Exception as e:
-            log.warning("busca de candidatos falhou: %s", type(e).__name__)  # sem texto (RN-701)
-            return []
-        return [
-            a
-            for a in achados
-            if a in self.indice.dispositivos
-            and self.indice.dispositivos[a].diploma_id == diploma_id
-        ]
-
-    def _candidatos_t9(self, n: CitacaoNormalizada) -> tuple[str, ...]:
-        """RN-402, passo 1e: o dispositivo citado em cada diploma possível da base."""
-        if n.caminho is None:
-            return ()
-        diplomas = n.diplomas_possiveis or tuple(
-            d for d in RN_101_ORDER if d in self.indice.diplomas
-        )
-        saida = []
-        for d in diplomas:
-            id_ = canonizar_id(f"{d}:{n.caminho}")
-            if id_ in self.indice.dispositivos:
-                saida.append(id_)
-        return tuple(saida[: self.config.max_candidatos])
-
-    def _aviso_recente(self, r: Resultado) -> Resultado:
-        """RN-402, passo 7: ALTERACAO_RECENTE, contado a partir da data da base (RN-401)."""
+    def _step_7(self, r: Result) -> Result:
+        """RN-402, step 7: ALTERACAO_RECENTE, counted from the base date (RN-401)."""
         if r.estado not in (CONFERIDA, CORRIGIDA) or r.dispositivo_id is None:
             return r
-        d = self.indice.dispositivos.get(r.dispositivo_id)
-        base = self.indice.data_base
-        if d is None or d.data_ultima_alteracao is None or base is None:
+        provision = self.indice.dispositivos.get(r.dispositivo_id)
+        base_date = self.indice.data_base
+        if provision is None or provision.data_ultima_alteracao is None or base_date is None:
             return r
-        if (base - d.data_ultima_alteracao).days > self.config.dias_alteracao_recente:
+        if (base_date - provision.data_ultima_alteracao).days > self.config.dias_alteracao_recente:
             return r
-        dias = self.config.dias_alteracao_recente
+        days = self.config.dias_alteracao_recente
         return replace(
             r,
             avisos=(*r.avisos, Aviso.ALTERACAO_RECENTE),
-            explicacao=_juntar(r.explicacao, f" Alterado nos últimos {dias} dias."),
+            explicacao=_append_to_explanation(r.explicacao, f" Alterado nos últimos {days} dias."),
         )
 
+    # --- Support -------------------------------------------------------------------------------
 
-def _sem_correcao_do_llm(r: Resultado, max_candidatos: int) -> Resultado:
-    """RN-503 (decisão do usuário, etapa 7): o dispositivo de uma citação extraída por LLM foi
-    escrito pelo próprio LLM. Ela nunca vira CORRIGIDA: fica DIVERGENTE, com o alvo da correção
-    como candidato e os mesmos tipos de erro."""
-    assert r.correcao is not None
-    alvo = r.correcao.dispositivo_id
-    return replace(
-        r,
-        estado=DIVERGENTE,
-        dispositivo_id=None,
-        dispositivo_trecho_id=None,
-        correcao=None,
-        candidatos=(alvo,)[:max_candidatos],
-        avisos=tuple(a for a in r.avisos if a is not Aviso.ALTERACAO_RECENTE),
-        explicacao=explicar(Motivo.CORRECAO_LLM, novo=escrever_id(alvo)),
-    )
+    def _searches_elsewhere(self, quoted: str) -> bool:
+        """RN-404: a short quoted text does not look for another provision (steps 3b and 5b)
+        nor corrects the text (5c, v1.5)."""
+        return bool(quoted) and contar_palavras(quoted) >= self.config.min_palavras_texto_citado
+
+    def _in_force(self, found: list[str]) -> list[str]:
+        """RN-406: provisions in force (along the line), outside repealed statutes."""
+        return [
+            a
+            for a in found
+            if self.indice.vigente_na_linha(a) and not self.indice.diploma_revogado(a)
+        ]
+
+    def _alternative_reading(self, n: CitacaoNormalizada) -> str | None:
+        """RN-402, step 3a: the reading at the right level (RN-305), if it exists and is unique.
+
+        "§ I" in an article with a sole paragraph is not unique: it may be the sole paragraph.
+        """
+        if not n.hierarquia_impossivel or n.leitura_alternativa_id is None:
+            return None
+        alternative = canonizar_id(n.leitura_alternativa_id)
+        if alternative not in self.indice.dispositivos:
+            return None
+        written = canonizar_id(n.dispositivo_id or "")
+        parent, _, last = written.rpartition(".")
+        if last == "par1" and f"{parent}.parunico" in self.indice.dispositivos:
+            return None
+        return alternative
+
+    def _correct_by_text(self, n: CitacaoNormalizada, found: str, quoted: str) -> Result:
+        """RN-402, steps 3b and 5b, with the amendment-block lock (v1.4) and the
+        nonstandard-structure lock (v1.6 and v1.7)."""
+        c = n.citacao
+        error = (
+            TipoErro.T3
+            if self.indice.dispositivos[found].diploma_id == n.diploma_id
+            else TipoErro.T4
+        )
+        new = escrever_id(found)
+        blocks = self.indice.blocos_com(quoted)
+        if blocks:
+            candidates = _dedupe([found, *(b.dispositivo_id for b in blocks)])
+            return Result(
+                c,
+                DIVERGENTE,
+                (error,),
+                candidatos=tuple(candidates[: self.config.max_candidatos]),
+                explicacao=explicar(Motivo.BLOQUEIO_BLOCO, novo=new),
+            )
+        if (
+            found in self.indice.estrutura_fora_do_padrao
+            or found in self.indice.ancestrais_de_estrutura
+        ):  # v1.7: also when the found provision has a listed descendant
+            return Result(
+                c,
+                DIVERGENTE,
+                (error,),
+                candidatos=(found,),
+                explicacao=explicar(Motivo.BLOQUEIO_ESTRUTURA, novo=new),
+            )
+        reason = Motivo.T3 if error is TipoErro.T3 else Motivo.T4
+        return Result(
+            c,
+            CORRIGIDA,
+            (error,),
+            dispositivo_id=found,
+            dispositivo_trecho_id=found,
+            correcao=Correcao(c.trecho, new, error, found),
+            explicacao=explicar(reason, novo=new),
+        )
+
+    def _divergent(
+        self,
+        n: CitacaoNormalizada,
+        errors: tuple[TipoErro, ...],
+        reason: Motivo,
+        quoted: str,
+        sentence: str,
+        *,
+        provision_id: str | None,
+        preferred: tuple[str, ...] = (),
+    ) -> Result:
+        candidates = self._candidates(n, quoted, sentence, provision_id, preferred)
+        return Result(
+            n.citacao,
+            DIVERGENTE,
+            errors,
+            dispositivo_id=provision_id,
+            candidatos=candidates,
+            explicacao=explicar(reason, candidatos=bool(candidates)),
+        )
+
+    def _candidates(
+        self,
+        n: CitacaoNormalizada,
+        quoted: str,
+        sentence: str,
+        provision_id: str | None,
+        preferred: tuple[str, ...],
+    ) -> tuple[str, ...]:
+        """RN-405: highest similarity with the quoted text; lexical and semantic search of the
+        claim's sentence in the same statute; neighboring articles. A candidate never becomes a
+        correction."""
+        ranked: list[str] = list(preferred)
+        if quoted and self._searches_elsewhere(quoted):
+            ranked += self.indice.parecidos(quoted, self.config.limiar_similaridade_t5)
+        if self.busca is not None and n.diploma_id is not None and sentence.strip():
+            ranked += self._search(sentence, n.diploma_id)
+        if n.diploma_id is not None and n.caminho is not None:
+            ranked += self.indice.vizinhos(n.diploma_id, n.caminho)
+        output = [i for i in _dedupe(ranked) if i != provision_id]
+        return tuple(output[: self.config.max_candidatos])
+
+    def _search(self, sentence: str, statute_id: str) -> list[str]:
+        """RN-405. A search failure only drops its candidates (the state is already
+        DIVERGENTE)."""
+        assert self.busca is not None
+        try:
+            found = self.busca.buscar(sentence, statute_id)
+        except Exception as e:
+            log.warning("candidate search failed: %s", type(e).__name__)  # no text (RN-701)
+            return []
+        return [
+            a
+            for a in found
+            if a in self.indice.dispositivos
+            and self.indice.dispositivos[a].diploma_id == statute_id
+        ]
+
+    def _t9_candidates(self, n: CitacaoNormalizada) -> tuple[str, ...]:
+        """RN-402, step 1e: the cited provision in each possible statute of the base."""
+        if n.caminho is None:
+            return ()
+        statutes = n.diplomas_possiveis or tuple(
+            d for d in RN_101_ORDER if d in self.indice.diplomas
+        )
+        output = []
+        for d in statutes:
+            id_ = canonizar_id(f"{d}:{n.caminho}")
+            if id_ in self.indice.dispositivos:
+                output.append(id_)
+        return tuple(output[: self.config.max_candidatos])
 
 
 def frase_da_afirmacao(texto: str, c: Citacao) -> str:
-    """RN-405: a frase do texto que contém a citação, sem o trecho da citação."""
-    for ini, fim in paragrafos(texto):
-        if not ini <= c.inicio < fim:
+    """RN-405: the sentence of the text that contains the citation, without the citation."""
+    for start, end in paragrafos(texto):
+        if not start <= c.inicio < end:
             continue
-        for a, b in frases(texto, ini, fim, regioes_entre_aspas(texto, ini, fim)):
+        for a, b in frases(texto, start, end, regioes_entre_aspas(texto, start, end)):
             if a <= c.inicio < b:
                 return texto[a : c.inicio] + texto[min(c.fim, b) : b]
     return ""
 
 
-def _sem_repetir(ids: list[str]) -> list[str]:
+def _dedupe(ids: list[str]) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
-def _juntar(explicacao: str, complemento: str) -> str:
-    texto = explicacao + complemento
-    return texto if len(texto) <= LIMITE else texto[: LIMITE - 1].rstrip() + "…"
+def _append_to_explanation(explanation: str, supplement: str) -> str:
+    text = explanation + supplement
+    return text if len(text) <= LIMITE else text[: LIMITE - 1].rstrip() + "…"
 
 
-_NOMES_TIPO = {
+_NORM_TYPE_NAMES = {
     TipoDiploma.LEI: "Lei",
     TipoDiploma.LEI_COMPLEMENTAR: "Lei Complementar",
     TipoDiploma.DECRETO_LEI: "Decreto-Lei",
@@ -579,40 +606,29 @@ _NOMES_TIPO = {
 }
 
 
-def _escrever_norma(norma: NormaEscrita) -> str:
-    numero = f"{norma.numero:,}".replace(",", ".")
-    ano = f"/{norma.ano}" if norma.ano else ""
-    return f"{_NOMES_TIPO[norma.tipo]} nº {numero}{ano}"
+def _write_norm(norm: NormaEscrita) -> str:
+    number = f"{norm.numero:,}".replace(",", ".")
+    year = f"/{norm.ano}" if norm.ano else ""
+    return f"{_NORM_TYPE_NAMES[norm.tipo]} nº {number}{year}"
 
 
-def _erro_interno(c: Citacao) -> Resultado:
-    return Resultado(c, DIVERGENTE, explicacao=explicar(Motivo.ERRO_INTERNO))
+def _internal_error(c: Citacao) -> Result:
+    """RN-503: an exception during normalization or validation."""
+    return Result(c, DIVERGENTE, explicacao=explicar(Motivo.ERRO_INTERNO))
 
 
-def _sem_correcao_em_trecho_compartilhado(
-    resultados: list[Resultado], max_candidatos: int
-) -> list[Resultado]:
-    """RN-503 e RN-505: itens de uma lista ou intervalo expandido (RN-403) dividem o mesmo
-    trecho. Trocar o trecho pelo `novo` de um item apagaria os outros; na dúvida, DIVERGENTE,
-    com o alvo da correção como candidato."""
-    por_trecho = Counter((r.citacao.inicio, r.citacao.fim) for r in resultados)
-    saida = []
-    for r in resultados:
+def _demote_shared_span_corrections(results: list[Result], max_candidates: int) -> list[Result]:
+    """RN-503 and RN-505: the items of an expanded list or range (RN-403) share the same span.
+    Replacing the span with one item's `novo` would erase the others; when in doubt,
+    DIVERGENTE, with the correction target as candidate."""
+    per_span = Counter((r.citacao.inicio, r.citacao.fim) for r in results)
+    output = []
+    for r in results:
         if (
             r.correcao is not None
             and r.correcao.original == r.citacao.trecho
-            and por_trecho[(r.citacao.inicio, r.citacao.fim)] > 1
+            and per_span[(r.citacao.inicio, r.citacao.fim)] > 1
         ):
-            novo = r.correcao.novo
-            r = replace(
-                r,
-                estado=DIVERGENTE,
-                dispositivo_id=None,
-                dispositivo_trecho_id=None,
-                correcao=None,
-                candidatos=(r.correcao.dispositivo_id,)[:max_candidatos],
-                avisos=tuple(a for a in r.avisos if a is not Aviso.ALTERACAO_RECENTE),
-                explicacao=explicar(Motivo.CORRECAO_EM_LISTA, novo=novo),
-            )
-        saida.append(r)
-    return saida
+            r = demote_correction(r, Motivo.CORRECAO_EM_LISTA, max_candidates, new=r.correcao.novo)
+        output.append(r)
+    return output
