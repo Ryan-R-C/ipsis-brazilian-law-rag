@@ -97,7 +97,7 @@ def test_rn702_api_nao_sobe_sem_provedor() -> None:
         carregar_ambiente({})
     with pytest.raises(ConfiguracaoInvalida):
         carregar_ambiente({"IPSIS_LLM_PROVEDOR": "  "})
-    assert carregar_ambiente({"IPSIS_LLM_PROVEDOR": "X"}).provedor_llm == "X"
+    assert carregar_ambiente({"IPSIS_LLM_PROVEDOR": "anthropic"}).provedor_llm == "Anthropic"
 
 
 def test_rn607_resumo_conta_por_estado(cliente: TestClient) -> None:

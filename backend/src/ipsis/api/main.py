@@ -22,7 +22,12 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ipsis.api import esquemas as e
-from ipsis.api.ambiente import AmbienteApi, carregar_ambiente, precos_por_modelo
+from ipsis.api.ambiente import (
+    AmbienteApi,
+    carregar_ambiente,
+    criar_cliente_llm,
+    precos_por_modelo,
+)
 from ipsis.api.custo import ControleDeCusto
 from ipsis.api.limites import LimitePorIP
 from ipsis.api.reportes import Reporte, Reportes
@@ -44,7 +49,7 @@ from ipsis.citacoes.extracao import ExtratorLLM
 from ipsis.config import carregar_config
 from ipsis.dominio import EstadoCitacao, ResultadoValidacao, TipoDiploma, TipoErro
 from ipsis.ingestao.coleta import hoje_no_brasil
-from ipsis.llm import ClienteAnthropic, ExtratorPorLLM
+from ipsis.llm import ExtratorPorLLM
 from ipsis.rag.assistente import (
     Assistente,
     Conferindo,
@@ -192,16 +197,8 @@ def criar_app_padrao() -> FastAPI:
         hoje_no_brasil,
         modelos=(ambiente.llm_modelo, ambiente.llm_modelo_extracao),
     )
-    gerador = ClienteAnthropic(
-        modelo=ambiente.llm_modelo, esforco=ambiente.llm_esforco, medidor=custo.registrar
-    )
-    extrator = ExtratorPorLLM(
-        ClienteAnthropic(
-            modelo=ambiente.llm_modelo_extracao,
-            esforco=ambiente.llm_esforco_extracao,
-            medidor=custo.registrar,
-        )
-    )
+    gerador = criar_cliente_llm(ambiente, extracao=False, medidor=custo.registrar)
+    extrator = ExtratorPorLLM(criar_cliente_llm(ambiente, extracao=True, medidor=custo.registrar))
     contexto = Contexto(
         validador,
         ambiente,

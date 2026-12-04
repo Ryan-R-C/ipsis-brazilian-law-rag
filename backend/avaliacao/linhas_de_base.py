@@ -6,7 +6,8 @@ quantas delas chegariam ao usuário sem aviso. Também mede latência e custo po
 (RN-804). Grava `avaliacao/relatorios/linhas_de_base-<data>.md`, `linhas_de_base.json` e a
 amostra do T8 para rotular à mão (`t8_amostra-<data>.jsonl`, RN-408 e RN-802).
 
-Chama o provedor de verdade e custa dinheiro: não roda no CI. Precisa de `ANTHROPIC_API_KEY` e,
+Chama o provedor de verdade e custa dinheiro: não roda no CI. Precisa da chave do provedor
+(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` ou `MOONSHOT_API_KEY`, conforme `IPSIS_LLM_PROVEDOR`) e,
 para medir o custo, dos preços `IPSIS_LLM_PRECO_*_USD_MTOK` (variáveis em `.env.example`).
 
     uv run python -m avaliacao.linhas_de_base --limite 5 --teto-usd 2
@@ -289,12 +290,11 @@ def amostra_t8(medidas: list[Medida], indice: IndiceBase) -> list[dict[str, Any]
 def _montar(medidor: MedidorDeRodada) -> Assistente:  # pragma: no cover - usa o provedor
     """Falta de preço para um modelo usado levanta erro: o teto da rodada não mediria o gasto."""
     from avaliacao.rodar import CONSULTAS, DIR_BASE
-    from ipsis.api.ambiente import carregar_ambiente, precos_por_modelo
+    from ipsis.api.ambiente import carregar_ambiente, criar_cliente_llm, precos_por_modelo
     from ipsis.api.main import _embutidor
     from ipsis.base.lexml import ConsultaGuardada, ConsultaNormasLexml, ResolverLexml
     from ipsis.base.repositorio import SqliteRepositorio
     from ipsis.config import carregar_config
-    from ipsis.llm import ClienteAnthropic
     from ipsis.llm.extrator import ExtratorPorLLM
     from ipsis.rag.busca import BuscaHibrida
     from ipsis.validador.validador import Validador
@@ -309,11 +309,8 @@ def _montar(medidor: MedidorDeRodada) -> Assistente:  # pragma: no cover - usa o
     consulta = ConsultaNormasLexml(ConsultaGuardada(CONSULTAS, ResolverLexml()))
     validador = Validador(indice, consulta, carregar_config(), busca=busca)
 
-    def cliente(modelo: str, esforco: str) -> ClienteAnthropic:
-        return ClienteAnthropic(modelo=modelo, esforco=esforco, medidor=medidor.registrar)
-
-    gerador = cliente(ambiente.llm_modelo, ambiente.llm_esforco)
-    extrator = ExtratorPorLLM(cliente(ambiente.llm_modelo_extracao, ambiente.llm_esforco_extracao))
+    gerador = criar_cliente_llm(ambiente, extracao=False, medidor=medidor.registrar)
+    extrator = ExtratorPorLLM(criar_cliente_llm(ambiente, extracao=True, medidor=medidor.registrar))
     return Assistente(validador, busca, gerador, extrator)
 
 
@@ -331,8 +328,11 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
         help="obrigatório: nenhuma resposta começa depois deste gasto",
     )
     a = p.parse_args(argv)
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        print("defina ANTHROPIC_API_KEY: as linhas de base chamam o provedor")
+    from ipsis.api.ambiente import carregar_ambiente, chave_do_provedor
+
+    chave = chave_do_provedor(carregar_ambiente())
+    if not os.environ.get(chave):
+        print(f"defina {chave}: as linhas de base chamam o provedor")
         return 2
 
     medidor = MedidorDeRodada({})

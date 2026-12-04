@@ -96,9 +96,9 @@ cd frontend && npm install && npm run build
 cd backend && IPSIS_LLM_PROVEDOR=Anthropic uv run uvicorn --factory ipsis.api.main:criar_app_padrao --no-access-log
 ```
 
-Abra `http://localhost:8000`. Sem chave do provedor, a aba Verificar texto funciona só com regras. A aba Perguntar precisa de `ANTHROPIC_API_KEY`, do teto mensal e dos preços do modelo; as variáveis estão em [`.env.example`](.env.example).
+Abra `http://localhost:8000`. Sem chave do provedor, a aba Verificar texto funciona só com regras. A aba Perguntar precisa da chave do provedor, do teto mensal e dos preços do modelo. Os provedores aceitos são Anthropic (`ANTHROPIC_API_KEY`), OpenAI (`OPENAI_API_KEY`) e Kimi, da Moonshot AI (`MOONSHOT_API_KEY`); as variáveis estão em [`.env.example`](.env.example).
 
-Stack: Python 3.12, FastAPI, SQLite, BM25 + fastembed, SDK da Anthropic (isolado em `ipsis.llm`), React + Vite + TypeScript, pytest, ruff, mypy e GitHub Actions.
+Stack: Python 3.12, FastAPI, SQLite, BM25 + fastembed, SDKs da Anthropic e da OpenAI, este também para o Kimi (isolados em `ipsis.llm`), React + Vite + TypeScript, pytest, ruff, mypy e GitHub Actions.
 
 ## English
 
@@ -135,6 +135,8 @@ The validator takes 0.3 ms median and 6.3 ms p95 per test case, rules only and n
 **Pending:** the RN-807 baselines compare LLM alone, RAG without the validator and RAG with the validator on 150 questions (15 per code in force). The T8 experiment uses an LLM judge that only records whether the provision supports the claim and never changes the label. Both are implemented and tested, but they call the provider and have not been run yet.
 
 **Current scope:** the snapshot has all 10 federal codes and statutes the project targets, about 20,000 provisions, plus the repealed 1973 Civil Procedure Code and 1916 Civil Code, used only to diagnose citations of old law (they never yield Verified). Four come from the versioned tree of normas.leg.br; the other eight from the Planalto consolidated text, stored in the repository with each file's hash, since Planalto refuses connections from the cloud.
+
+**LLM providers:** Anthropic, OpenAI and Kimi (Moonshot AI), chosen by `IPSIS_LLM_PROVEDOR`. The LLM only writes answers and extracts what the rules missed; it never decides a label.
 
 The specification and the product decisions are written in Portuguese; see [How to run](#como-rodar) for commands.
 
