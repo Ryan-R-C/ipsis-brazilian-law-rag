@@ -94,10 +94,17 @@ npm run typecheck && npm test && npm run build  # o build em frontend/dist é se
 
 ## Convenções
 
-- **Domínio em português**, com identificadores sem acento: `Dispositivo`, `EstadoCitacao.CONFERIDA`, `validar_citacao()`. Infraestrutura genérica pode ficar em inglês.
-- **Nomes iguais aos das RN.** Os enums de estado (`CONFERIDA`, `CORRIGIDA`, `DIVERGENTE`, `FORA_DA_BASE`, `REFERENCIA_GENERICA`) e os tipos de erro (`T1` a `T9`) usam exatamente os nomes da especificação.
+- **Código em inglês** (decisão do usuário em 04/12/2026): identificadores, docstrings e comentários (`Provision`, `validate_citation()`, `CitationState.CONFERIDA`). O código em português é traduzido aos poucos, módulo a módulo, na fase da refatoração que o toca; até lá, o português que sobrar segue valendo. Use o glossário abaixo para o vocabulário jurídico.
+- **Nomes iguais aos das RN, sem tradução.** Os estados (`CONFERIDA`, `CORRIGIDA`, `DIVERGENTE`, `FORA_DA_BASE`, `REFERENCIA_GENERICA`), os tipos de erro (`T1` a `T9`), os avisos (`VERIFICACAO_INCOMPLETA`, `ALTERACAO_RECENTE`…) e os IDs `RN-xxx` usam exatamente os nomes da especificação, que continua em português.
+- **O que não muda com a tradução**, porque é contrato ou dado e a rede de proteção da refatoração exige igualdade:
+  - os textos mostrados ao usuário, que continuam em português;
+  - os IDs canônicos (`CC:art5.par1.inc2`);
+  - os arquivos de `dados/` e de `avaliacao/dados/`;
+  - as chaves do `resumo.json` e as variáveis `IPSIS_*`;
+  - os campos JSON da API. Traduzi-los exige mudar o frontend no mesmo PR, com decisão própria.
+- **Documentação:** os documentos que já existem em português ficam em português e não são traduzidos: RN, questões de produto, memórias, README bilíngue e este arquivo. Os novos documentos, o corpo dos PRs e as mensagens de commit são escritos em inglês.
 - **Validador sem I/O direto.** Ele recebe a citação e interfaces injetadas: `RepositorioBase` e `ConsultaNormas`, que consulta os metadados do LexML para T1. Nos testes, essas interfaces são substituídas por versões falsas.
-- **Rastreabilidade.** A função que implementa uma regra cita o ID na docstring (`"""RN-402, passo 3b."""`), e o teste também, no nome: `test_rn402_3b_texto_citado_em_outro_artigo_corrige`.
+- **Rastreabilidade.** A função que implementa uma regra cita o ID na docstring (`"""RN-402, step 3b."""`), e o teste também, no nome: `test_rn402_3b_quoted_text_in_another_article_corrects`. Os testes antigos, em português, mudam de nome quando o módulo deles for traduzido.
 - **Parâmetros** (RN seção 12) vêm de `config.py` e de variáveis de ambiente, nunca fixos no código.
 - **Explicações ao usuário** vêm de templates, não de LLM (RN-608).
 - **Segredos** ficam só em `.env`, fora do git.
@@ -155,6 +162,29 @@ Complementam as convenções acima. O que ainda não está no código está marc
 - Testes sobre a base real usam um índice de escopo de sessão do `conftest.py` *(refatoração, fase 6)*. Testes que dependem do cache da fonte são marcados com `fonte` e pulam sem ele.
 - Cada bug corrigido ganha um teste que falhava antes.
 
+### Glossário (português → inglês no código)
+
+| Domínio | Código |
+| --- | --- |
+| diploma | `statute` |
+| dispositivo | `provision` |
+| artigo | `article` |
+| parágrafo, parágrafo único | `paragraph`, `sole_paragraph` |
+| inciso | `clause` |
+| alínea | `subclause` |
+| item | `item` |
+| caput | `caput` |
+| citação, texto citado | `citation`, `quoted_text` |
+| validador, correção, candidato | `validator`, `correction`, `candidate` |
+| base, ingestão, fonte | `base`, `ingestion`, `source` |
+| vigente, revogado, vetado | `in_force`, `repealed`, `vetoed` |
+| redação, alteração, anotação | `wording`, `amendment`, `annotation` |
+| norma (lei, decreto-lei, LC) | `norm` |
+| bloco de alteração | `amendment_block` |
+| apelido | `alias` |
+
+Os valores de enum gravados em dados, como `VIGENTE` e `ARTIGO`, continuam como estão; muda só o nome do membro, se for o caso.
+
 ## Ordem de implementação
 
 1. Domínio e ingestão de um diploma (CC), com status de cada dispositivo (RN-101 a RN-110), e testes que comparam a estrutura com a fonte.
@@ -177,6 +207,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
   - a base reconstruída (`--usar-cache` nos 4 do normas.leg.br e as fontes locais nos 8 do Planalto) sai idêntica byte a byte.
 - **Revisão:** fases que tocam `base/`, `citacoes/` ou `validador/` passam pelo revisor-rn.
 - **Um PR por fase.**
+- **Tradução para o inglês na mesma fase.** Cada fase traduz os módulos que toca, seguindo o glossário. A renomeação de pacotes (`dominio` → `domain`, `citacoes` → `citations`, `validador` → `validator`…) vai num commit separado dentro do PR, para a revisão ver a refatoração sem o ruído do rename, e atualiza no mesmo PR o `CLAUDE.md`, os caminhos em `.claude/` (permissões, hook, revisor-rn, skills) e o CI. Os nomes de teste mantêm o prefixo da RN, com o resto em inglês: `test_rn402_3b_quoted_text_in_another_article_corrects`.
 
 1. **Camadas e montagem:** `ipsis/montagem.py`; data no fuso do Brasil fora de `ingestao`; tipos comuns da ingestão em `ingestao/comum.py`; cache do LexML em `base/lexml.py`; uma só contagem por estado; a ordem da RN-101 vem de `base/diplomas_rn.py`.
 2. **API em módulos:** middlewares, serialização e rotas (`APIRouter`) em arquivos próprios; o detalhe de cada dispositivo montado uma vez por requisição.
@@ -185,6 +216,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 5. **Extração:** os passos de `_extrair_paragrafo` viram métodos.
 6. **Testes e lint:** índice de sessão; uma só `ConsultaFalsa`; helper de log da RN-701 com teste; C901 com máximo de 15.
 7. **Frontend:** tipos gerados do OpenAPI; `Perguntar` com `useReducer` e um hook para o SSE.
+8. **Tradução do que sobrar:** módulos que nenhuma fase tocou (`ingestao/arvore_normas.py`, `avaliacao/gerador/`, `rag/`, `llm/` e afins) e o código do frontend.
 
 Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e adotar um framework de LLM.
 
