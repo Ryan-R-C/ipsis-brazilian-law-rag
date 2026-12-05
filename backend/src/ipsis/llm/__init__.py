@@ -1,28 +1,29 @@
-"""Único ponto de acesso a LLM (CLAUDE.md). O LLM gera a resposta do RAG e extrai o que as
-regras não reconheceram (RN-201); nunca decide o estado de uma citação (RN-401)."""
+"""The single point of access to an LLM (CLAUDE.md). The LLM generates the RAG answer and
+extracts what the rules did not recognize (RN-201); it never decides a citation's state
+(RN-401)."""
 
-from ipsis.llm.cliente import (
-    ClienteAnthropic,
-    Mensagem,
-    ModeloDeTexto,
-    Precos,
-    RecusaDoModelo,
-    RespostaIncompleta,
-    Uso,
+from ipsis.llm.client import (
+    AnthropicClient,
+    IncompleteResponse,
+    Message,
+    ModelRefusal,
+    Prices,
+    TextModel,
+    Usage,
 )
-from ipsis.llm.extrator import ExtratorPorLLM
-from ipsis.llm.provedores import PROVEDORES, Provedor, criar_cliente
+from ipsis.llm.extractor import LLMExtractor
+from ipsis.llm.providers import PROVIDERS, Provider, create_client
 
 __all__ = [
-    "PROVEDORES",
-    "ClienteAnthropic",
-    "ExtratorPorLLM",
-    "Mensagem",
-    "ModeloDeTexto",
-    "Precos",
-    "Provedor",
-    "RecusaDoModelo",
-    "RespostaIncompleta",
-    "Uso",
-    "criar_cliente",
+    "PROVIDERS",
+    "AnthropicClient",
+    "IncompleteResponse",
+    "LLMExtractor",
+    "Message",
+    "ModelRefusal",
+    "Prices",
+    "Provider",
+    "TextModel",
+    "Usage",
+    "create_client",
 ]

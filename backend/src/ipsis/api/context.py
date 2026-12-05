@@ -14,7 +14,7 @@ from ipsis.api.reportes import Reportes
 from ipsis.citations.extracao import ExtratorLLM
 from ipsis.clock import today_in_brazil
 from ipsis.environment import Environment
-from ipsis.rag.assistente import Assistente
+from ipsis.rag.assistant import Assistant
 from ipsis.validator.validador import Validador
 
 
@@ -26,7 +26,7 @@ class Contexto:
     reportes: Reportes
     hoje: Callable[[], date] = today_in_brazil
     limite_reportes: LimitePorIP | None = None
-    assistente: Assistente | None = None  # Perguntar mode
+    assistente: Assistant | None = None  # Perguntar mode
     custo: ControleDeCusto | None = None  # RN-706
     extrator: ExtratorLLM | None = None  # RN-201, in Verificar texto
 

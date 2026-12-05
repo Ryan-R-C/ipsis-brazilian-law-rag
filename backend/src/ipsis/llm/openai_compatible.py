@@ -1,55 +1,55 @@
-"""Cliente para provedores com API compatível com a da OpenAI (Chat Completions): OpenAI e Kimi.
+"""Client for providers with an API compatible with OpenAI's (Chat Completions): OpenAI and Kimi.
 
-O modelo e o esforço vêm do ambiente. Cada chamada informa o uso de tokens ao `medidor`, que
-alimenta o teto de custo (RN-706). Nenhum texto vai para log (RN-701).
+The model and the effort come from the environment. Every call reports its token usage to the
+`meter`, which feeds the cost ceiling (RN-706). No text goes to the log (RN-701).
 """
 
 import json
 from collections.abc import Iterator, Sequence
 from typing import Any
 
-from ipsis.llm.cliente import (
-    MAX_TOKENS_GERACAO,
-    MAX_TOKENS_JSON,
+from ipsis.llm.client import (
+    MAX_GENERATION_TOKENS,
+    MAX_JSON_TOKENS,
     TIMEOUT_S,
-    Medidor,
-    Mensagem,
-    RecusaDoModelo,
-    RespostaIncompleta,
-    Uso,
+    IncompleteResponse,
+    Message,
+    Meter,
+    ModelRefusal,
+    Usage,
 )
-from ipsis.llm.provedores import Provedor
+from ipsis.llm.providers import Provider
 
-_RECUSA = {"content_filter"}
-_CORTE = {"length"}
+_REFUSAL = {"content_filter"}
+_CUT = {"length"}
 
 
-def _uso(u: Any) -> Uso:
-    return Uso(
+def _usage(u: Any) -> Usage:
+    return Usage(
         int(getattr(u, "prompt_tokens", 0) or 0), int(getattr(u, "completion_tokens", 0) or 0)
     )
 
 
-class ClienteCompativelOpenAI:
-    """`ModeloDeTexto` sobre o SDK da OpenAI. `sdk` só é passado nos testes."""
+class OpenAICompatibleClient:
+    """`TextModel` over the OpenAI SDK. `sdk` is passed only in tests."""
 
     def __init__(
         self,
-        provedor: Provedor,
+        provider: Provider,
         *,
-        modelo: str,
-        esforco: str,
-        medidor: Medidor,
+        model: str,
+        effort: str,
+        meter: Meter,
         base_url: str | None = None,
         sdk: Any = None,
-        max_tokens_geracao: int = MAX_TOKENS_GERACAO,
+        max_generation_tokens: int = MAX_GENERATION_TOKENS,
     ) -> None:
-        self.provedor = provedor
-        self.modelo = modelo
-        self.esforco = esforco
-        self.max_tokens_geracao = max_tokens_geracao
-        self._medidor = medidor
-        self._base_url = base_url or provedor.base_url
+        self.provider = provider
+        self.model = model
+        self.effort = effort
+        self.max_generation_tokens = max_generation_tokens
+        self._meter = meter
+        self._base_url = base_url or provider.base_url
         self._sdk = sdk
 
     @property
@@ -57,86 +57,89 @@ class ClienteCompativelOpenAI:
         if self._sdk is None:
             import os
 
-            import openai  # só aqui: `llm/` é o único ponto de acesso ao provedor
+            import openai  # only here: `llm/` is the single point of access to the provider
 
             self._sdk = openai.OpenAI(
-                api_key=os.environ.get(self.provedor.chave_env),
+                api_key=os.environ.get(self.provider.key_env),
                 base_url=self._base_url,
                 timeout=TIMEOUT_S,
                 max_retries=2,
             )
         return self._sdk
 
-    def _parametros(self, max_tokens: int) -> dict[str, Any]:
-        p: dict[str, Any] = {"model": self.modelo, self.provedor.param_max_tokens: max_tokens}
-        if self.esforco and self.provedor.aceita_esforco:
-            p["reasoning_effort"] = self.esforco
+    def _params(self, max_tokens: int) -> dict[str, Any]:
+        p: dict[str, Any] = {"model": self.model, self.provider.max_tokens_param: max_tokens}
+        if self.effort and self.provider.accepts_effort:
+            p["reasoning_effort"] = self.effort
         return p
 
     @staticmethod
-    def _conferir_fim(fim: str | None, recusa: str | None) -> None:
-        if recusa or fim in _RECUSA:
-            raise RecusaDoModelo
-        if fim in _CORTE:
-            raise RespostaIncompleta
+    def _check_finish(finish: str | None, refusal: str | None) -> None:
+        if refusal or finish in _REFUSAL:
+            raise ModelRefusal
+        if finish in _CUT:
+            raise IncompleteResponse
 
-    def gerar(self, sistema: str, mensagens: Sequence[Mensagem]) -> Iterator[str]:
-        """Streaming. RN-706: o uso só chega no último pedaço do fluxo. Se a resposta for
-        interrompida antes dele (o usuário fechou a página, a conexão caiu), conta o pior caso:
-        a entrada a um token por caractere e, se algo já chegou, a saída máxima."""
-        msgs = [{"role": "system", "content": sistema}] + [
-            {"role": p, "content": t} for p, t in mensagens
+    def generate(self, system: str, messages: Sequence[Message]) -> Iterator[str]:
+        """Streaming. RN-706: the usage arrives only in the stream's last piece. If the answer is
+        interrupted before it (the user closed the page, the connection dropped), the worst case
+        is counted: the input at one token per character and, if anything arrived, the maximum
+        output."""
+        msgs = [{"role": "system", "content": system}] + [
+            {"role": r, "content": t} for r, t in messages
         ]
-        fluxo = self.sdk.chat.completions.create(
+        stream = self.sdk.chat.completions.create(
             messages=msgs,
             stream=True,
             stream_options={"include_usage": True},
-            **self._parametros(self.max_tokens_geracao),
+            **self._params(self.max_generation_tokens),
         )
-        recebeu = False
-        uso: Uso | None = None
-        fim: str | None = None
-        recusa: str | None = None
+        received = False
+        usage: Usage | None = None
+        finish: str | None = None
+        refusal: str | None = None
         try:
-            for pedaco in fluxo:
-                if getattr(pedaco, "usage", None) is not None:
-                    uso = _uso(pedaco.usage)
-                for escolha in pedaco.choices or ():
-                    delta = escolha.delta
+            for piece in stream:
+                if getattr(piece, "usage", None) is not None:
+                    usage = _usage(piece.usage)
+                for choice in piece.choices or ():
+                    delta = choice.delta
                     if getattr(delta, "refusal", None):
-                        recusa = delta.refusal
+                        refusal = delta.refusal
                     if getattr(delta, "content", None):
-                        recebeu = True
+                        received = True
                         yield delta.content
-                    if escolha.finish_reason:
-                        fim = escolha.finish_reason
+                    if choice.finish_reason:
+                        finish = choice.finish_reason
         finally:
-            if uso is None:
-                entrada = sum(len(m["content"]) for m in msgs)
-                self._medidor(self.modelo, Uso(entrada, self.max_tokens_geracao if recebeu else 0))
+            if usage is None:
+                input_chars = sum(len(m["content"]) for m in msgs)
+                output = self.max_generation_tokens if received else 0
+                self._meter(self.model, Usage(input_chars, output))
             else:
-                self._medidor(self.modelo, uso)
-        self._conferir_fim(fim, recusa)
+                self._meter(self.model, usage)
+        self._check_finish(finish, refusal)
 
-    def gerar_json(self, sistema: str, texto: str, esquema: dict[str, Any]) -> Any:
-        if self.provedor.esquema_estrito:
-            formato: dict[str, Any] = {
+    def generate_json(self, system: str, text: str, schema: dict[str, Any]) -> Any:
+        if self.provider.strict_schema:
+            response_format: dict[str, Any] = {
                 "type": "json_schema",
-                "json_schema": {"name": "resposta", "schema": esquema, "strict": True},
+                "json_schema": {"name": "resposta", "schema": schema, "strict": True},
             }
         else:
-            # Modo objeto: o esquema vai no sistema, e quem chama valida a resposta.
-            formato = {"type": "json_object"}
-            sistema = (
-                f"{sistema}\n\nResponda só com um objeto JSON que siga este esquema:\n"
-                f"{json.dumps(esquema, ensure_ascii=False)}"
+            # Object mode: the schema goes in the system prompt, and the caller validates the
+            # answer.
+            response_format = {"type": "json_object"}
+            system = (
+                f"{system}\n\nResponda só com um objeto JSON que siga este esquema:\n"
+                f"{json.dumps(schema, ensure_ascii=False)}"
             )
-        resposta = self.sdk.chat.completions.create(
-            messages=[{"role": "system", "content": sistema}, {"role": "user", "content": texto}],
-            response_format=formato,
-            **self._parametros(MAX_TOKENS_JSON),
+        response = self.sdk.chat.completions.create(
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": text}],
+            response_format=response_format,
+            **self._params(MAX_JSON_TOKENS),
         )
-        self._medidor(self.modelo, _uso(resposta.usage))
-        escolha = resposta.choices[0]
-        self._conferir_fim(escolha.finish_reason, getattr(escolha.message, "refusal", None))
-        return json.loads(escolha.message.content or "")
+        self._meter(self.model, _usage(response.usage))
+        choice = response.choices[0]
+        self._check_finish(choice.finish_reason, getattr(choice.message, "refusal", None))
+        return json.loads(choice.message.content or "")

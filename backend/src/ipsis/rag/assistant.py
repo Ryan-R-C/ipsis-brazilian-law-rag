@@ -1,14 +1,14 @@
-"""Modo Perguntar: recupera os artigos, gera a resposta em streaming, valida e regenera.
+"""The Perguntar mode: retrieves the articles, streams the answer, validates and regenerates.
 
-RN-606: o texto sai em pedaços; as citações reconhecidas pelas regras saem como CONFERINDO
-enquanto o texto chega, e a resposta só é dada como concluída (`Final`) depois da validação e da
-eventual regeneração.
+RN-606: the text goes out in pieces; the citations recognized by the rules go out as CONFERINDO
+while the text arrives, and the answer is only done (`Final`) after the validation and any
+regeneration.
 
-RN-504: com ao menos uma citação DIVERGENTE, o LLM recebe as divergentes, com as explicações e
-os textos oficiais, e responde de novo, até `MAX_REGENERACOES` vezes. Fica a versão com menos
-DIVERGENTE; no empate, a mais recente.
+RN-504: with at least one DIVERGENTE citation, the LLM receives the divergent ones, with the
+explanations and the official texts, and answers again, up to `max_regeneracoes` times. The
+version with the fewest DIVERGENTE wins; on a tie, the most recent one.
 
-O LLM só gera texto; o estado de cada citação vem do validador (RN-401).
+The LLM only generates text; each citation's state comes from the validator (RN-401).
 """
 
 import logging
@@ -19,20 +19,21 @@ from typing import Protocol
 from ipsis.citations.escrita import escrever_id
 from ipsis.citations.extracao import ExtratorLLM, extrair_por_regra
 from ipsis.domain import EstadoCitacao, TipoCitacao
-from ipsis.llm import Mensagem, ModeloDeTexto
+from ipsis.llm import Message, TextModel
 from ipsis.privacy import log_failure
-from ipsis.rag.busca import texto_do_artigo
+from ipsis.rag.search import article_text
 from ipsis.validator.aplicacao import TextoVerificado
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
 
 log = logging.getLogger(__name__)
 
-K_ARTIGOS = 8  # artigos recuperados por pergunta
-MAX_CARACTERES_POR_ARTIGO = 8_000  # artigos muito longos (ex.: com dezenas de incisos) são cortados
-PASSO_CONFERINDO = 40  # caracteres novos entre duas leituras das citações durante o streaming
+K_ARTICLES = 8  # articles retrieved per question
+MAX_CHARS_PER_ARTICLE = 8_000  # very long articles (e.g. with dozens of clauses) are cut
+CHECKING_STEP = 40  # new characters between two readings of the citations while streaming
 
-SISTEMA = """\
+# The prompts go to the LLM in Portuguese, the language of the answer.
+SYSTEM = """\
 Você é o Ipsis, um assistente de pesquisa sobre legislação federal brasileira. Responda à \
 pergunta usando só os artigos do contexto, que vêm da base oficial (data da base: {data_base}).
 
@@ -46,188 +47,189 @@ para responder, diga isso.
 - Não use as expressões "garantido", "100%", "validado juridicamente" ou "sem erros".
 - Responda em português, em texto corrido, sem títulos nem marcação."""
 
-PEDIDO = """\
+REQUEST = """\
 Contexto: artigos da base oficial.
 
 {contexto}
 
 Pergunta: {pergunta}"""
 
-RETORNO = """\
+FEEDBACK = """\
 Algumas citações da sua resposta não conferem com a base oficial. Reescreva a resposta inteira, \
 com as mesmas regras, corrigindo ou retirando essas citações.
 
 {itens}"""
 
 
-class Recuperador(Protocol):
-    def recuperar(self, consulta: str, k: int, diploma_id: str | None = None) -> list[str]: ...
+class Retriever(Protocol):
+    def retrieve(self, query: str, k: int, statute_id: str | None = None) -> list[str]: ...
 
 
-# --- Eventos (RN-606) ---------------------------------------------------------------------------
+# --- Events (RN-606) ----------------------------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
-class Texto:
-    versao: int
+class TextDelta:
+    version: int
     delta: str
 
 
 @dataclass(frozen=True, slots=True)
-class Conferindo:
-    """Citações já reconhecidas no texto parcial, ainda sem resultado (posições em code points)."""
+class Checking:
+    """Citations already recognized in the partial text, still without a result (positions in
+    code points)."""
 
-    versao: int
-    trechos: tuple[tuple[int, int], ...]
+    version: int
+    spans: tuple[tuple[int, int], ...]
 
 
 @dataclass(frozen=True, slots=True)
-class Resultado:
-    versao: int
-    texto: str
-    verificado: TextoVerificado
+class Result:
+    version: int
+    text: str
+    checked: TextoVerificado
 
     @property
-    def divergentes(self) -> int:
-        return sum(r.estado is EstadoCitacao.DIVERGENTE for r in self.verificado.resultados)
+    def divergent(self) -> int:
+        return sum(r.estado is EstadoCitacao.DIVERGENTE for r in self.checked.resultados)
 
 
 @dataclass(frozen=True, slots=True)
-class Regenerando:
-    versao: int  # a nova versão
+class Regenerating:
+    version: int  # the new version
 
 
 @dataclass(frozen=True, slots=True)
 class Final:
-    versao: int
-    resultado: Resultado
+    version: int
+    result: Result
 
 
-Evento = Texto | Conferindo | Resultado | Regenerando | Final
+Event = TextDelta | Checking | Result | Regenerating | Final
 
 
-# --- Assistente ---------------------------------------------------------------------------------
+# --- Assistant ----------------------------------------------------------------------------------
 
 
-def _limitar(texto: str) -> str:
-    if len(texto) <= MAX_CARACTERES_POR_ARTIGO:
-        return texto
-    return texto[:MAX_CARACTERES_POR_ARTIGO] + "\n[… restante do artigo omitido]"
+def _cap(text: str) -> str:
+    if len(text) <= MAX_CHARS_PER_ARTICLE:
+        return text
+    return text[:MAX_CHARS_PER_ARTICLE] + "\n[… restante do artigo omitido]"
 
 
 @dataclass(slots=True)
-class Assistente:
-    validador: Validador
-    recuperador: Recuperador
-    modelo: ModeloDeTexto
-    extrator: ExtratorLLM | None = None
-    llm_disponivel: Callable[[], bool] = lambda: True  # RN-706
+class Assistant:
+    validator: Validador
+    retriever: Retriever
+    model: TextModel
+    extractor: ExtratorLLM | None = None
+    llm_available: Callable[[], bool] = lambda: True  # RN-706
 
     @property
-    def _indice(self) -> IndiceBase:
-        return self.validador.indice
+    def _index(self) -> IndiceBase:
+        return self.validator.indice
 
-    def _contexto(self, artigos: list[str]) -> str:
-        partes = []
-        for a in artigos:
-            diploma = self._indice.diplomas[self._indice.dispositivos[a].diploma_id]
-            partes.append(
-                f"### {escrever_id(a)} ({diploma.nome})\n"
-                f"{_limitar(texto_do_artigo(self._indice, a))}"
+    def _context(self, articles: list[str]) -> str:
+        parts = []
+        for a in articles:
+            statute = self._index.diplomas[self._index.dispositivos[a].diploma_id]
+            parts.append(
+                f"### {escrever_id(a)} ({statute.nome})\n{_cap(article_text(self._index, a))}"
             )
-        return "\n\n".join(partes)
+        return "\n\n".join(parts)
 
-    def _retorno(self, resultado: Resultado) -> str:
-        """RN-504: as divergentes, com as explicações e os textos oficiais recuperados."""
-        itens = []
-        for r in resultado.verificado.resultados:
+    def _feedback(self, result: Result) -> str:
+        """RN-504: the divergent citations, with the explanations and the official texts
+        retrieved."""
+        items = []
+        for r in result.checked.resultados:
             if r.estado is not EstadoCitacao.DIVERGENTE:
                 continue
-            linhas = [f'- "{r.citacao.trecho}": {r.explicacao}']
-            oficiais = [x for x in (r.dispositivo_id, *r.candidatos) if x is not None]
-            if oficiais:
-                linhas.append("  Textos oficiais recuperados:")
-                for x in dict.fromkeys(oficiais):
-                    texto = _limitar(texto_do_artigo(self._indice, x))
-                    linhas.append(f"  ### {escrever_id(x)}\n{texto}")
-            itens.append("\n".join(linhas))
-        return RETORNO.format(itens="\n\n".join(itens))
+            lines = [f'- "{r.citacao.trecho}": {r.explicacao}']
+            official = [x for x in (r.dispositivo_id, *r.candidatos) if x is not None]
+            if official:
+                lines.append("  Textos oficiais recuperados:")
+                for x in dict.fromkeys(official):
+                    text = _cap(article_text(self._index, x))
+                    lines.append(f"  ### {escrever_id(x)}\n{text}")
+            items.append("\n".join(lines))
+        return FEEDBACK.format(itens="\n\n".join(items))
 
-    def _gerar(self, versao: int, mensagens: list[Mensagem]) -> Iterator[Texto | Conferindo | str]:
-        """Texto em pedaços e CONFERINDO para as citações reconhecidas por regra. O último item
-        é o texto completo."""
-        sistema = SISTEMA.format(data_base=self._indice.data_base)
-        texto = ""
-        lido = 0
-        trechos: tuple[tuple[int, int], ...] = ()
-        for delta in self.modelo.gerar(sistema, mensagens):
+    def _generate(
+        self, version: int, messages: list[Message]
+    ) -> Iterator[TextDelta | Checking | str]:
+        """Text in pieces, and CONFERINDO for the citations recognized by the rules. The last
+        item is the whole text."""
+        system = SYSTEM.format(data_base=self._index.data_base)
+        text = ""
+        read = 0
+        spans: tuple[tuple[int, int], ...] = ()
+        for delta in self.model.generate(system, messages):
             if not delta:
                 continue
-            texto += delta
-            yield Texto(versao, delta)
-            if len(texto) - lido >= PASSO_CONFERINDO:
-                lido = len(texto)
-                novos = self._trechos(texto)
-                if novos != trechos:
-                    trechos = novos
-                    yield Conferindo(versao, trechos)
-        novos = self._trechos(texto)
-        if novos != trechos:
-            yield Conferindo(versao, novos)
-        yield texto
+            text += delta
+            yield TextDelta(version, delta)
+            if len(text) - read >= CHECKING_STEP:
+                read = len(text)
+                new = self._spans(text)
+                if new != spans:
+                    spans = new
+                    yield Checking(version, spans)
+        new = self._spans(text)
+        if new != spans:
+            yield Checking(version, new)
+        yield text
 
-    def _trechos(self, texto: str) -> tuple[tuple[int, int], ...]:
-        citacoes = extrair_por_regra(texto, max_intervalo=self.validador.config.max_intervalo)
+    def _spans(self, text: str) -> tuple[tuple[int, int], ...]:
+        citations = extrair_por_regra(text, max_intervalo=self.validator.config.max_intervalo)
         return tuple(
-            dict.fromkeys((c.inicio, c.fim) for c in citacoes if c.tipo is TipoCitacao.ESPECIFICA)
+            dict.fromkeys((c.inicio, c.fim) for c in citations if c.tipo is TipoCitacao.ESPECIFICA)
         )
 
-    def _validar(self, versao: int, texto: str) -> Resultado:
-        extrator = self.extrator if self.llm_disponivel() else None  # RN-706
-        return Resultado(
-            versao, texto, self.validador.verificar_texto(texto, extrator_llm=extrator)
-        )
+    def _validate(self, version: int, text: str) -> Result:
+        extractor = self.extractor if self.llm_available() else None  # RN-706
+        return Result(version, text, self.validator.verificar_texto(text, extrator_llm=extractor))
 
-    def _pedido(self, pergunta: str) -> list[Mensagem]:
-        artigos = self.recuperador.recuperar(pergunta, K_ARTIGOS)
-        return [("user", PEDIDO.format(contexto=self._contexto(artigos), pergunta=pergunta))]
+    def _request(self, question: str) -> list[Message]:
+        articles = self.retriever.retrieve(question, K_ARTICLES)
+        return [("user", REQUEST.format(contexto=self._context(articles), pergunta=question))]
 
-    def rascunho(self, pergunta: str) -> str:
-        """RN-807, versão "RAG sem validador": a mesma recuperação e o mesmo pedido de
-        `responder`, sem validação nem regeneração."""
+    def draft(self, question: str) -> str:
+        """RN-807, the "RAG without validator" version: the same retrieval and the same request
+        as `answer`, without validation or regeneration."""
         return "".join(
-            self.modelo.gerar(
-                SISTEMA.format(data_base=self._indice.data_base), self._pedido(pergunta)
+            self.model.generate(
+                SYSTEM.format(data_base=self._index.data_base), self._request(question)
             )
         )
 
-    def responder(self, pergunta: str) -> Iterator[Evento]:
-        mensagens = self._pedido(pergunta)
-        texto = ""
-        for item in self._gerar(1, mensagens):
+    def answer(self, question: str) -> Iterator[Event]:
+        messages = self._request(question)
+        text = ""
+        for item in self._generate(1, messages):
             if isinstance(item, str):
-                texto = item
+                text = item
             else:
                 yield item
-        atual = self._validar(1, texto)
-        yield atual
-        melhor = atual
-        for versao in range(2, self.validador.config.max_regeneracoes + 2):
-            if atual.divergentes == 0 or not self.llm_disponivel():
+        current = self._validate(1, text)
+        yield current
+        best = current
+        for version in range(2, self.validator.config.max_regeneracoes + 2):
+            if current.divergent == 0 or not self.llm_available():
                 break
-            yield Regenerando(versao)
-            mensagens = [*mensagens, ("assistant", atual.texto), ("user", self._retorno(atual))]
+            yield Regenerating(version)
+            messages = [*messages, ("assistant", current.text), ("user", self._feedback(current))]
             try:
-                for item in self._gerar(versao, mensagens):
+                for item in self._generate(version, messages):
                     if isinstance(item, str):
-                        texto = item
+                        text = item
                     else:
                         yield item
-            except Exception as e:  # a regeneração falhou: fica a melhor versão até aqui
+            except Exception as e:  # the regeneration failed: the best version so far stays
                 log_failure(log, "regeneração falhou", e)  # RN-701
                 break
-            atual = self._validar(versao, texto)
-            yield atual
-            if atual.divergentes <= melhor.divergentes:  # empate: a regenerada
-                melhor = atual
-        yield Final(melhor.versao, melhor)
+            current = self._validate(version, text)
+            yield current
+            if current.divergent <= best.divergent:  # tie: the regenerated one
+                best = current
+        yield Final(best.version, best)

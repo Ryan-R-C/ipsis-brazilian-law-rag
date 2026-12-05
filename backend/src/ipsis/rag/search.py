@@ -1,8 +1,8 @@
-"""Busca do RAG sobre a base (TEC-3: a unidade é o artigo inteiro, com seus descendentes).
+"""RAG search over the base (TEC-3: the unit is the whole article, with its descendants).
 
-Busca lexical (BM25) e semântica (embeddings locais) combinadas por fusão de postos (RRF).
-Determinística: mesma base, mesma consulta, mesma ordem; empate desfeito pelo ID. Serve também
-de `BuscaAfirmacao` ao validador (RN-405), em que só ordena candidatos.
+Lexical search (BM25) and semantic search (local embeddings) combined by reciprocal rank fusion
+(RRF). Deterministic: same base, same query, same order; ties broken by the ID. It also serves as
+the validator's `BuscaAfirmacao` (RN-405), where it only orders candidates.
 """
 
 import hashlib
@@ -23,156 +23,157 @@ from ipsis.validator.indice import IndiceBase
 
 log = logging.getLogger(__name__)
 
-_PALAVRA = re.compile(r"\w{2,}")
+_WORD = re.compile(r"\w{2,}")
 _K1, _B = 1.5, 0.75  # BM25
-_RRF = 60  # fusão de postos (Cormack et al., 2009)
-CANDIDATOS_DA_BUSCA = 5  # RN-405: o validador corta em MAX_CANDIDATOS
+_RRF = 60  # reciprocal rank fusion (Cormack et al., 2009)
+SEARCH_CANDIDATES = 5  # RN-405: the validator cuts at MAX_CANDIDATOS
 
 
-class Embutidor(Protocol):
-    """Embeddings locais. Cada linha é o vetor de um texto."""
+class Embedder(Protocol):
+    """Local embeddings. Each row is the vector of one text."""
 
-    nome: str
+    name: str
 
-    def embutir(self, textos: list[str]) -> NDArray[np.floating]: ...
-
-
-def texto_do_artigo(indice: IndiceBase, artigo_id: str) -> str:
-    """O artigo com os descendentes, uma linha por dispositivo ("rótulo texto"), na ordem da
-    base. Texto oficial, sem nada acrescentado."""
-    linhas = []
-    pilha = [artigo_id]
-    while pilha:
-        atual = pilha.pop()
-        d = indice.dispositivos[atual]
-        linhas.append(f"{d.rotulo} {d.texto}".strip())
-        pilha.extend(reversed(indice.filhos.get(atual, [])))
-    return "\n".join(linhas)
+    def embed(self, texts: list[str]) -> NDArray[np.floating]: ...
 
 
-def _palavras(texto: str) -> list[str]:
-    return _PALAVRA.findall(dobrar(texto))
+def article_text(index: IndiceBase, article_id: str) -> str:
+    """The article with its descendants, one line per provision ("label text"), in the base's
+    order. Official text, with nothing added."""
+    lines = []
+    stack = [article_id]
+    while stack:
+        current = stack.pop()
+        d = index.dispositivos[current]
+        lines.append(f"{d.rotulo} {d.texto}".strip())
+        stack.extend(reversed(index.filhos.get(current, [])))
+    return "\n".join(lines)
 
 
-def _normalizar(m: NDArray[np.floating]) -> NDArray[np.float32]:
+def _words(text: str) -> list[str]:
+    return _WORD.findall(dobrar(text))
+
+
+def _normalize(m: NDArray[np.floating]) -> NDArray[np.float32]:
     m = np.asarray(m, dtype=np.float32)
-    normas = np.linalg.norm(m, axis=1, keepdims=True)
-    normas[normas == 0] = 1.0
-    saida: NDArray[np.float32] = m / normas
-    return saida
+    norms = np.linalg.norm(m, axis=1, keepdims=True)
+    norms[norms == 0] = 1.0
+    out: NDArray[np.float32] = m / norms
+    return out
 
 
-class BuscaHibrida:
+class HybridSearch:
     def __init__(
         self,
-        indice: IndiceBase,
-        embutidor: Embutidor | None = None,
+        index: IndiceBase,
+        embedder: Embedder | None = None,
         *,
-        dir_cache: Path | None = None,
+        cache_dir: Path | None = None,
     ) -> None:
-        self.indice = indice
-        self.embutidor = embutidor
-        # Só artigos vigentes de diplomas vigentes: o RAG não deve citar o que não vale mais.
+        self.index = index
+        self.embedder = embedder
+        # Only articles in force of statutes in force: the RAG must not cite what no longer holds.
         self.ids = [
             a
-            for diploma_id in sorted(indice.artigos)
-            if not indice.diplomas[diploma_id].revogado
-            for a in indice.artigos[diploma_id]
-            if indice.dispositivos[a].status is StatusDispositivo.VIGENTE
+            for statute_id in sorted(index.artigos)
+            if not index.diplomas[statute_id].revogado
+            for a in index.artigos[statute_id]
+            if index.dispositivos[a].status is StatusDispositivo.VIGENTE
         ]
-        self.textos = [texto_do_artigo(indice, a) for a in self.ids]
-        self._diploma = np.array([indice.dispositivos[a].diploma_id for a in self.ids])
-        self._bm25_indexar()
-        self._vetores = self._embeddings(dir_cache) if embutidor is not None else None
+        self.texts = [article_text(index, a) for a in self.ids]
+        self._statute = np.array([index.dispositivos[a].diploma_id for a in self.ids])
+        self._bm25_index()
+        self._vectors = self._embeddings(cache_dir) if embedder is not None else None
 
     # --- BM25 -------------------------------------------------------------------------------
 
-    def _bm25_indexar(self) -> None:
-        self._freqs = [Counter(_palavras(t)) for t in self.textos]
-        self._tamanhos = np.array([sum(f.values()) for f in self._freqs], dtype=np.float64)
-        self._media = float(self._tamanhos.mean()) if len(self._tamanhos) else 0.0
+    def _bm25_index(self) -> None:
+        self._freqs = [Counter(_words(t)) for t in self.texts]
+        self._lengths = np.array([sum(f.values()) for f in self._freqs], dtype=np.float64)
+        self._mean = float(self._lengths.mean()) if len(self._lengths) else 0.0
         self._postings: dict[str, list[tuple[int, int]]] = {}
         for i, f in enumerate(self._freqs):
-            for palavra, n in f.items():
-                self._postings.setdefault(palavra, []).append((i, n))
+            for word, n in f.items():
+                self._postings.setdefault(word, []).append((i, n))
         total = len(self.ids)
         self._idf = {
-            p: math.log(1 + (total - len(docs) + 0.5) / (len(docs) + 0.5))
-            for p, docs in self._postings.items()
+            w: math.log(1 + (total - len(docs) + 0.5) / (len(docs) + 0.5))
+            for w, docs in self._postings.items()
         }
 
-    def _bm25(self, consulta: str) -> NDArray[np.float64]:
-        notas = np.zeros(len(self.ids))
-        for palavra in set(_palavras(consulta)):
-            idf = self._idf.get(palavra)
+    def _bm25(self, query: str) -> NDArray[np.float64]:
+        scores = np.zeros(len(self.ids))
+        for word in set(_words(query)):
+            idf = self._idf.get(word)
             if idf is None:
                 continue
-            for i, n in self._postings[palavra]:
-                norma = 1 - _B + _B * self._tamanhos[i] / self._media
-                notas[i] += idf * n * (_K1 + 1) / (n + _K1 * norma)
-        return notas
+            for i, n in self._postings[word]:
+                norm = 1 - _B + _B * self._lengths[i] / self._mean
+                scores[i] += idf * n * (_K1 + 1) / (n + _K1 * norm)
+        return scores
 
     # --- Embeddings ---------------------------------------------------------------------------
 
-    def _embeddings(self, dir_cache: Path | None) -> NDArray[np.float32]:
-        assert self.embutidor is not None
-        arquivo = None
-        if dir_cache is not None:
-            h = hashlib.sha256(self.embutidor.nome.encode())
-            for i, t in zip(self.ids, self.textos, strict=True):
+    def _embeddings(self, cache_dir: Path | None) -> NDArray[np.float32]:
+        assert self.embedder is not None
+        path = None
+        if cache_dir is not None:
+            h = hashlib.sha256(self.embedder.name.encode())
+            for i, t in zip(self.ids, self.texts, strict=True):
                 h.update(f"\0{i}\0{t}".encode())
-            arquivo = dir_cache / f"embeddings-{h.hexdigest()[:16]}.npy"
-            if arquivo.exists():
-                return np.load(arquivo)  # type: ignore[no-any-return]
+            path = cache_dir / f"embeddings-{h.hexdigest()[:16]}.npy"
+            if path.exists():
+                return np.load(path)  # type: ignore[no-any-return]
         log.info("calculando embeddings de %d artigos", len(self.ids))
-        vetores = _normalizar(self.embutidor.embutir(self.textos))
-        if arquivo is not None:
-            arquivo.parent.mkdir(parents=True, exist_ok=True)
-            np.save(arquivo, vetores)
-        return vetores
+        vectors = _normalize(self.embedder.embed(self.texts))
+        if path is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            np.save(path, vectors)
+        return vectors
 
-    # --- Consulta -----------------------------------------------------------------------------
+    # --- Query --------------------------------------------------------------------------------
 
-    def _ordenar(self, notas: NDArray[np.float64], validos: NDArray[np.bool_]) -> list[int]:
-        idx = [int(i) for i in np.flatnonzero(validos & (notas > 0))]
-        return sorted(idx, key=lambda i: (-notas[i], self.ids[i]))
+    def _rank(self, scores: NDArray[np.float64], valid: NDArray[np.bool_]) -> list[int]:
+        idx = [int(i) for i in np.flatnonzero(valid & (scores > 0))]
+        return sorted(idx, key=lambda i: (-scores[i], self.ids[i]))
 
-    def recuperar(self, consulta: str, k: int, diploma_id: str | None = None) -> list[str]:
-        """Os `k` artigos mais próximos da consulta (fusão RRF da busca lexical e semântica)."""
-        validos = (
+    def retrieve(self, query: str, k: int, statute_id: str | None = None) -> list[str]:
+        """The `k` articles closest to the query (RRF of the lexical and semantic searches)."""
+        valid = (
             np.ones(len(self.ids), dtype=bool)
-            if diploma_id is None
-            else self._diploma == diploma_id
+            if statute_id is None
+            else self._statute == statute_id
         )
-        postos: list[list[int]] = [self._ordenar(self._bm25(consulta), validos)]
-        if self.embutidor is not None and self._vetores is not None:
-            q = _normalizar(self.embutidor.embutir([consulta]))[0]
-            cos = self._vetores @ q
-            idx = [int(i) for i in np.flatnonzero(validos)]
-            postos.append(sorted(idx, key=lambda i: (-float(cos[i]), self.ids[i])))
-        fusao: dict[int, float] = {}
-        for lista in postos:
-            for posto, i in enumerate(lista):
-                fusao[i] = fusao.get(i, 0.0) + 1.0 / (_RRF + posto + 1)
-        ordem = sorted(fusao, key=lambda i: (-fusao[i], self.ids[i]))
-        return [self.ids[i] for i in ordem[:k]]
+        rankings: list[list[int]] = [self._rank(self._bm25(query), valid)]
+        if self.embedder is not None and self._vectors is not None:
+            q = _normalize(self.embedder.embed([query]))[0]
+            cos = self._vectors @ q
+            idx = [int(i) for i in np.flatnonzero(valid)]
+            rankings.append(sorted(idx, key=lambda i: (-float(cos[i]), self.ids[i])))
+        fused: dict[int, float] = {}
+        for ranking in rankings:
+            for rank, i in enumerate(ranking):
+                fused[i] = fused.get(i, 0.0) + 1.0 / (_RRF + rank + 1)
+        order = sorted(fused, key=lambda i: (-fused[i], self.ids[i]))
+        return [self.ids[i] for i in order[:k]]
 
     def buscar(self, frase: str, diploma_id: str) -> list[str]:
-        """RN-405 (`BuscaAfirmacao`): a frase da afirmação no mesmo diploma."""
-        return self.recuperar(frase, CANDIDATOS_DA_BUSCA, diploma_id)
+        """RN-405 (`BuscaAfirmacao.buscar`; the name follows the protocol in `validator`): the
+        claim's sentence, in the same statute."""
+        return self.retrieve(frase, SEARCH_CANDIDATES, diploma_id)
 
-    def textos_de(self, ids: Iterable[str]) -> list[tuple[str, str]]:
-        return [(i, texto_do_artigo(self.indice, i)) for i in ids]
+    def texts_of(self, ids: Iterable[str]) -> list[tuple[str, str]]:
+        return [(i, article_text(self.index, i)) for i in ids]
 
 
-class EmbutidorFastembed:
-    """Embeddings locais com o fastembed (ONNX). O modelo é baixado uma vez para `dir_cache`."""
+class FastembedEmbedder:
+    """Local embeddings with fastembed (ONNX). The model is downloaded once to `cache_dir`."""
 
-    def __init__(self, modelo: str, dir_cache: Path) -> None:
+    def __init__(self, model: str, cache_dir: Path) -> None:
         from fastembed import TextEmbedding
 
-        self.nome = modelo
-        self._modelo = TextEmbedding(modelo, cache_dir=str(dir_cache))
+        self.name = model
+        self._model = TextEmbedding(model, cache_dir=str(cache_dir))
 
-    def embutir(self, textos: list[str]) -> NDArray[np.floating]:
-        return np.array(list(self._modelo.embed(textos, batch_size=64)))
+    def embed(self, texts: list[str]) -> NDArray[np.floating]:
+        return np.array(list(self._model.embed(texts, batch_size=64)))

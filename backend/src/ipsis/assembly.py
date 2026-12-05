@@ -21,12 +21,11 @@ from ipsis.base.repositorio import SqliteRepositorio
 from ipsis.clock import today_in_brazil
 from ipsis.config import Config, carregar_config
 from ipsis.environment import Environment, load_environment, prices_by_model
-from ipsis.llm import ExtratorPorLLM, ModeloDeTexto
-from ipsis.llm.cliente import Medidor
-from ipsis.llm.provedores import criar_cliente
+from ipsis.llm import LLMExtractor, TextModel, create_client
+from ipsis.llm.client import Meter
 from ipsis.privacy import log_failure
-from ipsis.rag.assistente import Assistente
-from ipsis.rag.busca import BuscaHibrida, Embutidor, EmbutidorFastembed
+from ipsis.rag.assistant import Assistant
+from ipsis.rag.search import Embedder, FastembedEmbedder, HybridSearch
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import ConsultaNormas, Validador
 
@@ -52,51 +51,51 @@ def build_validator(
     index: IndiceBase,
     lookup: ConsultaNormas,
     config: Config | None = None,
-    search: BuscaHibrida | None = None,
+    search: HybridSearch | None = None,
 ) -> Validador:
     """RN-402. `search` only orders candidates (RN-405); without it, similarity and neighbors."""
     return Validador(index, lookup, config or carregar_config(), busca=search)
 
 
-def make_embedder(env: Environment) -> Embutidor | None:
+def make_embedder(env: Environment) -> Embedder | None:
     """Without the embedding model (turned off, or no network to download it), the RAG search is
     lexical only."""
     if not env.use_embeddings:
         return None
     try:
-        return EmbutidorFastembed(env.embedding_model, env.cache_dir / "modelos")
+        return FastembedEmbedder(env.embedding_model, env.cache_dir / "modelos")
     except Exception as exc:
         log_failure(log, "embeddings indisponíveis, busca só lexical", exc)  # RN-701
         return None
 
 
-def build_search(index: IndiceBase, env: Environment) -> BuscaHibrida:
+def build_search(index: IndiceBase, env: Environment) -> HybridSearch:
     """Hybrid search (BM25 + local embeddings) over the articles in force."""
-    return BuscaHibrida(index, make_embedder(env), dir_cache=env.cache_dir / "rag")
+    return HybridSearch(index, make_embedder(env), cache_dir=env.cache_dir / "rag")
 
 
-def create_llm_client(env: Environment, *, extraction: bool, meter: Medidor) -> ModeloDeTexto:
+def create_llm_client(env: Environment, *, extraction: bool, meter: Meter) -> TextModel:
     """The client of the configured provider, for generation or for extraction (RN-201). Every
     call reports its token usage to `meter` (RN-706)."""
     model = env.llm_extraction_model if extraction else env.llm_model
     effort = env.llm_extraction_effort if extraction else env.llm_effort
-    return criar_cliente(env.llm_provider, model, effort, meter, base_url=env.llm_base_url)
+    return create_client(env.llm_provider, model, effort, meter, base_url=env.llm_base_url)
 
 
 def build_assistant(
     env: Environment,
     validator: Validador,
-    search: BuscaHibrida,
-    meter: Medidor,
+    search: HybridSearch,
+    meter: Meter,
     *,
     llm_available: Callable[[], bool] | None = None,
-) -> Assistente:
+) -> Assistant:
     """The Perguntar mode (RN-504): generation, LLM extraction and regeneration."""
     generator = create_llm_client(env, extraction=False, meter=meter)
-    extractor = ExtratorPorLLM(create_llm_client(env, extraction=True, meter=meter))
+    extractor = LLMExtractor(create_llm_client(env, extraction=True, meter=meter))
     if llm_available is None:
-        return Assistente(validator, search, generator, extractor)
-    return Assistente(validator, search, generator, extractor, llm_disponivel=llm_available)
+        return Assistant(validator, search, generator, extractor)
+    return Assistant(validator, search, generator, extractor, llm_available=llm_available)
 
 
 def build_api(env: Environment | None = None, config: Config | None = None) -> FastAPI:
@@ -128,6 +127,6 @@ def build_api(env: Environment | None = None, config: Config | None = None) -> F
         Reportes(env.reports_path),
         assistente=assistant,
         custo=cost,
-        extrator=assistant.extrator,
+        extrator=assistant.extractor,
     )
     return criar_app(context)

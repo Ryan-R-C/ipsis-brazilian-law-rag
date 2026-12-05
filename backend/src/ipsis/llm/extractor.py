@@ -1,7 +1,7 @@
-"""RN-201: extração por LLM das citações que as regras não reconheceram, frase a frase.
+"""RN-201: LLM extraction of the citations the rules did not recognize, sentence by sentence.
 
-O LLM só aponta trechos da frase; `citacoes.extracao` confere cada um contra o texto e ignora a
-frase se algo não bater (RN-208).
+The LLM only points at spans of the sentence; `citations.extracao` checks each one against the
+text and drops the sentence if anything does not match (RN-208).
 """
 
 from collections.abc import Sequence
@@ -10,9 +10,9 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, StrictStr
 
 from ipsis.citations.extracao import CitacaoLLM
-from ipsis.llm.cliente import ModeloDeTexto
+from ipsis.llm.client import TextModel
 
-SISTEMA = """\
+SYSTEM = """\
 Você extrai citações de legislação brasileira de uma frase. Uma citação menciona um diploma \
 (constituição, código, lei, decreto-lei), um dispositivo (artigo, parágrafo, inciso, alínea, \
 item) ou os dois.
@@ -26,8 +26,8 @@ Para cada citação da frase, devolva:
 
 Não invente nada que não esteja na frase. Se não houver citação, devolva a lista vazia."""
 
-_TEXTO_OU_NULO = {"type": ["string", "null"]}
-ESQUEMA: dict[str, Any] = {
+_TEXT_OR_NULL = {"type": ["string", "null"]}
+SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "citacoes": {
@@ -36,9 +36,9 @@ ESQUEMA: dict[str, Any] = {
                 "type": "object",
                 "properties": {
                     "trecho": {"type": "string"},
-                    "diploma_escrito": _TEXTO_OU_NULO,
-                    "dispositivo_escrito": _TEXTO_OU_NULO,
-                    "texto_citado": _TEXTO_OU_NULO,
+                    "diploma_escrito": _TEXT_OR_NULL,
+                    "dispositivo_escrito": _TEXT_OR_NULL,
+                    "texto_citado": _TEXT_OR_NULL,
                 },
                 "required": ["trecho", "diploma_escrito", "dispositivo_escrito", "texto_citado"],
                 "additionalProperties": False,
@@ -58,22 +58,23 @@ class _Item(BaseModel):
     texto_citado: StrictStr | None
 
 
-class _Resposta(BaseModel):
+class _Response(BaseModel):
     model_config = ConfigDict(extra="forbid")
     citacoes: list[_Item]
 
 
-class ExtratorPorLLM:
-    """`ExtratorLLM` (RN-201). Resposta fora do formato levanta erro: a extração ignora a frase e
-    conta a falha (RN-208)."""
+class LLMExtractor:
+    """`ExtratorLLM` (RN-201). An answer outside the format raises: the extraction drops the
+    sentence and counts the failure (RN-208)."""
 
-    def __init__(self, modelo: ModeloDeTexto) -> None:
-        self.modelo = modelo
+    def __init__(self, model: TextModel) -> None:
+        self.model = model
 
     def extrair(self, trecho: str) -> Sequence[CitacaoLLM]:
-        bruto = self.modelo.gerar_json(SISTEMA, trecho, ESQUEMA)
-        resposta = _Resposta.model_validate(bruto)
+        """`ExtratorLLM.extrair`; the method name follows the protocol in `citations`."""
+        raw = self.model.generate_json(SYSTEM, trecho, SCHEMA)
+        response = _Response.model_validate(raw)
         return [
             CitacaoLLM(i.trecho, i.diploma_escrito, i.dispositivo_escrito, i.texto_citado)
-            for i in resposta.citacoes
+            for i in response.citacoes
         ]

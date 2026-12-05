@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable, Mapping
 from datetime import date
 from pathlib import Path
 
-from ipsis.llm import Precos, Uso
+from ipsis.llm import Prices, Usage
 
 
 class ControleDeCusto:
@@ -19,7 +19,7 @@ class ControleDeCusto:
         self,
         teto_usd: float | None,
         caminho: Path | str,
-        precos: Mapping[str, Precos],
+        precos: Mapping[str, Prices],
         hoje: Callable[[], date],
         *,
         modelos: Iterable[str] = (),
@@ -55,7 +55,7 @@ class ControleDeCusto:
             return False
         return self.gasto_do_mes() < self.teto_usd
 
-    def registrar(self, modelo: str, uso: Uso) -> None:
+    def registrar(self, modelo: str, uso: Usage) -> None:
         precos = self._precos.get(modelo)
         if precos is None:
             self._sem_preco = True
@@ -64,5 +64,5 @@ class ControleDeCusto:
             self._con.execute(
                 "INSERT INTO custo (mes, usd) VALUES (?, ?)"
                 " ON CONFLICT(mes) DO UPDATE SET usd = usd + excluded.usd",
-                (self._mes(), precos.custo(uso)),
+                (self._mes(), precos.cost(uso)),
             )

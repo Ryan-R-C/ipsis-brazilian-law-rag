@@ -8,7 +8,7 @@ import logging
 
 from ipsis.assembly import build_index
 from ipsis.environment import Environment, load_environment
-from ipsis.rag.busca import BuscaHibrida, EmbutidorFastembed
+from ipsis.rag.search import FastembedEmbedder, HybridSearch
 
 
 def main() -> None:
@@ -18,8 +18,8 @@ def main() -> None:
     except Exception:
         env = Environment("-")  # the provider only matters for the API (RN-702)
     index = build_index(env.base_dir)
-    embedder = EmbutidorFastembed(env.embedding_model, env.cache_dir / "modelos")
-    search = BuscaHibrida(index, embedder, dir_cache=env.cache_dir / "rag")
+    embedder = FastembedEmbedder(env.embedding_model, env.cache_dir / "modelos")
+    search = HybridSearch(index, embedder, cache_dir=env.cache_dir / "rag")
     print(f"{len(search.ids)} artigos indexados com {env.embedding_model}")
 
 

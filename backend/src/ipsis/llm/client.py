@@ -1,7 +1,8 @@
-"""Cliente do provedor de LLM (Anthropic, pelo SDK oficial).
+"""Client of the LLM provider (Anthropic, through the official SDK).
 
-O modelo e o esforço vêm do ambiente (`ipsis.environment`). Cada chamada informa o uso de
-tokens ao `medidor`, que alimenta o teto de custo (RN-706). Nenhum texto vai para log (RN-701).
+The model and the effort come from the environment (`ipsis.environment`). Every call reports its
+token usage to the `meter`, which feeds the cost ceiling (RN-706). No text goes to the log
+(RN-701).
 """
 
 import json
@@ -9,15 +10,15 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-Papel = Literal["user", "assistant"]
-Mensagem = tuple[Papel, str]
+Role = Literal["user", "assistant"]
+Message = tuple[Role, str]
 
-MAX_TOKENS_GERACAO = 64_000  # com streaming, o limite alto não causa timeout
-MAX_TOKENS_JSON = 16_000
+MAX_GENERATION_TOKENS = 64_000  # with streaming, the high limit causes no timeout
+MAX_JSON_TOKENS = 16_000
 TIMEOUT_S = 120.0
 
-# Modelos que aceitam `fallbacks: "default"` (recusa refeita em outro modelo, pelo servidor).
-_COM_FALLBACK = frozenset(
+# Models that accept `fallbacks: "default"` (a refusal retried on another model by the server).
+_WITH_FALLBACK = frozenset(
     {
         "claude-fable-5-2",
         "claude-fable-5-1",
@@ -26,56 +27,58 @@ _COM_FALLBACK = frozenset(
         "claude-sonnet-5-5",
     }
 )
-_BETA_FALLBACK = "server-side-fallback-2026-07-01"
+_FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
-class RecusaDoModelo(RuntimeError):
-    """O provedor recusou a requisição (`stop_reason: refusal`)."""
+class ModelRefusal(RuntimeError):
+    """The provider refused the request (`stop_reason: refusal`)."""
 
 
-class RespostaIncompleta(RuntimeError):
-    """A resposta foi cortada pelo limite de tokens."""
-
-
-@dataclass(frozen=True, slots=True)
-class Uso:
-    entrada: int
-    saida: int
-    cache_leitura: int = 0
-    cache_escrita: int = 0
+class IncompleteResponse(RuntimeError):
+    """The response was cut by the token limit."""
 
 
 @dataclass(frozen=True, slots=True)
-class Precos:
-    """Preço em dólares por milhão de tokens (RN-706)."""
-
-    entrada_usd_mtok: float
-    saida_usd_mtok: float
-
-    def custo(self, uso: Uso) -> float:
-        """Sem preço próprio para o cache: a leitura conta como entrada (o real é menor) e a
-        escrita a 125% da entrada. Erra para cima, que é o lado seguro do teto."""
-        entrada = uso.entrada + uso.cache_leitura + 1.25 * uso.cache_escrita
-        return (entrada * self.entrada_usd_mtok + uso.saida * self.saida_usd_mtok) / 1_000_000
+class Usage:
+    input: int
+    output: int
+    cache_read: int = 0
+    cache_write: int = 0
 
 
-Medidor = Callable[[str, Uso], None]
+@dataclass(frozen=True, slots=True)
+class Prices:
+    """Price in dollars per million tokens (RN-706)."""
+
+    input_usd_mtok: float
+    output_usd_mtok: float
+
+    def cost(self, usage: Usage) -> float:
+        """No price of its own for the cache: a read counts as input (the real price is lower)
+        and a write at 125% of the input. It errs upwards, the safe side of the ceiling."""
+        input_tokens = usage.input + usage.cache_read + 1.25 * usage.cache_write
+        return (
+            input_tokens * self.input_usd_mtok + usage.output * self.output_usd_mtok
+        ) / 1_000_000
 
 
-class ModeloDeTexto(Protocol):
-    """O que o RAG e o extrator usam do LLM."""
+Meter = Callable[[str, Usage], None]
 
-    def gerar(self, sistema: str, mensagens: Sequence[Mensagem]) -> Iterator[str]:
-        """Resposta em pedaços (streaming)."""
+
+class TextModel(Protocol):
+    """What the RAG and the extractor use of the LLM."""
+
+    def generate(self, system: str, messages: Sequence[Message]) -> Iterator[str]:
+        """The answer in pieces (streaming)."""
         ...
 
-    def gerar_json(self, sistema: str, texto: str, esquema: dict[str, Any]) -> Any:
-        """Resposta em JSON que segue `esquema` (saída estruturada), já decodificada."""
+    def generate_json(self, system: str, text: str, schema: dict[str, Any]) -> Any:
+        """An answer in JSON that follows `schema` (structured output), already decoded."""
         ...
 
 
-def _uso(u: Any) -> Uso:
-    return Uso(
+def _usage(u: Any) -> Usage:
+    return Usage(
         int(u.input_tokens or 0),
         int(u.output_tokens or 0),
         int(getattr(u, "cache_read_input_tokens", 0) or 0),
@@ -83,87 +86,87 @@ def _uso(u: Any) -> Uso:
     )
 
 
-class ClienteAnthropic:
-    """`ModeloDeTexto` sobre o SDK da Anthropic. `sdk` só é passado nos testes."""
+class AnthropicClient:
+    """`TextModel` over the Anthropic SDK. `sdk` is passed only in tests."""
 
     def __init__(
         self,
         *,
-        modelo: str,
-        esforco: str,
-        medidor: Medidor,
+        model: str,
+        effort: str,
+        meter: Meter,
         sdk: Any = None,
     ) -> None:
-        self.modelo = modelo
-        self.esforco = esforco
-        self._medidor = medidor
+        self.model = model
+        self.effort = effort
+        self._meter = meter
         self._sdk = sdk
 
     @property
     def sdk(self) -> Any:
         if self._sdk is None:
-            import anthropic  # só aqui: `llm/` é o único ponto de acesso ao provedor
+            import anthropic  # only here: `llm/` is the single point of access to the provider
 
             self._sdk = anthropic.Anthropic(timeout=TIMEOUT_S, max_retries=2)
         return self._sdk
 
-    def _medir(self, mensagem: Any) -> None:
-        self._medidor(self.modelo, _uso(mensagem.usage))
-        if mensagem.stop_reason == "refusal":
-            raise RecusaDoModelo
-        if mensagem.stop_reason == "max_tokens":
-            raise RespostaIncompleta
+    def _measure(self, message: Any) -> None:
+        self._meter(self.model, _usage(message.usage))
+        if message.stop_reason == "refusal":
+            raise ModelRefusal
+        if message.stop_reason == "max_tokens":
+            raise IncompleteResponse
 
-    def gerar(self, sistema: str, mensagens: Sequence[Mensagem]) -> Iterator[str]:
-        """Streaming. RN-706: se a resposta for interrompida depois do primeiro pedaço (o
-        usuário fechou a página, a conexão caiu), o uso real não chega; conta o pior caso de
-        saída. Antes do primeiro pedaço, conta o uso parcial que o fluxo informou."""
+    def generate(self, system: str, messages: Sequence[Message]) -> Iterator[str]:
+        """Streaming. RN-706: if the answer is interrupted after the first piece (the user closed
+        the page, the connection dropped), the real usage never arrives, so the worst case of
+        output is counted. Before the first piece, the partial usage the stream reported."""
         extra: dict[str, Any] = {}
-        if self.modelo in _COM_FALLBACK:
-            extra = {"betas": [_BETA_FALLBACK], "fallbacks": "default"}
+        if self.model in _WITH_FALLBACK:
+            extra = {"betas": [_FALLBACK_BETA], "fallbacks": "default"}
         with self.sdk.beta.messages.stream(
-            model=self.modelo,
-            max_tokens=MAX_TOKENS_GERACAO,
-            system=sistema,
-            messages=[{"role": p, "content": t} for p, t in mensagens],
-            output_config={"effort": self.esforco},
+            model=self.model,
+            max_tokens=MAX_GENERATION_TOKENS,
+            system=system,
+            messages=[{"role": r, "content": t} for r, t in messages],
+            output_config={"effort": self.effort},
             **extra,
-        ) as fluxo:
-            recebeu = medido = False
+        ) as stream:
+            received = measured = False
             try:
-                for pedaco in fluxo.text_stream:
-                    recebeu = True
-                    yield pedaco
-                final = fluxo.get_final_message()
-                medido = True
-                self._medir(final)
+                for piece in stream.text_stream:
+                    received = True
+                    yield piece
+                final = stream.get_final_message()
+                measured = True
+                self._measure(final)
             finally:
-                if not medido:
-                    self._medir_interrompido(fluxo, recebeu)
+                if not measured:
+                    self._measure_interrupted(stream, received)
 
-    def _medir_interrompido(self, fluxo: Any, recebeu: bool) -> None:
+    def _measure_interrupted(self, stream: Any, received: bool) -> None:
         try:
-            parcial = _uso(fluxo.current_message_snapshot.usage)
+            partial = _usage(stream.current_message_snapshot.usage)
         except Exception:
-            parcial = Uso(0, 0)
-        if recebeu:
-            parcial = Uso(
-                parcial.entrada, MAX_TOKENS_GERACAO, parcial.cache_leitura, parcial.cache_escrita
+            partial = Usage(0, 0)
+        if received:
+            partial = Usage(
+                partial.input, MAX_GENERATION_TOKENS, partial.cache_read, partial.cache_write
             )
-        if parcial != Uso(0, 0):
-            self._medidor(self.modelo, parcial)
+        if partial != Usage(0, 0):
+            self._meter(self.model, partial)
 
-    def gerar_json(self, sistema: str, texto: str, esquema: dict[str, Any]) -> Any:
-        resposta = self.sdk.messages.create(
-            model=self.modelo,
-            max_tokens=MAX_TOKENS_JSON,
-            system=sistema,
-            messages=[{"role": "user", "content": texto}],
+    def generate_json(self, system: str, text: str, schema: dict[str, Any]) -> Any:
+        response = self.sdk.messages.create(
+            model=self.model,
+            max_tokens=MAX_JSON_TOKENS,
+            system=system,
+            messages=[{"role": "user", "content": text}],
             output_config={
-                "effort": self.esforco,
-                "format": {"type": "json_schema", "schema": esquema},
+                "effort": self.effort,
+                "format": {"type": "json_schema", "schema": schema},
             },
         )
-        self._medir(resposta)
-        bloco = next(b for b in resposta.content if b.type == "text")
-        return json.loads(bloco.text)
+        self._measure(response)
+        block = next(b for b in response.content if b.type == "text")
+        return json.loads(block.text)

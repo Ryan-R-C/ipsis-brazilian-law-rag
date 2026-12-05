@@ -13,8 +13,8 @@ from typing import Any
 import pytest
 
 from ipsis.citations.extracao import CitacaoLLM, extrair
-from ipsis.llm import ClienteAnthropic, ExtratorPorLLM, Precos, RecusaDoModelo, Uso
-from ipsis.llm.cliente import MAX_TOKENS_GERACAO, RespostaIncompleta
+from ipsis.llm import AnthropicClient, LLMExtractor, ModelRefusal, Prices, Usage
+from ipsis.llm.client import MAX_GENERATION_TOKENS, IncompleteResponse
 
 
 def _uso(entrada: int = 100, saida: int = 50) -> SimpleNamespace:
@@ -74,18 +74,18 @@ class _SdkFalso:
         self.messages = SimpleNamespace(create=create)
 
 
-def _cliente(sdk: _SdkFalso, usos: list[tuple[str, Uso]]) -> ClienteAnthropic:
-    return ClienteAnthropic(
-        modelo="modelo-x", esforco="medium", medidor=lambda m, u: usos.append((m, u)), sdk=sdk
+def _cliente(sdk: _SdkFalso, usos: list[tuple[str, Usage]]) -> AnthropicClient:
+    return AnthropicClient(
+        model="modelo-x", effort="medium", meter=lambda m, u: usos.append((m, u)), sdk=sdk
     )
 
 
 def test_gerar_devolve_os_pedacos_e_registra_o_uso() -> None:
-    usos: list[tuple[str, Uso]] = []
+    usos: list[tuple[str, Usage]] = []
     sdk = _SdkFalso(["Olá, ", "mundo."])
-    partes = list(_cliente(sdk, usos).gerar("sistema", [("user", "pergunta")]))
+    partes = list(_cliente(sdk, usos).generate("sistema", [("user", "pergunta")]))
     assert partes == ["Olá, ", "mundo."]
-    assert usos == [("modelo-x", Uso(100, 50))]
+    assert usos == [("modelo-x", Usage(100, 50))]
     (pedido,) = sdk.pedidos
     assert pedido["model"] == "modelo-x" and pedido["system"] == "sistema"
     assert pedido["messages"] == [{"role": "user", "content": "pergunta"}]
@@ -93,43 +93,43 @@ def test_gerar_devolve_os_pedacos_e_registra_o_uso() -> None:
 
 
 def test_gerar_recusa_do_modelo_vira_erro_e_registra_o_uso() -> None:
-    usos: list[tuple[str, Uso]] = []
-    with pytest.raises(RecusaDoModelo):
-        list(_cliente(_SdkFalso(["x"], parada="refusal"), usos).gerar("s", [("user", "p")]))
+    usos: list[tuple[str, Usage]] = []
+    with pytest.raises(ModelRefusal):
+        list(_cliente(_SdkFalso(["x"], parada="refusal"), usos).generate("s", [("user", "p")]))
     assert len(usos) == 1
 
 
 def test_rn706_resposta_interrompida_registra_estimativa_conservadora() -> None:
     """O usuário fechou a aba no meio do streaming: o uso real não chega, então conta o pior
     caso de saída (o limite de tokens), que é o lado seguro do teto."""
-    usos: list[tuple[str, Uso]] = []
-    g = _cliente(_SdkFalso(["a", "b", "c"]), usos).gerar("s", [("user", "p")])
+    usos: list[tuple[str, Usage]] = []
+    g = _cliente(_SdkFalso(["a", "b", "c"]), usos).generate("s", [("user", "p")])
     assert next(g) == "a"
     g.close()
-    assert usos == [("modelo-x", Uso(100, MAX_TOKENS_GERACAO))]
+    assert usos == [("modelo-x", Usage(100, MAX_GENERATION_TOKENS))]
 
 
 def test_rn706_erro_antes_do_primeiro_pedaco_registra_o_uso_parcial() -> None:
-    usos: list[tuple[str, Uso]] = []
+    usos: list[tuple[str, Usage]] = []
     sdk = _SdkFalso(["a"])
     sdk.fluxo.erro = RuntimeError("conexão caiu")
     with pytest.raises(RuntimeError):
-        list(_cliente(sdk, usos).gerar("s", [("user", "p")]))
-    assert usos == [("modelo-x", Uso(100, 1))]
+        list(_cliente(sdk, usos).generate("s", [("user", "p")]))
+    assert usos == [("modelo-x", Usage(100, 1))]
 
 
 def test_gerar_resposta_cortada_vira_erro() -> None:
-    with pytest.raises(RespostaIncompleta):
-        list(_cliente(_SdkFalso(["x"], parada="max_tokens"), []).gerar("s", [("user", "p")]))
+    with pytest.raises(IncompleteResponse):
+        list(_cliente(_SdkFalso(["x"], parada="max_tokens"), []).generate("s", [("user", "p")]))
 
 
 def test_precos_por_milhao_de_tokens() -> None:
-    p = Precos(entrada_usd_mtok=4.0, saida_usd_mtok=20.0)
-    assert p.custo(Uso(1_000_000, 0)) == pytest.approx(4.0)
-    assert p.custo(Uso(0, 500_000)) == pytest.approx(10.0)
+    p = Prices(input_usd_mtok=4.0, output_usd_mtok=20.0)
+    assert p.cost(Usage(1_000_000, 0)) == pytest.approx(4.0)
+    assert p.cost(Usage(0, 500_000)) == pytest.approx(10.0)
     # Sem preço próprio para o cache: a leitura conta como entrada (o preço real é menor) e a
     # escrita a 125% da entrada (estimativa conservadora para o teto, RN-706).
-    assert p.custo(Uso(0, 0, cache_leitura=1_000_000, cache_escrita=1_000_000)) == pytest.approx(
+    assert p.cost(Usage(0, 0, cache_read=1_000_000, cache_write=1_000_000)) == pytest.approx(
         4.0 + 5.0
     )
 
@@ -147,7 +147,7 @@ def test_rn201_extrator_llm_resposta_valida_vira_citacao() -> None:
         "texto_citado": None,
     }
     sdk = _SdkFalso(json_=_json([item]))
-    extrator = ExtratorPorLLM(_cliente(sdk, []))
+    extrator = LLMExtractor(_cliente(sdk, []))
     assert extrator.extrair(frase) == [CitacaoLLM("primeiro artigo do CC", "CC", "art. 1", None)]
     (pedido,) = sdk.pedidos
     assert pedido["output_config"]["format"]["type"] == "json_schema"
@@ -175,7 +175,7 @@ def test_rn201_extrator_llm_resposta_valida_vira_citacao() -> None:
 def test_rn208_resposta_fora_do_formato_ignora_o_trecho(
     resposta: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    extrator = ExtratorPorLLM(_cliente(_SdkFalso(json_=resposta), []))
+    extrator = LLMExtractor(_cliente(_SdkFalso(json_=resposta), []))
     texto = "Regra antes. Conforme o primeiro artigo do CC, vale a regra sigilosa. Fim."
     with caplog.at_level(logging.WARNING):
         r = extrair(texto, extrator_llm=extrator)
@@ -187,6 +187,6 @@ def test_rn208_resposta_fora_do_formato_ignora_o_trecho(
 def test_rn208_recusa_do_modelo_na_extracao_ignora_o_trecho() -> None:
     sdk = _SdkFalso(json_=_json([]), parada="refusal")
     r = extrair(
-        "Conforme o primeiro artigo do CC, vale.", extrator_llm=ExtratorPorLLM(_cliente(sdk, []))
+        "Conforme o primeiro artigo do CC, vale.", extrator_llm=LLMExtractor(_cliente(sdk, []))
     )
     assert r.falhas_llm == 1

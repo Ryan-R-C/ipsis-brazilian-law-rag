@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
     from ipsis.clock import today_in_brazil
     from ipsis.config import carregar_config
     from ipsis.environment import load_environment, prices_by_model, provider_key_env
-    from ipsis.llm.juiz import JuizPorLLM
+    from ipsis.llm.judge import LLMJudge
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--rotulos", type=Path, default=ROTULOS)
@@ -150,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
         print("defina IPSIS_LLM_PRECO_ENTRADA_USD_MTOK e IPSIS_LLM_PRECO_SAIDA_USD_MTOK (RN-706)")
         return 2
     medidor = MedidorDeRodada(precos)
-    juiz = JuizPorLLM(create_llm_client(ambiente, extraction=False, meter=medidor.registrar))
+    juiz = LLMJudge(create_llm_client(ambiente, extraction=False, meter=medidor.registrar))
     indice = build_index(ambiente.base_dir)
     r = avaliar_t8(ler_linhas(a.rotulos), juiz, config, texto_oficial=indice.texto_integral)
     r["custo_usd"] = medidor.total_usd

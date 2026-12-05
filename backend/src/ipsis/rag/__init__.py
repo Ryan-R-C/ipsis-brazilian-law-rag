@@ -1,1 +1,2 @@
-"""RAG do modo Perguntar: busca na base, geração e regeneração (RN-504, RN-606)."""
+"""RAG of the Perguntar mode: search over the base, generation and regeneration (RN-504,
+RN-606)."""

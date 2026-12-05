@@ -26,8 +26,8 @@ from pathlib import Path
 from typing import Any
 
 from ipsis.domain import EstadoCitacao, ResultadoValidacao
-from ipsis.llm import Mensagem, Precos, Uso
-from ipsis.rag.assistente import Assistente, Final
+from ipsis.llm import Message, Prices, Usage
+from ipsis.rag.assistant import Assistant, Final
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import frase_da_afirmacao
 
@@ -68,21 +68,21 @@ def ler_perguntas(caminho: Path) -> list[Pergunta]:
 
 
 class MedidorDeRodada:
-    """Soma o custo das chamadas (o `Medidor` do `ClienteAnthropic`). Um modelo sem preço deixa
+    """Soma o custo das chamadas (o `Meter` do cliente de LLM). Um modelo sem preço deixa
     o custo desconhecido em vez de contar zero."""
 
-    def __init__(self, precos: Mapping[str, Precos]) -> None:
+    def __init__(self, precos: Mapping[str, Prices]) -> None:
         self.precos = dict(precos)
         self.total_usd = 0.0
         self.sem_preco = False  # na resposta atual (a rodada zera a cada resposta)
         self.gasto_desconhecido = False  # em algum momento da rodada
 
-    def registrar(self, modelo: str, uso: Uso) -> None:
+    def registrar(self, modelo: str, uso: Usage) -> None:
         p = self.precos.get(modelo)
         if p is None:
             self.sem_preco = self.gasto_desconhecido = True
         else:
-            self.total_usd += p.custo(uso)
+            self.total_usd += p.cost(uso)
 
 
 @dataclass(slots=True)
@@ -103,19 +103,19 @@ class Medida:
 class Rodada:
     """As três versões usam o mesmo modelo, a mesma recuperação e o mesmo validador."""
 
-    assistente: Assistente
+    assistente: Assistant
     medidor: MedidorDeRodada
     relogio: Callable[[], float] = time.perf_counter
 
     def _responder(self, versao: Versao, pergunta: str) -> tuple[str, Counter[str]]:
         """O texto exibido e os trechos que a versão marca ao usuário como DIVERGENTE."""
         if versao is Versao.LLM_SOZINHO:
-            mensagens: list[Mensagem] = [("user", pergunta)]
-            return "".join(self.assistente.modelo.gerar(SISTEMA_SOZINHO, mensagens)), Counter()
+            mensagens: list[Message] = [("user", pergunta)]
+            return "".join(self.assistente.model.generate(SISTEMA_SOZINHO, mensagens)), Counter()
         if versao is Versao.RAG_SEM_VALIDADOR:
-            return self.assistente.rascunho(pergunta), Counter()
-        final = next(e for e in self.assistente.responder(pergunta) if isinstance(e, Final))
-        v = final.resultado.verificado
+            return self.assistente.draft(pergunta), Counter()
+        final = next(e for e in self.assistente.answer(pergunta) if isinstance(e, Final))
+        v = final.result.checked
         marcados = Counter(r.citacao.trecho for r in v.resultados if r.estado is E.DIVERGENTE)
         return v.texto_corrigido, marcados
 
@@ -135,7 +135,7 @@ class Rodada:
         if texto is None:
             return m
         m.texto_exibido = texto
-        m.resultados = tuple(self.assistente.validador.validar_texto(texto))  # só regras
+        m.resultados = tuple(self.assistente.validator.validar_texto(texto))  # só regras
         for r in m.resultados:
             if r.estado is E.REFERENCIA_GENERICA:
                 continue
@@ -287,7 +287,7 @@ def amostra_t8(medidas: list[Medida], indice: IndiceBase) -> list[dict[str, Any]
     return linhas
 
 
-def _montar(medidor: MedidorDeRodada) -> Assistente:  # pragma: no cover - usa o provedor
+def _montar(medidor: MedidorDeRodada) -> Assistant:  # pragma: no cover - usa o provedor
     """Falta de preço para um modelo usado levanta erro: o teto da rodada não mediria o gasto."""
     from avaliacao.rodar import CONSULTAS, DIR_BASE
     from ipsis.assembly import build_assistant, build_index, build_search, build_validator
@@ -341,7 +341,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
         json.dumps({v.value: x for v, x in r.items()}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    amostra = amostra_t8(medidas, assistente.validador.indice)
+    amostra = amostra_t8(medidas, assistente.validator.indice)
     with (a.saida / f"t8_amostra-{data}.jsonl").open("w", encoding="utf-8") as f:
         for linha in amostra:
             f.write(json.dumps(linha, ensure_ascii=False) + "\n")
