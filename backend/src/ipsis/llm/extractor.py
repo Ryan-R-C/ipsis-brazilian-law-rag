@@ -64,8 +64,8 @@ class _Response(BaseModel):
 
 
 class LLMExtractor:
-    """`LLMCitationExtractor` (RN-201). An answer outside the format raises: the extraction drops the
-    sentence and counts the failure (RN-208)."""
+    """`LLMCitationExtractor` (RN-201). An answer outside the format raises: the extraction drops
+    the sentence and counts the failure (RN-208)."""
 
     def __init__(self, model: TextModel) -> None:
         self.model = model
