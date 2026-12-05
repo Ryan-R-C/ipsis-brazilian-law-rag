@@ -5,7 +5,7 @@ import type { components } from "./api.gen";
 
 type Schemas = components["schemas"];
 
-export type Estado = Schemas["EstadoCitacao"];
+export type Estado = Schemas["CitationState"];
 export type Diploma = Schemas["Diploma"];
 export type RespostaBase = Schemas["RespostaBase"];
 export type Linha = Schemas["Linha"];
@@ -15,7 +15,7 @@ export type Correcao = Schemas["CorrecaoSaida"];
 export type Citacao = Schemas["CitacaoSaida"];
 export type Acao = Schemas["Acao"];
 
-// openapi-typescript drops the schema's `propertyNames` (the keys are `EstadoCitacao`), so the
+// openapi-typescript drops the schema's `propertyNames` (the keys are `CitationState`), so the
 // summary comes out as `{ [key: string]: number }`; the keys are narrowed back here. `Partial`
 // because the schema does not promise every state as a key (`Resumo` reads it with `?? 0`).
 export type RespostaVerificar = Omit<Schemas["RespostaVerificar"], "resumo"> & {

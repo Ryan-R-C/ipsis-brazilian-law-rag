@@ -53,7 +53,7 @@
             "type": "array"
           },
           "estado": {
-            "$ref": "#/components/schemas/EstadoCitacao"
+            "$ref": "#/components/schemas/CitationState"
           },
           "explicacao": {
             "title": "Explicacao",
@@ -68,7 +68,7 @@
             "type": "integer"
           },
           "metodo_extracao": {
-            "$ref": "#/components/schemas/MetodoExtracao"
+            "$ref": "#/components/schemas/ExtractionMethod"
           },
           "rotulo": {
             "title": "Rotulo",
@@ -96,6 +96,18 @@
         "title": "CitacaoSaida",
         "type": "object"
       },
+      "CitationState": {
+        "description": "RN section 4, `ResultadoValidacao.estado`; RN-601.",
+        "enum": [
+          "CONFERIDA",
+          "CORRIGIDA",
+          "DIVERGENTE",
+          "FORA_DA_BASE",
+          "REFERENCIA_GENERICA"
+        ],
+        "title": "CitationState",
+        "type": "string"
+      },
       "CorrecaoSaida": {
         "description": "RN-502: original e novo; `inicio` e `fim` dizem onde o original está no texto enviado.",
         "properties": {
@@ -112,7 +124,7 @@
             "type": "integer"
           },
           "motivo": {
-            "$ref": "#/components/schemas/TipoErro"
+            "$ref": "#/components/schemas/ErrorType"
           },
           "novo": {
             "title": "Novo",
@@ -191,7 +203,7 @@
             "type": "integer"
           },
           "status": {
-            "$ref": "#/components/schemas/StatusDispositivo"
+            "$ref": "#/components/schemas/ProvisionStatus"
           },
           "url_fonte": {
             "title": "Url Fonte",
@@ -209,22 +221,26 @@
         "title": "DispositivoDetalhe",
         "type": "object"
       },
-      "EstadoCitacao": {
-        "description": "RN seção 4, `ResultadoValidacao.estado`; RN-601.",
+      "ErrorType": {
+        "description": "RN section 2.",
         "enum": [
-          "CONFERIDA",
-          "CORRIGIDA",
-          "DIVERGENTE",
-          "FORA_DA_BASE",
-          "REFERENCIA_GENERICA"
+          "T1",
+          "T2",
+          "T3",
+          "T4",
+          "T5",
+          "T6",
+          "T7",
+          "T8",
+          "T9"
         ],
-        "title": "EstadoCitacao",
+        "title": "ErrorType",
         "type": "string"
       },
       "EstadoRotulado": {
         "properties": {
           "estado": {
-            "$ref": "#/components/schemas/EstadoCitacao"
+            "$ref": "#/components/schemas/CitationState"
           },
           "rotulo": {
             "title": "Rotulo",
@@ -237,6 +253,15 @@
         ],
         "title": "EstadoRotulado",
         "type": "object"
+      },
+      "ExtractionMethod": {
+        "description": "RN-201.",
+        "enum": [
+          "REGRA",
+          "LLM"
+        ],
+        "title": "ExtractionMethod",
+        "type": "string"
       },
       "HTTPValidationError": {
         "properties": {
@@ -279,15 +304,6 @@
         ],
         "title": "Linha",
         "type": "object"
-      },
-      "MetodoExtracao": {
-        "description": "RN-201.",
-        "enum": [
-          "REGRA",
-          "LLM"
-        ],
-        "title": "MetodoExtracao",
-        "type": "string"
       },
       "Nomeado": {
         "properties": {
@@ -336,14 +352,14 @@
           },
           "erros": {
             "items": {
-              "$ref": "#/components/schemas/TipoErro"
+              "$ref": "#/components/schemas/ErrorType"
             },
             "maxItems": 9,
             "title": "Erros",
             "type": "array"
           },
           "estado": {
-            "$ref": "#/components/schemas/EstadoCitacao"
+            "$ref": "#/components/schemas/CitationState"
           }
         },
         "required": [
@@ -368,6 +384,16 @@
         ],
         "title": "PedidoVerificar",
         "type": "object"
+      },
+      "ProvisionStatus": {
+        "description": "RN-106.",
+        "enum": [
+          "VIGENTE",
+          "REVOGADO",
+          "VETADO"
+        ],
+        "title": "ProvisionStatus",
+        "type": "string"
       },
       "RespostaBase": {
         "properties": {
@@ -469,7 +495,7 @@
               "type": "integer"
             },
             "propertyNames": {
-              "$ref": "#/components/schemas/EstadoCitacao"
+              "$ref": "#/components/schemas/CitationState"
             },
             "title": "Resumo",
             "type": "object"
@@ -487,32 +513,6 @@
         ],
         "title": "RespostaVerificar",
         "type": "object"
-      },
-      "StatusDispositivo": {
-        "description": "RN-106.",
-        "enum": [
-          "VIGENTE",
-          "REVOGADO",
-          "VETADO"
-        ],
-        "title": "StatusDispositivo",
-        "type": "string"
-      },
-      "TipoErro": {
-        "description": "RN seção 2.",
-        "enum": [
-          "T1",
-          "T2",
-          "T3",
-          "T4",
-          "T5",
-          "T6",
-          "T7",
-          "T8",
-          "T9"
-        ],
-        "title": "TipoErro",
-        "type": "string"
       },
       "ValidationError": {
         "properties": {

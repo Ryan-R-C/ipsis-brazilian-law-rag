@@ -102,19 +102,25 @@ export interface components {
             dispositivo: components["schemas"]["DispositivoDetalhe"] | null;
             /** Erros */
             erros: components["schemas"]["Nomeado"][];
-            estado: components["schemas"]["EstadoCitacao"];
+            estado: components["schemas"]["CitationState"];
             /** Explicacao */
             explicacao: string;
             /** Fim */
             fim: number;
             /** Inicio */
             inicio: number;
-            metodo_extracao: components["schemas"]["MetodoExtracao"];
+            metodo_extracao: components["schemas"]["ExtractionMethod"];
             /** Rotulo */
             rotulo: string;
             /** Trecho */
             trecho: string;
         };
+        /**
+         * CitationState
+         * @description RN section 4, `ResultadoValidacao.estado`; RN-601.
+         * @enum {string}
+         */
+        CitationState: "CONFERIDA" | "CORRIGIDA" | "DIVERGENTE" | "FORA_DA_BASE" | "REFERENCIA_GENERICA";
         /**
          * CorrecaoSaida
          * @description RN-502: original e novo; `inicio` e `fim` dizem onde o original está no texto enviado.
@@ -126,7 +132,7 @@ export interface components {
             fim: number;
             /** Inicio */
             inicio: number;
-            motivo: components["schemas"]["TipoErro"];
+            motivo: components["schemas"]["ErrorType"];
             /** Novo */
             novo: string;
             /** Original */
@@ -164,22 +170,28 @@ export interface components {
              * @default 0
              */
             linhas_omitidas: number;
-            status: components["schemas"]["StatusDispositivo"];
+            status: components["schemas"]["ProvisionStatus"];
             /** Url Fonte */
             url_fonte: string;
         };
         /**
-         * EstadoCitacao
-         * @description RN seção 4, `ResultadoValidacao.estado`; RN-601.
+         * ErrorType
+         * @description RN section 2.
          * @enum {string}
          */
-        EstadoCitacao: "CONFERIDA" | "CORRIGIDA" | "DIVERGENTE" | "FORA_DA_BASE" | "REFERENCIA_GENERICA";
+        ErrorType: "T1" | "T2" | "T3" | "T4" | "T5" | "T6" | "T7" | "T8" | "T9";
         /** EstadoRotulado */
         EstadoRotulado: {
-            estado: components["schemas"]["EstadoCitacao"];
+            estado: components["schemas"]["CitationState"];
             /** Rotulo */
             rotulo: string;
         };
+        /**
+         * ExtractionMethod
+         * @description RN-201.
+         * @enum {string}
+         */
+        ExtractionMethod: "REGRA" | "LLM";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -199,12 +211,6 @@ export interface components {
             /** Texto */
             texto: string;
         };
-        /**
-         * MetodoExtracao
-         * @description RN-201.
-         * @enum {string}
-         */
-        MetodoExtracao: "REGRA" | "LLM";
         /** Nomeado */
         Nomeado: {
             /** Codigo */
@@ -226,14 +232,20 @@ export interface components {
             /** Dispositivo Id */
             dispositivo_id: string;
             /** Erros */
-            erros: components["schemas"]["TipoErro"][];
-            estado: components["schemas"]["EstadoCitacao"];
+            erros: components["schemas"]["ErrorType"][];
+            estado: components["schemas"]["CitationState"];
         };
         /** PedidoVerificar */
         PedidoVerificar: {
             /** Texto */
             texto: string;
         };
+        /**
+         * ProvisionStatus
+         * @description RN-106.
+         * @enum {string}
+         */
+        ProvisionStatus: "VIGENTE" | "REVOGADO" | "VETADO";
         /** RespostaBase */
         RespostaBase: {
             /** Aviso Llm */
@@ -268,18 +280,6 @@ export interface components {
             /** Texto Corrigido */
             texto_corrigido: string;
         };
-        /**
-         * StatusDispositivo
-         * @description RN-106.
-         * @enum {string}
-         */
-        StatusDispositivo: "VIGENTE" | "REVOGADO" | "VETADO";
-        /**
-         * TipoErro
-         * @description RN seção 2.
-         * @enum {string}
-         */
-        TipoErro: "T1" | "T2" | "T3" | "T4" | "T5" | "T6" | "T7" | "T8" | "T9";
         /** ValidationError */
         ValidationError: {
             /** Context */

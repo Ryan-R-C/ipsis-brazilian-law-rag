@@ -29,7 +29,7 @@ class PedidoReporte(Estrito):
     acao: Acao
 
 
-class Statute(BaseModel):
+class Diploma(BaseModel):
     id: str
     nome: str
     url: str
@@ -43,7 +43,7 @@ class EstadoRotulado(BaseModel):
 
 class RespostaBase(BaseModel):
     data_base: date | None  # RN-109, RN-603
-    diplomas: list[Statute]
+    diplomas: list[Diploma]
     estados: list[EstadoRotulado]  # RN-601
     aviso_resultados: str  # RN-604
     aviso_privacidade: str  # RN-702
