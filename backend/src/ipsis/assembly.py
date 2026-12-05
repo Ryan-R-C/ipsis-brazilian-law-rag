@@ -12,12 +12,12 @@ import httpx
 from fastapi import FastAPI
 
 from ipsis.base.lexml import (
-    ConsultaNormasLexml,
+    LexmlNormLookup,
+    LexmlResolver,
     MemoizedNormLookup,
     NoNormLookup,
-    ResolverLexml,
 )
-from ipsis.base.repositorio import SqliteRepositorio
+from ipsis.base.repository import SqliteRepository
 from ipsis.clock import today_in_brazil
 from ipsis.config import Config, carregar_config
 from ipsis.environment import Environment, load_environment, prices_by_model
@@ -36,7 +36,7 @@ LEXML_TIMEOUT_S = 5.0  # one citation waits at most this long for LexML (RN-402,
 
 def build_index(base_dir: Path) -> IndiceBase:
     """The in-memory view of the base in `base_dir` (`dados/base/`)."""
-    return IndiceBase(SqliteRepositorio.construir(base_dir))
+    return IndiceBase(SqliteRepository.build(base_dir))
 
 
 def norm_lookup(env: Environment) -> ConsultaNormas:
@@ -44,7 +44,7 @@ def norm_lookup(env: Environment) -> ConsultaNormas:
     if not env.query_lexml:
         return NoNormLookup()
     client = httpx.Client(timeout=LEXML_TIMEOUT_S, follow_redirects=True)
-    return MemoizedNormLookup(ConsultaNormasLexml(ResolverLexml(client)))
+    return MemoizedNormLookup(LexmlNormLookup(LexmlResolver(client)))
 
 
 def build_validator(

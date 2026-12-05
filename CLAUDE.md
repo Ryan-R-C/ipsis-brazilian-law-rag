@@ -47,7 +47,7 @@ ipsis-brazilian-law-rag/
 ├── backend/
 │   ├── pyproject.toml
 │   ├── src/ipsis/
-│   │   ├── domain/             # Diploma, Dispositivo, Citacao, ResultadoValidacao, enums (RN seção 4)
+│   │   ├── domain/             # Statute, Provision, Citation, ValidationResult, enums (RN seção 4)
 │   │   ├── ingestion/          # coleta e parsing das fontes oficiais (RN-1xx)
 │   │   ├── base/               # repositório SQLite, dicionário de apelidos (RN-110)
 │   │   ├── citations/          # extração (RN-2xx) e normalização (RN-3xx)
@@ -109,7 +109,7 @@ npm run gen:api                                 # regenera openapi.json e src/ap
   - as chaves do `resumo.json` e as variáveis `IPSIS_*`;
   - os campos JSON da API. Traduzi-los exige mudar o frontend no mesmo PR, com decisão própria.
 - **Documentação:** os documentos que já existem em português ficam em português e não são traduzidos: RN, questões de produto, memórias, README bilíngue e este arquivo. Os novos documentos, o corpo dos PRs e as mensagens de commit são escritos em inglês.
-- **Validador sem I/O direto.** Ele recebe a citação e interfaces injetadas: `RepositorioBase` e `ConsultaNormas`, que consulta os metadados do LexML para T1. Nos testes, essas interfaces são substituídas por versões falsas.
+- **Validador sem I/O direto.** Ele recebe a citação e interfaces injetadas: `BaseRepository` e `ConsultaNormas`, que consulta os metadados do LexML para T1. Nos testes, essas interfaces são substituídas por versões falsas.
 - **Rastreabilidade.** A função que implementa uma regra cita o ID na docstring (`"""RN-402, step 3b."""`), e o teste também, no nome: `test_rn402_3b_quoted_text_in_another_article_corrects`. Os testes antigos, em português, mudam de nome quando o módulo deles for traduzido.
 - **Parâmetros** (RN seção 12) vêm de `config.py` e de variáveis de ambiente, nunca fixos no código.
 - **Explicações ao usuário** vêm de templates, não de LLM (RN-608).
@@ -125,7 +125,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
   - `ingestion` só escreve a base e não é importada pelo resto. Utilitários de que outros módulos precisam, como a data no fuso do Brasil, ficam em módulos neutros na raiz do pacote (`clock.py`, `official_sources.py`, `environment.py`). Um teste (`tests/test_layers.py`) barra import na direção errada.
   - Nada em `src/` importa de `api`. A `avaliacao` não importa função privada (`_nome`) de nenhum módulo.
 - **Montagem num só lugar.** Índice, validador, busca e clientes de LLM são ligados em `ipsis/assembly.py`, usado pela API, pela avaliação, pelas linhas de base e por `ipsis.rag`. Ninguém monta o validador à mão fora dela, salvo os testes.
-- **Interfaces como `Protocol`:** `RepositorioBase`, `ConsultaNormas`, `BuscaAfirmacao`, `TextModel` e `ExtratorLLM`. Quem usa recebe a interface no construtor, e os testes passam versões falsas, compartilhadas no `conftest.py`.
+- **Interfaces como `Protocol`:** `BaseRepository`, `ConsultaNormas`, `BuscaAfirmacao`, `TextModel` e `ExtratorLLM`. Quem usa recebe a interface no construtor, e os testes passam versões falsas, compartilhadas no `conftest.py`.
 - **SDKs externos só no módulo dono:** Anthropic e OpenAI em `llm/`, importados sob demanda, e fastembed em `rag/`. Um provedor novo entra em `llm/providers.py`, com o nome, a variável da chave e os recursos da API.
 - **Validador puro.**
   - Sem relógio: datas contam a partir da data da base.
@@ -345,6 +345,7 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
 - 04/12/2026: **refatoração, fase 4 concluída** (adaptador do Planalto em pacote, `ingestion/planalto_html/`; nomes públicos reexportados pelo pacote). Base reconstruída idêntica byte a byte; revisão do revisor-rn sem bloqueios. Detalhes em `docs/memoria/refactoring.md`.
 - 04/12/2026: **refatoração, fase 6 concluída** (testes e lint): `ipsis/privacy.py` (`log_failure`, RN-701) com teste que barra log direto de falha; índice da base de escopo de sessão no `conftest.py`; uma só `ConsultaFalsa`; C901 com máximo de 15 no ruff. Mensagens de log, avaliação e `resumo.json` iguais. Detalhes em `docs/memoria/refactoring.md`.
 - 05/12/2026: **refatoração, fase 8a concluída** (tradução de `llm/` e `rag/`): módulos `llm/client.py`, `providers.py`, `openai_compatible.py`, `extractor.py`, `judge.py`, `rag/assistant.py` e `search.py`, com classes, funções e atributos em inglês (`TextModel`, `AnthropicClient`, `Prices`, `Usage`, `LLMExtractor`, `LLMJudge`, `Assistant`, `HybridSearch`). Ficam iguais os prompts, os nomes de evento e campos do SSE e os métodos dos protocolos ainda em português (`extrair`, `julgar`, `buscar`). Avaliação igual (440/440, 75 correções, 0 indevidas); OpenAPI igual. Testes: 832 no backend. Detalhes em `docs/memoria/refactoring.md`.
+- 05/12/2026: **refatoração, fase 8b concluída** (tradução de `domain/` e `base/`): `Statute`, `Provision`, `Citation`, `ValidationResult`, `AmendmentBlock`, `Correction`; enums `StatuteType`, `ProvisionStatus` (`IN_FORCE`…), `ProvisionLevel`, `CitationType`, `ExtractionMethod`, `CitationState`, `ErrorType`, `ValidationWarning`; módulos `base/aliases.py`, `files.py`, `rn_statutes.py`, `repository.py` (`BaseRepository`, `SqliteRepository`) e as classes do LexML. Ficam iguais os campos das dataclasses (chaves de `dados/base/`), os valores dos enums e os membros com nome das RN (estados, T1–T9, avisos). Base reconstruída idêntica byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas); respostas da API idênticas. No OpenAPI mudam só os nomes de tipo dos quatro enums. Detalhes em `docs/memoria/refactoring.md`.
 
 ## Fora de escopo agora
 

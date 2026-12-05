@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from ipsis.base.arquivos import ler_blocos, ler_diplomas, ler_dispositivos
-from ipsis.base.lexml import DatasGuardadas
-from ipsis.domain import NivelDispositivo, StatusDispositivo, TipoDiploma
+from ipsis.base.files import read_amendment_blocks, read_provisions, read_statutes
+from ipsis.base.lexml import StoredDates
+from ipsis.domain import ProvisionLevel, ProvisionStatus, StatuteType
 from ipsis.ingestion.catalogo import CATALOGO, Adaptador, EntradaCatalogo
 from ipsis.ingestion.coleta import FonteLocalInvalida, ler_fonte_local
 from ipsis.ingestion.common import MetadadosDivergentes, MetadadosFonte
@@ -36,7 +36,7 @@ PLANALTO = sorted(i for i, e in CATALOGO.items() if e.adaptador is Adaptador.HTM
 ENTRADA = EntradaCatalogo(
     id="TESTE",
     nome="Lei de teste",
-    tipo=TipoDiploma.LEI,
+    tipo=StatuteType.LAW,
     numero=1234,
     data=date(2000, 1, 2),
     revogado=False,
@@ -46,7 +46,7 @@ ENTRADA = EntradaCatalogo(
 )
 META = MetadadosFonte(
     urn=ENTRADA.urn_consulta,
-    tipo=TipoDiploma.LEI,
+    tipo=StatuteType.LAW,
     numero=1234,
     data=date(2000, 1, 2),
     revogado=False,
@@ -298,7 +298,7 @@ def test_rn107_clt_os_20_restabelecidos_pelo_dl_8987a_tem_a_redacao_original() -
     ficam com a redação original (campos vazios)."""
     restabelecidos = [
         d
-        for d in ler_dispositivos(DIR_BASE, "CLT")
+        for d in read_provisions(DIR_BASE, "CLT")
         if any("restabelecida" in a and "8.987-A" in a for a in d.anotacoes)
     ]
     assert [d.id.split(":")[1] for d in restabelecidos] == [
@@ -310,7 +310,7 @@ def test_rn107_clt_os_20_restabelecidos_pelo_dl_8987a_tem_a_redacao_original() -
         "art515.parunico",
     ]  # fmt: skip
     for d in restabelecidos:
-        assert d.status is StatusDispositivo.VIGENTE, d.id
+        assert d.status is ProvisionStatus.IN_FORCE, d.id
         assert d.alterado_por is None and d.data_ultima_alteracao is None, d.id
     relatorio = json.loads((DIR_BASE / "relatorio_ingestao.json").read_text())["CLT"]
     assert relatorio["redacao_original_restaurada"] == 20
@@ -326,11 +326,11 @@ def test_rn106_planalto_revogado_e_vetado() -> None:
         "<strike>Art. 3º Texto antigo.</strike> (Revogado pela Lei nº 6.666, de 1.2.2003)",
     )
     d = _por_id(r)
-    assert d["TESTE:art1.inc1"].status is StatusDispositivo.REVOGADO
+    assert d["TESTE:art1.inc1"].status is ProvisionStatus.REPEALED
     assert d["TESTE:art1.inc1"].revogado_por == "Lei nº 5.555, de 2.3.2017"
-    assert d["TESTE:art1.inc2"].status is StatusDispositivo.VETADO
-    assert d["TESTE:art2"].status is StatusDispositivo.VIGENTE
-    assert d["TESTE:art3"].status is StatusDispositivo.REVOGADO
+    assert d["TESTE:art1.inc2"].status is ProvisionStatus.VETOED
+    assert d["TESTE:art2"].status is ProvisionStatus.IN_FORCE
+    assert d["TESTE:art3"].status is ProvisionStatus.REPEALED
     assert d["TESTE:art3"].revogado_por == "Lei nº 6.666, de 1.2.2003"
 
 
@@ -343,7 +343,7 @@ def test_rn106_planalto_rotulo_coletivo_revogado() -> None:
     )
     d = _por_id(r)
     revogados = ["TESTE:art1.par1", "TESTE:art1.par2", "TESTE:art2", "TESTE:art3", "TESTE:art4"]
-    assert all(d[i].status is StatusDispositivo.REVOGADO for i in revogados)
+    assert all(d[i].status is ProvisionStatus.REPEALED for i in revogados)
     assert not r.relatorio.erros and not r.relatorio.artigos_ausentes
 
 
@@ -435,7 +435,7 @@ def test_rn103_planalto_tipo_dos_metadados_vem_da_urn() -> None:
             "legislationLegalForce": "NotInForce",
         }
     )
-    assert meta.tipo is TipoDiploma.LEI and meta.numero == 5869 and meta.revogado
+    assert meta.tipo is StatuteType.LAW and meta.numero == 5869 and meta.revogado
 
 
 # --- Fonte local (RN-104, RN-109) -------------------------------------------------------------
@@ -461,17 +461,17 @@ def test_rn109_planalto_base_reconstruida_dos_arquivos_e_identica(diploma_id: st
     e = CATALOGO[diploma_id]
     fonte = ler_fonte_local(DIR_FONTES, diploma_id, e.url)
     meta = metadados_normas(json.loads(fonte.metadados.conteudo))
-    r = converter_planalto(fonte.texto.conteudo, e, meta, DatasGuardadas(DATAS_LEXML, None))
+    r = converter_planalto(fonte.texto.conteudo, e, meta, StoredDates(DATAS_LEXML, None))
     assert not r.relatorio.erros
-    assert r.dispositivos == ler_dispositivos(DIR_BASE, diploma_id)
-    assert r.blocos == ler_blocos(DIR_BASE, diploma_id)
-    (diploma,) = [d for d in ler_diplomas(DIR_BASE) if d.id == diploma_id]
+    assert r.dispositivos == read_provisions(DIR_BASE, diploma_id)
+    assert r.blocos == read_amendment_blocks(DIR_BASE, diploma_id)
+    (diploma,) = [d for d in read_statutes(DIR_BASE) if d.id == diploma_id]
     assert diploma.hash_fonte == fonte.texto.hash_sha256 and diploma.urn == meta.urn
     assert diploma.revogado == e.revogado
 
 
 def test_rn102_planalto_diplomas_de_diagnostico_revogados() -> None:
-    revogados = {d.id for d in ler_diplomas(DIR_BASE) if d.revogado}
+    revogados = {d.id for d in read_statutes(DIR_BASE) if d.revogado}
     assert revogados == {"CPC_1973", "CC_1916"}
 
 
@@ -479,7 +479,7 @@ def test_planalto_clt_e_cc_1916_comecam_no_articulado_certo() -> None:
     """CLT: os arts. 1º e 2º do decreto-lei de aprovação não entram; CC/1916: a Introdução não."""
     for diploma_id in ("CLT", "CC_1916"):
         artigos = [
-            d for d in ler_dispositivos(DIR_BASE, diploma_id) if d.nivel is NivelDispositivo.ARTIGO
+            d for d in read_provisions(DIR_BASE, diploma_id) if d.nivel is ProvisionLevel.ARTICLE
         ]
         numeros = [int(d.id.split(":art")[1].rstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) for d in artigos]
         assert numeros.count(1) == 1, diploma_id
@@ -650,9 +650,9 @@ def test_rn105_planalto_paragrafos_de_continuacao_na_base() -> None:
     relatorio = json.loads((DIR_BASE / "relatorio_ingestao.json").read_text())
     assert relatorio["CC_1916"]["linhas_fora_de_dispositivo"]["nota_de_retificacao"] == 3
     assert relatorio["CC_1916"]["linhas_fora_de_dispositivo"]["continuacao_sem_dono"] == 2
-    cc = {d.id: d for d in ler_dispositivos(DIR_BASE, "CC_1916")}
+    cc = {d.id: d for d in read_provisions(DIR_BASE, "CC_1916")}
     assert cc["CC_1916:art233"].texto.endswith(":") and "CC_1916:art233.inc1" in cc
-    cpc = {d.id: d for d in ler_dispositivos(DIR_BASE, "CPC_1973")}
+    cpc = {d.id: d for d in read_provisions(DIR_BASE, "CPC_1973")}
     # O art. 690, § 1º, também está na tabela, mas a redação antiga (com a linha) é substituída.
     for i in ("CPC_1973:art13", "CPC_1973:art99.parunico"):
         assert cpc[i].texto.endswith(":") and f"{i}.inc1" in cpc, i
@@ -676,7 +676,7 @@ def test_rn106_planalto_paragrafo_unico_renumerado_fica_so_no_par1() -> None:
     assert "TESTE:art1.parunico" not in d
     # § 1º vetado: a renumeração caiu com o veto, e o parágrafo único continua.
     assert d["TESTE:art3.parunico"].texto == "Texto G."
-    assert d["TESTE:art3.par1"].status is StatusDispositivo.VETADO
+    assert d["TESTE:art3.par1"].status is ProvisionStatus.VETOED
     assert d["TESTE:art1.par1"].texto == "Texto B." and "TESTE:art1.par2" in d
     assert d["TESTE:art2.parunico"].texto == "Texto E."
     assert r.relatorio.paragrafos_unicos_renumerados == ["TESTE:art1.parunico"]
@@ -697,7 +697,7 @@ def test_rn106_planalto_paragrafo_unico_sem_prova_de_renumeracao_fica() -> None:
     )
     d = _por_id(r)
     assert "TESTE:art1.parunico" in d and "TESTE:art1.par1" in d
-    assert d["TESTE:art2.parunico"].status is StatusDispositivo.REVOGADO
+    assert d["TESTE:art2.parunico"].status is ProvisionStatus.REPEALED
     assert not r.relatorio.paragrafos_unicos_renumerados
 
 
@@ -748,13 +748,13 @@ def test_rn107_planalto_ano_errado_na_anotacao_corrigido_pela_tabela(
 def test_rn106_planalto_sem_paragrafo_unico_ao_lado_do_par1_na_base() -> None:
     """Parágrafo único e § 1º do mesmo dono, ambos vigentes, não existem juntos."""
     for diploma_id in PLANALTO:
-        ds = {d.id: d for d in ler_dispositivos(DIR_BASE, diploma_id)}
+        ds = {d.id: d for d in read_provisions(DIR_BASE, diploma_id)}
         juntos = [
             i
             for i, d in ds.items()
             if i.endswith(".parunico")
             and (par1 := ds.get(i.removesuffix(".parunico") + ".par1")) is not None
-            and d.status is par1.status is StatusDispositivo.VIGENTE
+            and d.status is par1.status is ProvisionStatus.IN_FORCE
         ]
         assert juntos == [], diploma_id
 
@@ -762,7 +762,7 @@ def test_rn106_planalto_sem_paragrafo_unico_ao_lado_do_par1_na_base() -> None:
 def test_rn106_planalto_revogado_com_ponto_solto_fica_com_a_marca() -> None:
     r = _converter("Art. 1º Texto A.", "Art. 2º (Revogado pela Lei nº 1.111, de 5.6.2001).")
     d = _por_id(r)["TESTE:art2"]
-    assert d.status is StatusDispositivo.REVOGADO and d.texto.strip(".") != ""
+    assert d.status is ProvisionStatus.REPEALED and d.texto.strip(".") != ""
 
 
 def test_rn105_planalto_sem_lacuna_na_sequencia_dos_irmaos() -> None:
@@ -781,22 +781,22 @@ LACUNAS_CONHECIDAS: dict[str, list[str]] = {"CLT": ["CLT:art682.inc1"]}
 
 def test_rn105_planalto_base_sem_os_defeitos_da_revisao() -> None:
     """Casos concretos da revisão de 03/12/2026, conferidos na base (sem texto de lei)."""
-    cpp = {d.id: d for d in ler_dispositivos(DIR_BASE, "CPP")}
+    cpp = {d.id: d for d in read_provisions(DIR_BASE, "CPP")}
     # "Il -" lido como inciso II; as alíneas são dele, não do inciso I.
     assert "CPP:art78.inc2.alia" in cpp and "CPP:art78.inc1.alia" not in cpp
-    cp = {d.id: d for d in ler_dispositivos(DIR_BASE, "CP")}
+    cp = {d.id: d for d in read_provisions(DIR_BASE, "CP")}
     # "Art. 359-M-A." não sobrescreve o 359-M (rótulo sem sufixo quebrado).
     assert cp["CP:art359M"].rotulo.rstrip(".") == "Art. 359-M"
-    clt = {d.id: d for d in ler_dispositivos(DIR_BASE, "CLT")}
+    clt = {d.id: d for d in read_provisions(DIR_BASE, "CLT")}
     assert "CLT:art401A" in clt and "CLT:art401B" in clt
-    assert clt["CLT:art401"].status is StatusDispositivo.VIGENTE
+    assert clt["CLT:art401"].status is ProvisionStatus.IN_FORCE
     assert clt["CLT:art401"].rotulo.startswith("Art. 401 ")
     for diploma_id in PLANALTO:
-        for d in ler_dispositivos(DIR_BASE, diploma_id):
+        for d in read_provisions(DIR_BASE, diploma_id):
             assert not re.search(r"\d-$|-[A-Z]-$", d.rotulo), d.id
-            assert d.texto.strip(" .;,:") or d.status is StatusDispositivo.VIGENTE, d.id
+            assert d.texto.strip(" .;,:") or d.status is ProvisionStatus.IN_FORCE, d.id
             # Pena em inciso só onde a lista tem pena por inciso (CP, art. 197).
-            if d.nivel in (NivelDispositivo.INCISO, NivelDispositivo.ALINEA) and re.search(
+            if d.nivel in (ProvisionLevel.CLAUSE, ProvisionLevel.SUBCLAUSE) and re.search(
                 r"(?:^|\. )Pena\s*[-–—]", d.texto
             ):
                 assert d.id in {"CP:art197.inc1", "CP:art197.inc2"}, d.id

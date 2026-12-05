@@ -7,11 +7,11 @@ import pytest
 from avaliacao.gerador.__main__ import ARQ_CASOS
 from avaliacao.gerador.escrita import Forma, escrever_citacao, escrever_t7
 from avaliacao.modelo import Caso, Transformacao, ler_casos
-from ipsis.base.apelidos import expressoes_do_diploma
-from ipsis.base.arquivos import ler_diplomas, ler_dispositivos
+from ipsis.base.aliases import statute_expressions
+from ipsis.base.files import read_provisions, read_statutes
 from ipsis.citations.extracao import extrair_por_regra
 from ipsis.citations.normalizacao import NormaEscrita, normalizar
-from ipsis.domain import TipoDiploma
+from ipsis.domain import StatuteType
 
 from .conftest import DIR_BASE
 
@@ -38,7 +38,7 @@ def test_rn804_recall_da_extracao_no_conjunto_injetado(casos: list[Caso]) -> Non
         elif caso.transformacao in (Transformacao.T1, Transformacao.FORA_DA_BASE):
             urn = (caso.evidencia or {})["urn"]
             ano, numero = urn.rsplit(":", 1)[1].split(";")
-            assert n.norma == NormaEscrita(TipoDiploma.LEI, int(numero), int(ano)), caso.id
+            assert n.norma == NormaEscrita(StatuteType.LAW, int(numero), int(ano)), caso.id
             assert n.diploma_id is None and n.caminho == "art1", caso.id
         else:
             assert n.dispositivo_id == ouro.dispositivo_citado, caso.id
@@ -49,9 +49,9 @@ def test_rn804_recall_da_extracao_no_conjunto_injetado(casos: list[Caso]) -> Non
 
 def test_rn303_ida_e_volta_de_todo_dispositivo_da_base() -> None:
     """Todo ID da base, escrito em cada forma da RN-202 com um apelido do diploma, volta ao ID."""
-    for diploma in ler_diplomas(DIR_BASE):
-        apelidos = expressoes_do_diploma(diploma.id)
-        for i, d in enumerate(ler_dispositivos(DIR_BASE, diploma.id)):
+    for diploma in read_statutes(DIR_BASE):
+        apelidos = statute_expressions(diploma.id)
+        for i, d in enumerate(read_provisions(DIR_BASE, diploma.id)):
             apelido = apelidos[i % len(apelidos)]
             for forma in Forma:
                 cit, _ = escrever_citacao(d.id, apelido, forma, por_extenso=bool(i % 2))
@@ -61,15 +61,15 @@ def test_rn303_ida_e_volta_de_todo_dispositivo_da_base() -> None:
 
 
 def test_rn305_ida_e_volta_do_t7() -> None:
-    for diploma in ler_diplomas(DIR_BASE):
-        for d in ler_dispositivos(DIR_BASE, diploma.id):
+    for diploma in read_statutes(DIR_BASE):
+        for d in read_provisions(DIR_BASE, diploma.id):
             partes = d.id.split(":", 1)[1].split(".")
             if len(partes) != 2 or not (
                 partes[1][:3] in ("inc", "par") and partes[1][3:].isdigit()
             ):
                 continue
             # O ID dos diplomas da RN-102 (CC_1916) não é apelido: usa a primeira expressão.
-            cit = escrever_t7(d.id, expressoes_do_diploma(diploma.id)[0])
+            cit = escrever_t7(d.id, statute_expressions(diploma.id)[0])
             (c,) = extrair_por_regra(f"Veja o {cit}.")
             n = normalizar(c, hoje=HOJE)
             assert n.hierarquia_impossivel and n.leitura_alternativa_id == d.id, cit

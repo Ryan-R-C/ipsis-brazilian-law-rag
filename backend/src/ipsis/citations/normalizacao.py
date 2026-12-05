@@ -7,7 +7,7 @@ from ipsis.citations.diplomas import NormaEscrita, resolver_diploma
 from ipsis.citations.dispositivos import LeitorDeDispositivo, segmentos
 from ipsis.citations.texto import dobrar
 from ipsis.clock import today_in_brazil
-from ipsis.domain import Citacao, TipoCitacao
+from ipsis.domain import Citation, CitationType
 
 __all__ = ["CitacaoNormalizada", "NormaEscrita", "ler_dispositivo", "normalizar"]
 
@@ -17,7 +17,7 @@ class CitacaoNormalizada:
     """Citação com diploma resolvido e ID canônico. Tipo extra (a seção 4 é contrato mínimo):
     traz o que o validador precisa para os passos 1, 3a e o T2 de romano inválido (RN-402)."""
 
-    citacao: Citacao
+    citacao: Citation
     diploma_id: str | None = None  # RN-301: resolvido pelo dicionário ou por tipo+número+ano
     norma: NormaEscrita | None = None  # escrita por número, sem diploma das RN-101/102
     apelido_desconhecido: bool = False  # RN-402, passo 1d
@@ -61,7 +61,7 @@ def ler_dispositivo(escrito: str) -> tuple[str | None, str | None, bool, bool, b
     return s.caminho, s.alternativo, s.hierarquia_impossivel, s.romano_invalido, s.sufixo_encadeado
 
 
-def normalizar(citacao: Citacao, *, hoje: date | None = None) -> CitacaoNormalizada:
+def normalizar(citacao: Citation, *, hoje: date | None = None) -> CitacaoNormalizada:
     """RN-301 a RN-305."""
     d = resolver_diploma(citacao.diploma_escrito, hoje or today_in_brazil())
     base = CitacaoNormalizada(
@@ -71,7 +71,7 @@ def normalizar(citacao: Citacao, *, hoje: date | None = None) -> CitacaoNormaliz
         apelido_desconhecido=d.apelido_desconhecido,
         diplomas_possiveis=d.diplomas_possiveis,
     )
-    if citacao.tipo is TipoCitacao.GENERICA or citacao.dispositivo_escrito is None:
+    if citacao.tipo is CitationType.GENERIC or citacao.dispositivo_escrito is None:
         return base
     lido = ler_dispositivo(citacao.dispositivo_escrito)
     if lido is None:

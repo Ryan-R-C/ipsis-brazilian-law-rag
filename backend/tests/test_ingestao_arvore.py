@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from ipsis.domain import Dispositivo, NivelDispositivo, StatusDispositivo, TipoDiploma
+from ipsis.domain import Provision, ProvisionLevel, ProvisionStatus, StatuteType
 from ipsis.ingestion.arvore_normas import conferir_metadados, converter_arvore
 from ipsis.ingestion.catalogo import CATALOGO
 from ipsis.ingestion.common import MetadadosDivergentes, ResultadoConversao
@@ -27,7 +27,7 @@ def resultado(recorte_cc: dict[str, Any]) -> ResultadoConversao:
 
 
 @pytest.fixture(scope="module")
-def por_id(resultado: ResultadoConversao) -> dict[str, Dispositivo]:
+def por_id(resultado: ResultadoConversao) -> dict[str, Provision]:
     return {d.id: d for d in resultado.dispositivos}
 
 
@@ -65,7 +65,7 @@ def _erros_de(resultado: ResultadoConversao, id_fonte: str) -> list[str]:
 def test_rn103_metadados_conferem_com_catalogo(resultado: ResultadoConversao) -> None:
     m = resultado.metadados
     assert (m.tipo, m.numero, m.data, m.revogado) == (CC.tipo, CC.numero, CC.data, CC.revogado)
-    assert m.tipo is TipoDiploma.LEI
+    assert m.tipo is StatuteType.LAW
     conferir_metadados(m, CC)  # não levanta
 
 
@@ -107,7 +107,7 @@ def test_rn105_hierarquia_ordem_e_ids_unicos(resultado: ResultadoConversao) -> N
     vistos: set[str] = set()
     for d in resultado.dispositivos:
         assert d.diploma_id == "CC" and d.id.startswith("CC:")
-        if d.nivel is NivelDispositivo.ARTIGO:
+        if d.nivel is ProvisionLevel.ARTICLE:
             assert d.pai_id is None
         else:
             assert d.pai_id in vistos  # o pai vem antes, na ordem do documento
@@ -116,15 +116,15 @@ def test_rn105_hierarquia_ordem_e_ids_unicos(resultado: ResultadoConversao) -> N
 
 
 def test_rn303_caput_sem_no_proprio_e_incisos_no_artigo(
-    recorte_cc: dict[str, Any], por_id: dict[str, Dispositivo]
+    recorte_cc: dict[str, Any], por_id: dict[str, Provision]
 ) -> None:
     assert not any(".cpt" in i for i in por_id)
     assert por_id["CC:art3"].texto == texto_vigente_da_fonte(recorte_cc, "art3_cpt")
     assert por_id["CC:art3.inc1"].pai_id == "CC:art3"
-    assert por_id["CC:art3.inc1"].nivel is NivelDispositivo.INCISO
+    assert por_id["CC:art3.inc1"].nivel is ProvisionLevel.CLAUSE
 
 
-def test_rn303_rotulo_vigente_define_id_em_renumeracao(por_id: dict[str, Dispositivo]) -> None:
+def test_rn303_rotulo_vigente_define_id_em_renumeracao(por_id: dict[str, Provision]) -> None:
     # Na fonte, o nó "art44_par1u" tem versão de renumeração para § 1º.
     assert por_id["CC:art44.par1"].id_fonte == "art44_par1u"
     assert "CC:art44.parunico" not in por_id
@@ -142,13 +142,13 @@ def test_rn303_rotulo_diferente_do_id_da_fonte_sem_renumeracao_vira_erro() -> No
     assert _erros_de(r, "art1_cpt_inc2")
 
 
-def test_rn303_artigo_acrescido_recebe_letra(por_id: dict[str, Dispositivo]) -> None:
+def test_rn303_artigo_acrescido_recebe_letra(por_id: dict[str, Provision]) -> None:
     assert por_id["CC:art48A"].id_fonte.startswith("art48-1")
-    assert por_id["CC:art48A"].nivel is NivelDispositivo.ARTIGO
+    assert por_id["CC:art48A"].nivel is ProvisionLevel.ARTICLE
 
 
-def test_rn303_paragrafo_unico(por_id: dict[str, Dispositivo]) -> None:
-    assert por_id["CC:art227.parunico"].nivel is NivelDispositivo.PARAGRAFO
+def test_rn303_paragrafo_unico(por_id: dict[str, Provision]) -> None:
+    assert por_id["CC:art227.parunico"].nivel is ProvisionLevel.PARAGRAPH
 
 
 def test_rn303_rotulo_ausente_usa_o_ultimo_rotulo_da_fonte_e_e_contado() -> None:
@@ -186,7 +186,7 @@ def test_rn108_versao_efetiva_ambigua_vira_erro() -> None:
     assert r.dispositivos == [] and _erros_de(r, "art1_cpt")
 
 
-def test_rn108_so_texto_vigente(recorte_cc: dict[str, Any], por_id: dict[str, Dispositivo]) -> None:
+def test_rn108_so_texto_vigente(recorte_cc: dict[str, Any], por_id: dict[str, Provision]) -> None:
     vs = versoes(no_da_fonte(recorte_cc, "art3_cpt"))
     assert por_id["CC:art3"].texto == texto_vigente_da_fonte(recorte_cc, "art3_cpt")
     assert por_id["CC:art3"].texto != vs[0]["text"]
@@ -196,39 +196,39 @@ def test_rn108_so_texto_vigente(recorte_cc: dict[str, Any], por_id: dict[str, Di
 
 
 def test_rn106_revogado_com_revogado_por(
-    recorte_cc: dict[str, Any], por_id: dict[str, Dispositivo]
+    recorte_cc: dict[str, Any], por_id: dict[str, Provision]
 ) -> None:
     inc = por_id["CC:art3.inc1"]
-    assert inc.status is StatusDispositivo.REVOGADO
+    assert inc.status is ProvisionStatus.REPEALED
     assert inc.revogado_por == norma_vigente_da_fonte(recorte_cc, "art3_cpt_inc1")[0]
     assert inc.alterado_por is None
 
 
-def test_rn106_vetado(por_id: dict[str, Dispositivo]) -> None:
-    assert por_id["CC:art62.parunico.inc10"].status is StatusDispositivo.VETADO
+def test_rn106_vetado(por_id: dict[str, Provision]) -> None:
+    assert por_id["CC:art62.parunico.inc10"].status is ProvisionStatus.VETOED
 
 
-def test_rn106_veto_de_alteracao_mantem_vigente(por_id: dict[str, Dispositivo]) -> None:
+def test_rn106_veto_de_alteracao_mantem_vigente(por_id: dict[str, Provision]) -> None:
     art = por_id["CC:art981"]
-    assert art.status is StatusDispositivo.VIGENTE
+    assert art.status is ProvisionStatus.IN_FORCE
     assert art.alterado_por is None
 
 
 def test_rn106_caput_revogado_com_paragrafo_vigente_e_reportado(
-    resultado: ResultadoConversao, por_id: dict[str, Dispositivo]
+    resultado: ResultadoConversao, por_id: dict[str, Provision]
 ) -> None:
-    assert por_id["CC:art227"].status is StatusDispositivo.REVOGADO
-    assert por_id["CC:art227.parunico"].status is StatusDispositivo.VIGENTE
+    assert por_id["CC:art227"].status is ProvisionStatus.REPEALED
+    assert por_id["CC:art227.parunico"].status is ProvisionStatus.IN_FORCE
     assert "CC:art227" in resultado.relatorio.revogados_com_filhos_vigentes
 
 
 def test_rn106_status_do_caput_vigente_prevalece_sobre_o_do_artigo(
-    recorte_cc: dict[str, Any], resultado: ResultadoConversao, por_id: dict[str, Dispositivo]
+    recorte_cc: dict[str, Any], resultado: ResultadoConversao, por_id: dict[str, Provision]
 ) -> None:
     # Na fonte, o nó do artigo 1.768 está revogado e o do caput, reincluído e vigente.
     # Decisão de 01/12/2026: vale sempre o status do caput vigente.
     art = por_id["CC:art1768"]
-    assert art.status is StatusDispositivo.VIGENTE
+    assert art.status is ProvisionStatus.IN_FORCE
     assert art.revogado_por is None
     assert art.texto == texto_vigente_da_fonte(recorte_cc, "art1768_cpt")
     assert (art.alterado_por, art.data_ultima_alteracao) == norma_vigente_da_fonte(
@@ -248,17 +248,17 @@ def test_rn106_status_do_caput_prevalece_tambem_entre_revogado_e_vetado() -> Non
     )
     r = converter_arvore(_arvore_sintetica(artigo), CC)
     (d,) = r.dispositivos
-    assert d.status is StatusDispositivo.REVOGADO
+    assert d.status is ProvisionStatus.REPEALED
     assert d.revogado_por == "Norma sintética"
     assert r.relatorio.conflitos_artigo_caput == ["CC:art1"]
 
 
 def test_rn106_decisao_judicial_ignorada(
-    recorte_cc: dict[str, Any], resultado: ResultadoConversao, por_id: dict[str, Dispositivo]
+    recorte_cc: dict[str, Any], resultado: ResultadoConversao, por_id: dict[str, Provision]
 ) -> None:
     art = por_id["CC:art186"]
     assert art.texto == texto_vigente_da_fonte(recorte_cc, "art186_cpt")
-    assert art.status is StatusDispositivo.VIGENTE
+    assert art.status is ProvisionStatus.IN_FORCE
     assert art.alterado_por is None
     assert art.anotacoes == ()  # a nota da decisão judicial não é guardada
     assert resultado.relatorio.versoes_judiciais_ignoradas >= 1
@@ -279,7 +279,7 @@ def test_rn106_no_so_com_decisao_judicial_vira_erro_no_relatorio() -> None:
 
 
 def test_rn107_redacao_dada_preenche_alterado_por_e_data(
-    recorte_cc: dict[str, Any], por_id: dict[str, Dispositivo]
+    recorte_cc: dict[str, Any], por_id: dict[str, Provision]
 ) -> None:
     art = por_id["CC:art3"]
     assert (art.alterado_por, art.data_ultima_alteracao) == norma_vigente_da_fonte(
@@ -288,7 +288,7 @@ def test_rn107_redacao_dada_preenche_alterado_por_e_data(
 
 
 def test_rn107_incluido_preenche_alterado_por(
-    recorte_cc: dict[str, Any], por_id: dict[str, Dispositivo]
+    recorte_cc: dict[str, Any], por_id: dict[str, Provision]
 ) -> None:
     inc = por_id["CC:art44.inc5"]  # na fonte, só a versão de inclusão
     esperado = norma_vigente_da_fonte(recorte_cc, "art44_cpt_inc5,lei-10825-2003-12-22")
@@ -296,7 +296,7 @@ def test_rn107_incluido_preenche_alterado_por(
 
 
 def test_rn107_artigo_incluido_com_caput_alterado_vale_a_mais_recente(
-    recorte_cc: dict[str, Any], por_id: dict[str, Dispositivo]
+    recorte_cc: dict[str, Any], por_id: dict[str, Provision]
 ) -> None:
     art = por_id["CC:art48A"]
     inclusao = norma_vigente_da_fonte(recorte_cc, "art48-1,lei-14195-2021-08-26")
@@ -336,7 +336,7 @@ def _norma_da_redacao_restaurada(arvore: dict[str, Any], id_fonte: str) -> tuple
 
 
 def test_rn107_redacao_restaurada_fica_com_a_norma_que_deu_a_redacao(
-    recorte_cc: dict[str, Any], por_id: dict[str, Dispositivo]
+    recorte_cc: dict[str, Any], por_id: dict[str, Provision]
 ) -> None:
     id_fonte = "art206-1_cpt,lei-14195-2021-08-26"
     esperado = _norma_da_redacao_restaurada(recorte_cc, id_fonte)
@@ -348,7 +348,7 @@ def test_rn107_redacao_restaurada_fica_com_a_norma_que_deu_a_redacao(
 
 
 def test_rn107_redacao_restaurada_nao_fica_com_a_mp_que_perdeu_eficacia(
-    recorte_cc: dict[str, Any], por_id: dict[str, Dispositivo]
+    recorte_cc: dict[str, Any], por_id: dict[str, Provision]
 ) -> None:
     # Na fonte, a versão da MP tem o mesmo texto da versão da lei anterior.
     id_fonte = "art1142_par1,lei-14195-2021-08-26"
@@ -370,7 +370,7 @@ def test_rn107_restauracao_sem_mp_imediatamente_antes_vira_erro() -> None:
 
 
 def test_rn107_redacao_restaurada_original_fica_vazia(
-    recorte_cc: dict[str, Any], por_id: dict[str, Dispositivo]
+    recorte_cc: dict[str, Any], por_id: dict[str, Provision]
 ) -> None:
     assert _norma_da_redacao_restaurada(recorte_cc, "art423_cpt") is None
     art = por_id["CC:art423"]
@@ -450,7 +450,7 @@ def test_rn106_conflito_usa_so_norma_e_anotacoes_do_caput() -> None:
     )
     r = converter_arvore(_arvore_sintetica(artigo), CC)
     (d,) = r.dispositivos
-    assert d.status is StatusDispositivo.VIGENTE
+    assert d.status is ProvisionStatus.IN_FORCE
     assert (d.alterado_por, d.data_ultima_alteracao) == ("Lei nº 3 de 02/01/2022", date(2022, 1, 2))
     assert d.anotacoes == ("nota sintética do caput",)
     assert r.relatorio.conflitos_artigo_caput == ["CC:art1"]
@@ -472,7 +472,7 @@ def test_rn106_anotacao_da_fonte_fica_fora_do_texto() -> None:
 
 
 def test_mp_caducada_ou_convertida_excluida_e_contada(
-    resultado: ResultadoConversao, por_id: dict[str, Dispositivo]
+    resultado: ResultadoConversao, por_id: dict[str, Provision]
 ) -> None:
     excluidos = resultado.relatorio.excluidos_mp
     assert "art50_par1,mpv-881-2019-04-30" in excluidos

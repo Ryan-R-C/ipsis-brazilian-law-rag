@@ -6,7 +6,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from ipsis.domain import EstadoCitacao, TipoErro
+from ipsis.domain import CitationState, ErrorType
 
 INEXISTENTE = "inexistente"  # RN-801: o dispositivo correto não existe
 
@@ -50,8 +50,8 @@ class CitacaoOuro:
     texto_citado: str | None
     # ID do dispositivo correto; INEXISTENTE; ou None quando não se aplica (FORA_DA_BASE).
     dispositivo_correto: str | None
-    estado: EstadoCitacao
-    erros: tuple[TipoErro, ...] = ()
+    estado: CitationState
+    erros: tuple[ErrorType, ...] = ()
     # Informativo: o ID que a citação escrita aponta (pode não existir na base).
     dispositivo_citado: str | None = None
 
@@ -92,8 +92,8 @@ def caso_de_dict(d: dict[str, Any]) -> Caso:
                 trecho=c["trecho"],
                 texto_citado=c["texto_citado"],
                 dispositivo_correto=c["dispositivo_correto"],
-                estado=EstadoCitacao(c["estado"]),
-                erros=tuple(TipoErro(e) for e in c["erros"]),
+                estado=CitationState(c["estado"]),
+                erros=tuple(ErrorType(e) for e in c["erros"]),
                 dispositivo_citado=c.get("dispositivo_citado"),
             )
             for c in d["citacoes"]

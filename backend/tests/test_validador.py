@@ -13,27 +13,27 @@ from ipsis.citations.diplomas import NormaEscrita
 from ipsis.citations.normalizacao import CitacaoNormalizada
 from ipsis.config import Config
 from ipsis.domain import (
-    Aviso,
-    BlocoAlteracao,
-    Citacao,
-    Diploma,
-    Dispositivo,
-    EstadoCitacao,
-    MetodoExtracao,
-    NivelDispositivo,
-    StatusDispositivo,
-    TipoCitacao,
-    TipoDiploma,
-    TipoErro,
+    AmendmentBlock,
+    Citation,
+    CitationState,
+    CitationType,
+    ErrorType,
+    ExtractionMethod,
+    Provision,
+    ProvisionLevel,
+    ProvisionStatus,
+    Statute,
+    StatuteType,
+    ValidationWarning,
 )
 from ipsis.validator.explicacoes import LIMITE, templates
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
 from tests.conftest import ConsultaFalsa
 
-C = EstadoCitacao
-T = TipoErro
-VIG, REV = StatusDispositivo.VIGENTE, StatusDispositivo.REVOGADO
+C = CitationState
+T = ErrorType
+VIG, REV = ProvisionStatus.IN_FORCE, ProvisionStatus.REPEALED
 BASE = date(2026, 12, 1)
 
 # Frases sintéticas (dez palavras ou mais), distintas entre si.
@@ -56,11 +56,11 @@ def _disp(
     pai: str | None,
     ordem: int,
     texto: str,
-    nivel: NivelDispositivo,
-    status: StatusDispositivo = VIG,
+    nivel: ProvisionLevel,
+    status: ProvisionStatus = VIG,
     **kw: object,
-) -> Dispositivo:
-    return Dispositivo(
+) -> Provision:
+    return Provision(
         id_,
         id_.split(":")[0],
         pai,
@@ -73,42 +73,42 @@ def _disp(
     )
 
 
-A, P, INC = NivelDispositivo.ARTIGO, NivelDispositivo.PARAGRAFO, NivelDispositivo.INCISO
+A, P, INC = ProvisionLevel.ARTICLE, ProvisionLevel.PARAGRAPH, ProvisionLevel.CLAUSE
 
 
-def _diploma(id_: str, revogado: bool = False) -> Diploma:
-    return Diploma(id_, id_, TipoDiploma.LEI, 1, BASE, "urn", revogado, "f", "u", BASE)
+def _diploma(id_: str, revogado: bool = False) -> Statute:
+    return Statute(id_, id_, StatuteType.LAW, 1, BASE, "urn", revogado, "f", "u", BASE)
 
 
 @dataclass
 class RepoFalso:
-    diplomas: list[Diploma]
-    dispositivos: list[Dispositivo]
-    blocos: list[BlocoAlteracao] = field(default_factory=list)
+    diplomas: list[Statute]
+    dispositivos: list[Provision]
+    blocos: list[AmendmentBlock] = field(default_factory=list)
     estrutura: dict[str, str] = field(default_factory=dict)
 
-    def listar_diplomas(self) -> list[Diploma]:
+    def list_statutes(self) -> list[Statute]:
         return self.diplomas
 
-    def obter_diploma(self, diploma_id: str) -> Diploma | None:
-        return next((d for d in self.diplomas if d.id == diploma_id), None)
+    def get_statute(self, statute_id: str) -> Statute | None:
+        return next((d for d in self.diplomas if d.id == statute_id), None)
 
-    def obter_dispositivo(self, dispositivo_id: str) -> Dispositivo | None:
-        return next((d for d in self.dispositivos if d.id == dispositivo_id), None)
+    def get_provision(self, provision_id: str) -> Provision | None:
+        return next((d for d in self.dispositivos if d.id == provision_id), None)
 
-    def filhos(self, dispositivo_id: str) -> list[Dispositivo]:
-        return [d for d in self.dispositivos if d.pai_id == dispositivo_id]
+    def children(self, provision_id: str) -> list[Provision]:
+        return [d for d in self.dispositivos if d.pai_id == provision_id]
 
-    def listar_dispositivos(self, diploma_id: str) -> list[Dispositivo]:
-        return [d for d in self.dispositivos if d.diploma_id == diploma_id]
+    def list_provisions(self, statute_id: str) -> list[Provision]:
+        return [d for d in self.dispositivos if d.diploma_id == statute_id]
 
-    def data_base(self) -> date | None:
+    def base_date(self) -> date | None:
         return BASE
 
-    def blocos_alteracao(self) -> list[BlocoAlteracao]:
+    def amendment_blocks(self) -> list[AmendmentBlock]:
         return self.blocos
 
-    def estrutura_fora_do_padrao(self) -> dict[str, str]:
+    def nonstandard_structure(self) -> dict[str, str]:
         return self.estrutura
 
 
@@ -152,7 +152,7 @@ def _repo() -> RepoFalso:
         _disp("CPC:art2", None, 2, "a lebre veloz corre", A),
     ]
     antigo = [_disp("CC_1916:art9", None, 1, F_ART4 + " antigo", A, REV)]
-    blocos = [BlocoAlteracao("CPC", "CPC:art2", "b1", F_BLOCO)]
+    blocos = [AmendmentBlock("CPC", "CPC:art2", "b1", F_BLOCO)]
     return RepoFalso(
         [_diploma("CC"), _diploma("CPC"), _diploma("CC_1916", revogado=True)],
         cc + cpc + antigo,
@@ -181,8 +181,8 @@ def _cit(
         or kw.get("dispositivo_ilegivel")
         or kw.get("sufixo_encadeado")
     )
-    tipo = TipoCitacao.ESPECIFICA if especifica else TipoCitacao.GENERICA
-    c = Citacao(0, 10, "art. X do Y", tipo, "Y", "art. X", texto_citado, MetodoExtracao.REGRA)
+    tipo = CitationType.SPECIFIC if especifica else CitationType.GENERIC
+    c = Citation(0, 10, "art. X do Y", tipo, "Y", "art. X", texto_citado, ExtractionMethod.RULE)
     return CitacaoNormalizada(c, diploma_id=diploma_id, caminho=caminho, **kw)  # type: ignore[arg-type]
 
 
@@ -206,17 +206,17 @@ def test_rn207_generica_nao_e_validada(indice: IndiceBase) -> None:
     [
         (True, C.FORA_DA_BASE, (), ()),  # 1a
         (False, C.DIVERGENTE, (T.T1,), ()),  # 1b
-        (None, C.FORA_DA_BASE, (), (Aviso.VERIFICACAO_INCOMPLETA,)),  # 1c
+        (None, C.FORA_DA_BASE, (), (ValidationWarning.VERIFICACAO_INCOMPLETA,)),  # 1c
     ],
 )
 def test_rn402_1abc_norma_por_numero_consulta_o_lexml(
     indice: IndiceBase,
     resposta: bool | None,
-    estado: EstadoCitacao,
-    erros: tuple[TipoErro, ...],
-    avisos: tuple[Aviso, ...],
+    estado: CitationState,
+    erros: tuple[ErrorType, ...],
+    avisos: tuple[ValidationWarning, ...],
 ) -> None:
-    n = _cit(None, "art1", norma=NormaEscrita(TipoDiploma.LEI, 14713, 2023))
+    n = _cit(None, "art1", norma=NormaEscrita(StatuteType.LAW, 14713, 2023))
     r = _r(indice, n, consulta=resposta)
     assert (r.estado, r.erros, r.avisos) == (estado, erros, avisos)
     assert r.correcao is None
@@ -234,7 +234,7 @@ def test_rn402_1e_sem_diploma_e_t9_com_os_diplomas_possiveis(indice: IndiceBase)
     n = _cit(
         None,
         "art2",
-        norma=NormaEscrita(TipoDiploma.LEI, 1, None),
+        norma=NormaEscrita(StatuteType.LAW, 1, None),
         diplomas_possiveis=("CPC",),
     )
     r = _r(indice, n)
@@ -255,7 +255,7 @@ def test_rn402_diploma_resolvido_e_nao_ingerido_fica_fora_da_base(indice: Indice
     assert (r.estado, r.erros, r.avisos) == (
         C.FORA_DA_BASE,
         (),
-        (Aviso.VERIFICACAO_INCOMPLETA,),
+        (ValidationWarning.VERIFICACAO_INCOMPLETA,),
     )
 
 
@@ -376,7 +376,7 @@ def test_rn402_dispositivo_sem_id_canonico_fora_da_base(indice: IndiceBase) -> N
         assert (r.estado, r.erros, r.avisos, r.correcao) == (
             C.FORA_DA_BASE,
             (),
-            (Aviso.VERIFICACAO_INCOMPLETA,),
+            (ValidationWarning.VERIFICACAO_INCOMPLETA,),
             None,
         )
         assert r.dispositivo_id is None and r.explicacao
@@ -424,7 +424,7 @@ def test_rn402_v17_citacao_de_estrutura_fora_do_padrao_fora_da_base() -> None:
         assert (r.estado, r.erros, r.avisos, r.correcao) == (
             C.FORA_DA_BASE,
             (),
-            (Aviso.VERIFICACAO_INCOMPLETA,),
+            (ValidationWarning.VERIFICACAO_INCOMPLETA,),
             None,
         ), caminho
     assert _r(indice, _cit("CC", "art1.inc2")).estado is C.CONFERIDA  # vizinho não listado
@@ -551,7 +551,7 @@ def test_rn402_5c_com_alterado_por_leva_t6_e_redacao_alterada(indice: IndiceBase
     assert (r.estado, r.erros, r.avisos) == (
         C.CORRIGIDA,
         (T.T5, T.T6),
-        (Aviso.REDACAO_ALTERADA,),
+        (ValidationWarning.REDACAO_ALTERADA,),
     )
 
 
@@ -600,7 +600,7 @@ def test_rn303_caput_canonizado(indice: IndiceBase) -> None:
 
 def test_rn402_7_alteracao_recente_conta_da_data_da_base(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art7"))
-    assert (r.estado, r.avisos) == (C.CONFERIDA, (Aviso.ALTERACAO_RECENTE,))
+    assert (r.estado, r.avisos) == (C.CONFERIDA, (ValidationWarning.ALTERACAO_RECENTE,))
     r = _r(indice, _cit("CC", "art7"), dias_alteracao_recente=100)
     assert r.avisos == ()
 
@@ -617,10 +617,10 @@ def test_rn503_excecao_vira_divergente(
     indice: IndiceBase, caplog: pytest.LogCaptureFixture
 ) -> None:
     class Quebrada:
-        def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None:
+        def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None:
             raise RuntimeError("segredo do usuário")
 
-    n = _cit(None, "art1", norma=NormaEscrita(TipoDiploma.LEI, 1, 2000))
+    n = _cit(None, "art1", norma=NormaEscrita(StatuteType.LAW, 1, 2000))
     with caplog.at_level(logging.WARNING):
         r = Validador(indice, Quebrada(), Config()).validar(n)
     assert (r.estado, r.correcao) == (C.DIVERGENTE, None)
@@ -661,7 +661,7 @@ def test_rn402_v16_casos_da_revisao_na_base_real(indice_base: IndiceBase) -> Non
     v = _validador(indice_base, consulta=None)
     (c,) = extrair_por_regra("O art. 359-M-A do CP diz.")
     r = v.validar(normalizar(c, hoje=BASE))
-    assert (r.estado, r.avisos) == (C.FORA_DA_BASE, (Aviso.VERIFICACAO_INCOMPLETA,))
+    assert (r.estado, r.avisos) == (C.FORA_DA_BASE, (ValidationWarning.VERIFICACAO_INCOMPLETA,))
     vizinho = indice_base.dispositivos["CP:art359N"].texto
     for escrito in ("359-M–A", "359-M -A", "359-M-AB"):  # nunca CORRIGIDA para o vizinho
         (c,) = extrair_por_regra(f"O CP, art. {escrito}, diz “{vizinho}”.")

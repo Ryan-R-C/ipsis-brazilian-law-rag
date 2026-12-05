@@ -5,9 +5,9 @@ from pathlib import Path
 from typing import Any
 
 from ipsis.assembly import build_validator, create_llm_client, norm_lookup
-from ipsis.base.diplomas_rn import DIPLOMAS_REVOGADOS, RN_101_ORDER
 from ipsis.base.lexml import MemoizedNormLookup, NoNormLookup
-from ipsis.domain import EstadoCitacao, TipoDiploma
+from ipsis.base.rn_statutes import REPEALED_STATUTES, RN_101_ORDER
+from ipsis.domain import CitationState, StatuteType
 from ipsis.environment import Environment, load_environment, prices_by_model
 from ipsis.llm import AnthropicClient
 from ipsis.validator.aplicacao import count_by_state
@@ -19,18 +19,18 @@ def test_rn101_order_lists_the_ten_statutes_in_force_in_table_order() -> None:
     silently change which ones fit in `max_candidatos`."""
     expected = ("CF", "CC", "CPC", "CP", "CPP", "CLT", "CDC", "CTN", "ECA", "LGPD")
     assert expected == RN_101_ORDER
-    assert not set(RN_101_ORDER) & DIPLOMAS_REVOGADOS
+    assert not set(RN_101_ORDER) & REPEALED_STATUTES
 
 
 def test_rn607_count_has_every_state() -> None:
-    assert count_by_state(()) == dict.fromkeys(EstadoCitacao, 0)
+    assert count_by_state(()) == dict.fromkeys(CitationState, 0)
 
 
 class _Lookup:
     def __init__(self, answers: list[bool | None]) -> None:
         self.answers, self.calls = answers, 0
 
-    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None:
+    def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None:
         self.calls += 1
         return self.answers.pop(0)
 
@@ -38,16 +38,16 @@ class _Lookup:
 def test_rn402_1c_inconclusive_answer_is_asked_again_and_conclusive_is_kept() -> None:
     inner = _Lookup([None, True])
     memo = MemoizedNormLookup(inner)
-    assert memo.existe(TipoDiploma.LEI, 1, 2000) is None
-    assert memo.existe(TipoDiploma.LEI, 1, 2000) is True
-    assert memo.existe(TipoDiploma.LEI, 1, 2000) is True
+    assert memo.existe(StatuteType.LAW, 1, 2000) is None
+    assert memo.existe(StatuteType.LAW, 1, 2000) is True
+    assert memo.existe(StatuteType.LAW, 1, 2000) is True
     assert inner.calls == 2
 
 
 def test_lexml_turned_off_is_always_inconclusive() -> None:
     lookup = norm_lookup(Environment("Anthropic", query_lexml=False))
     assert isinstance(lookup, NoNormLookup)
-    assert lookup.existe(TipoDiploma.LEI, 1, 2000) is None
+    assert lookup.existe(StatuteType.LAW, 1, 2000) is None
 
 
 def test_assembly_builds_the_validator_and_the_provider_client(indice_base: IndiceBase) -> None:

@@ -7,12 +7,12 @@ import pytest
 
 from avaliacao.modelo import Caso, ler_casos
 from avaliacao.rodar import CASOS, avaliar, main, montar_validador, resumo
-from ipsis.base.ids import canonizar_id
+from ipsis.base.ids import canonical_id
 from ipsis.citations.escrita import escrever_id
 from ipsis.citations.extracao import extrair_por_regra
 from ipsis.citations.normalizacao import normalizar
 from ipsis.config import Config
-from ipsis.domain import EstadoCitacao, TipoErro
+from ipsis.domain import CitationState, ErrorType
 from ipsis.validator.explicacoes import Motivo, explicar
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
@@ -35,7 +35,7 @@ def test_rn502_novo_da_correcao_volta_ao_mesmo_id(validador: Validador) -> None:
         (c,) = extrair_por_regra(escrito)
         n = normalizar(c, hoje=validador.indice.data_base)
         assert n.dispositivo_id is not None, escrito
-        assert canonizar_id(n.dispositivo_id) == id_, escrito
+        assert canonical_id(n.dispositivo_id) == id_, escrito
 
 
 def test_rn503_correcao_em_item_de_lista_vira_divergente(validador: Validador) -> None:
@@ -43,7 +43,7 @@ def test_rn503_correcao_em_item_de_lista_vira_divergente(validador: Validador) -
     resultados = validador.validar_texto("Ver art. 5º, §§ LXXVIII e LXXIX, da CF.")
     assert len(resultados) == 2
     for r, alvo in zip(resultados, ("CF:art5.inc78", "CF:art5.inc79"), strict=True):
-        assert (r.estado, r.erros, r.correcao) == (EstadoCitacao.DIVERGENTE, (TipoErro.T7,), None)
+        assert (r.estado, r.erros, r.correcao) == (CitationState.DIVERGENTE, (ErrorType.T7,), None)
         assert r.candidatos == (alvo,)
         prefixo = explicar(Motivo.CORRECAO_EM_LISTA, novo="\0").split("\0")[0]
         assert r.explicacao.startswith(prefixo)

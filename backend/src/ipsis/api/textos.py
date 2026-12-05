@@ -1,6 +1,6 @@
 """Textos fixos da interface (RN-601, RN-604, RN-702). Nenhum deles vem de LLM."""
 
-from ipsis.domain import EstadoCitacao
+from ipsis.domain import CitationState
 
 # RN-604: exatamente assim.
 AVISO_RESULTADOS = (
@@ -16,11 +16,11 @@ AVISO_PRIVACIDADE = (
 
 # RN-601.
 ROTULOS_DE_ESTADO = {
-    EstadoCitacao.CONFERIDA: "Conferida",
-    EstadoCitacao.CORRIGIDA: "Corrigida",
-    EstadoCitacao.DIVERGENTE: "Divergente",
-    EstadoCitacao.FORA_DA_BASE: "Fora da base",
-    EstadoCitacao.REFERENCIA_GENERICA: "Referência genérica",
+    CitationState.CONFERIDA: "Conferida",
+    CitationState.CORRIGIDA: "Corrigida",
+    CitationState.DIVERGENTE: "Divergente",
+    CitationState.FORA_DA_BASE: "Fora da base",
+    CitationState.REFERENCIA_GENERICA: "Referência genérica",
 }
 
 # RN-605.

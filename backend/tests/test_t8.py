@@ -10,7 +10,7 @@ import pytest
 
 from ipsis.api.esquemas import CitacaoSaida
 from ipsis.config import Config
-from ipsis.domain import EstadoCitacao
+from ipsis.domain import CitationState
 from ipsis.llm.judge import SCHEMA, LLMJudge
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.t8 import aplicar_t8
@@ -18,7 +18,7 @@ from ipsis.validator.validador import Validador
 from tests.conftest import ConsultaFalsa
 from tests.test_validador import F_ART1, _repo
 
-C = EstadoCitacao
+C = CitationState
 CERTA = "O gato pula o muro, segundo o art. 1º do CC. Outra frase qualquer."
 COM_ERRADA = "O gato pula o muro, segundo o art. 1º do CC. Já o art. 99 do CC diz outra coisa."
 

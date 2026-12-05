@@ -5,7 +5,7 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict, Field
 
 from ipsis.api.reportes import Acao
-from ipsis.domain import EstadoCitacao, MetodoExtracao, StatusDispositivo, TipoErro
+from ipsis.domain import CitationState, ErrorType, ExtractionMethod, ProvisionStatus
 
 
 class Estrito(BaseModel):
@@ -24,8 +24,8 @@ class PedidoReporte(Estrito):
     """RN-703: só estes campos; nenhum texto."""
 
     dispositivo_id: str = Field(max_length=80, pattern=r"^[A-Z0-9_]+:[A-Za-z0-9.]+$")
-    estado: EstadoCitacao
-    erros: list[TipoErro] = Field(max_length=9)
+    estado: CitationState
+    erros: list[ErrorType] = Field(max_length=9)
     acao: Acao
 
 
@@ -37,7 +37,7 @@ class Diploma(BaseModel):
 
 
 class EstadoRotulado(BaseModel):
-    estado: EstadoCitacao
+    estado: CitationState
     rotulo: str
 
 
@@ -68,7 +68,7 @@ class DispositivoDetalhe(BaseModel):
     id: str
     escrito: str
     diploma: str
-    status: StatusDispositivo
+    status: ProvisionStatus
     url_fonte: str
     linhas: list[Linha]
     linhas_omitidas: int = 0
@@ -84,7 +84,7 @@ class CorrecaoSaida(BaseModel):
 
     original: str
     novo: str
-    motivo: TipoErro
+    motivo: ErrorType
     dispositivo_id: str
     inicio: int
     fim: int
@@ -94,8 +94,8 @@ class CitacaoSaida(BaseModel):
     inicio: int
     fim: int
     trecho: str
-    metodo_extracao: MetodoExtracao
-    estado: EstadoCitacao
+    metodo_extracao: ExtractionMethod
+    estado: CitationState
     rotulo: str
     erros: list[Nomeado]
     avisos: list[Nomeado]
@@ -107,6 +107,6 @@ class CitacaoSaida(BaseModel):
 
 class RespostaVerificar(BaseModel):
     data_base: date | None
-    resumo: dict[EstadoCitacao, int]  # RN-607
+    resumo: dict[CitationState, int]  # RN-607
     citacoes: list[CitacaoSaida]
     texto_corrigido: str  # RN-505

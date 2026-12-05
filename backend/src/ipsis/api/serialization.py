@@ -7,7 +7,7 @@ and its children) is built once, however many citations point to it or list it a
 from ipsis.api import esquemas as e
 from ipsis.api.textos import ROTULOS_DE_ESTADO
 from ipsis.citations.escrita import escrever_id
-from ipsis.domain import ResultadoValidacao, TipoErro
+from ipsis.domain import ErrorType, ValidationResult
 from ipsis.validator.aplicacao import TextoVerificado, count_by_state
 from ipsis.validator.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
 from ipsis.validator.indice import IndiceBase
@@ -29,7 +29,7 @@ class VerificationSerializer:
             texto_corrigido=verified.texto_corrigido,
         )
 
-    def citation(self, result: ResultadoValidacao) -> e.CitacaoSaida:
+    def citation(self, result: ValidationResult) -> e.CitacaoSaida:
         c = result.citacao
         return e.CitacaoSaida(
             inicio=c.inicio,
@@ -53,13 +53,13 @@ class VerificationSerializer:
         return self._details[provision_id]
 
     @staticmethod
-    def _correction(result: ResultadoValidacao) -> e.CorrecaoSaida | None:
+    def _correction(result: ValidationResult) -> e.CorrecaoSaida | None:
         """RN-502: the span to replace; in T5, only the quoted text."""
         if result.correcao is None:
             return None
         c = result.citacao
         start, end = c.inicio, c.fim
-        if result.correcao.motivo is TipoErro.T5:
+        if result.correcao.motivo is ErrorType.T5:
             assert c.inicio_texto_citado is not None and c.fim_texto_citado is not None
             start, end = c.inicio_texto_citado, c.fim_texto_citado
         return e.CorrecaoSaida(

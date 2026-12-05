@@ -124,3 +124,29 @@ Phase 8 is split into one PR per package group, in order: rag+llm, domain+base, 
 - Tests keep their Portuguese names until phase 8h; only the imported names and attributes changed.
 - Safety net: 832 tests, ruff, mypy; evaluation 440/440, 75 corrections, 0 wrongful, `resumo.json` unchanged; OpenAPI unchanged (`check:api`); API smoke test with `/api/base`, `/api/verificar` and `/api/perguntar` (503 without ceiling).
 
+## Phase 8b: `domain/` and `base/` in English (05/12/2026)
+
+- Modules: `domain/modelos.py` → `models.py`; `base/apelidos.py` → `aliases.py`, `arquivos.py` → `files.py`, `diplomas_rn.py` → `rn_statutes.py`, `repositorio.py` → `repository.py`.
+- Domain: `Diploma` → `Statute`, `Dispositivo` → `Provision`, `BlocoAlteracao` → `AmendmentBlock`, `Citacao` → `Citation`, `Correcao` → `Correction`, `ResultadoValidacao` → `ValidationResult`.
+- Enums: `TipoDiploma` → `StatuteType`, `StatusDispositivo` → `ProvisionStatus`, `NivelDispositivo` → `ProvisionLevel`, `TipoCitacao` → `CitationType`, `MetodoExtracao` → `ExtractionMethod`, `EstadoCitacao` → `CitationState`, `TipoErro` → `ErrorType`, `Aviso` → `ValidationWarning`.
+  - Member names follow the glossary (`ProvisionStatus.IN_FORCE = "VIGENTE"`, `ProvisionLevel.CLAUSE = "INCISO"`); the values are data and do not change.
+  - The citation states, T1–T9 and the warnings keep the RN names as members.
+- Base:
+  - `BaseRepository` (`list_statutes`, `get_provision`, `children`, `base_date`, `amendment_blocks`, `nonstandard_structure`…) and `SqliteRepository.build`/`open`;
+  - `canonical_id`, `resolve_alias`, `statutes_by_number`, `RN_STATUTES`, `REPEALED_STATUTES`;
+  - LexML: `LexmlAnswer` (`exists`, `title`, `queried_at`), `LexmlResolver`, `StoredLookup`, `StoredDates`, `LexmlNormLookup`.
+- Kept on purpose:
+  - dataclass fields, which are the JSON keys of `dados/base/`;
+  - the evidence keys and the JSON keys of the stored LexML answers;
+  - the SQLite table names, which exist only in the generated database;
+  - `existe`, the method of the validator's `ConsultaNormas` protocol, which changes in 8d;
+  - the API's own `Diploma` schema, which changes in 8f.
+- OpenAPI: pydantic names an enum schema after its class, so `EstadoCitacao`, `TipoErro`, `MetodoExtracao` and `StatusDispositivo` became `CitationState`, `ErrorType`, `ExtractionMethod` and `ProvisionStatus`. The JSON on the wire is unchanged; `frontend/src/api.ts` follows the new name.
+- Method: a token-level rename (NAME tokens only, `Class.MEMBER` pairs for enum members, dotted module paths), then the attribute and keyword fixes that mypy and pytest pointed at. The tool also renamed the API's own `Diploma` schema; that was reverted.
+- Safety net:
+  - 832 tests, ruff and mypy;
+  - evaluation 440/440, 75 corrections, 0 wrongful, `resumo.json` unchanged;
+  - the base rebuilt from main and from the branch (all 12 statutes) is byte-identical;
+  - `/api/base` and `/api/verificar` on 5 texts give byte-identical responses on main and on the branch;
+  - frontend typecheck, tests and `check:api`.
+

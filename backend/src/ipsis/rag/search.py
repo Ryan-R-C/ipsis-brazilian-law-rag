@@ -18,7 +18,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ipsis.citations.texto import dobrar
-from ipsis.domain import StatusDispositivo
+from ipsis.domain import ProvisionStatus
 from ipsis.validator.indice import IndiceBase
 
 log = logging.getLogger(__name__)
@@ -78,7 +78,7 @@ class HybridSearch:
             for statute_id in sorted(index.artigos)
             if not index.diplomas[statute_id].revogado
             for a in index.artigos[statute_id]
-            if index.dispositivos[a].status is StatusDispositivo.VIGENTE
+            if index.dispositivos[a].status is ProvisionStatus.IN_FORCE
         ]
         self.texts = [article_text(index, a) for a in self.ids]
         self._statute = np.array([index.dispositivos[a].diploma_id for a in self.ids])

@@ -10,7 +10,7 @@ import pytest
 
 from ipsis.citations.extracao import CitacaoLLM, extrair, extrair_por_regra
 from ipsis.citations.normalizacao import normalizar
-from ipsis.domain import Citacao, MetodoExtracao, TipoCitacao
+from ipsis.domain import Citation, CitationType, ExtractionMethod
 
 TODAY = date(2026, 12, 1)
 
@@ -19,7 +19,7 @@ def ids(text: str, **kw: int) -> list[str | None]:
     return [normalizar(c, hoje=TODAY).dispositivo_id for c in extrair_por_regra(text, **kw)]
 
 
-def single(text: str) -> Citacao:
+def single(text: str) -> Citation:
     (c,) = extrair_por_regra(text)
     return c
 
@@ -39,8 +39,8 @@ def test_rn202_article_plus_statute(text: str, span: str, expected: str) -> None
     c = single(text)
     assert (c.trecho, c.tipo, c.metodo_extracao) == (
         span,
-        TipoCitacao.ESPECIFICA,
-        MetodoExtracao.REGRA,
+        CitationType.SPECIFIC,
+        ExtractionMethod.RULE,
     )
     assert text[c.inicio : c.fim] == span
     assert ids(text) == [expected]
@@ -141,7 +141,7 @@ def test_rn203_range_above_maximum_only_ends() -> None:
 def test_rn202_law_by_number(text: str, statute: str) -> None:
     c = single(text)
     assert (c.tipo, c.diploma_escrito, c.dispositivo_escrito) == (
-        TipoCitacao.GENERICA,
+        CitationType.GENERIC,
         statute,
         None,
     )
@@ -233,7 +233,7 @@ def test_rn206_citation_inside_quotes_is_not_extracted() -> None:
 def test_rn207_generic_reference() -> None:
     c = single("Conforme o Código Civil, o tema é privado.")
     assert (c.tipo, c.diploma_escrito, c.dispositivo_escrito) == (
-        TipoCitacao.GENERICA,
+        CitationType.GENERIC,
         "Código Civil",
         None,
     )
@@ -270,7 +270,11 @@ def test_rn201_llm_citation_records_method() -> None:
     )
     r = extrair("O artigo quinto da CF diz isso.", extrator_llm=llm)
     (c,) = r.citacoes
-    assert (c.trecho, c.metodo_extracao, c.inicio) == ("artigo quinto da CF", MetodoExtracao.LLM, 2)
+    assert (c.trecho, c.metodo_extracao, c.inicio) == (
+        "artigo quinto da CF",
+        ExtractionMethod.LLM,
+        2,
+    )
     assert normalizar(c, hoje=TODAY).dispositivo_id == "CF:art5"
 
 
@@ -293,7 +297,7 @@ def test_rn208_llm_failure_does_not_block_the_rules(llm: FakeExtractor) -> None:
 
 def test_rn208_without_llm_extractor_only_rules() -> None:
     r = extrair("O artigo quinto da CF diz isso.")
-    assert [c.tipo for c in r.citacoes] == [TipoCitacao.GENERICA]
+    assert [c.tipo for c in r.citacoes] == [CitationType.GENERIC]
     assert (r.falhas_llm, r.trechos_sem_llm) == (0, 1)
 
 
@@ -320,7 +324,7 @@ def test_rn110_lowercase_cf_abbreviation_is_not_the_cf() -> None:
     ],
 )
 def test_rn301_qualifier_or_name_outside_the_dictionary_does_not_resolve(text: str) -> None:
-    specific = [c for c in extrair_por_regra(text) if c.tipo is TipoCitacao.ESPECIFICA]
+    specific = [c for c in extrair_por_regra(text) if c.tipo is CitationType.SPECIFIC]
     (c,) = specific
     n = normalizar(c, hoje=TODAY)
     assert (n.diploma_id, n.apelido_desconhecido) == (None, True), c.diploma_escrito
@@ -427,7 +431,7 @@ def test_rn203_plural_articles_with_subdivision_and_loose_number() -> None:
     text = "Ver arts. 5º, § 2º e 6º da CF."
     cits = extrair_por_regra(text)
     assert [c.trecho for c in cits] == ["arts. 5º, § 2º e 6º da CF"] * 2
-    assert [c.tipo for c in cits] == [TipoCitacao.ESPECIFICA] * 2
+    assert [c.tipo for c in cits] == [CitationType.SPECIFIC] * 2
     assert ids(text) == ["CF:art5.par2", "CF:art6"]
     assert ids("Ver arts. 5º, LXXVIII, 6º e 7º da CF.") == ["CF:art5.inc78", "CF:art6", "CF:art7"]
     assert ids("Ver arts. 5º, § LXXVIII e 6º da CF.") == ["CF:art5.par78", "CF:art6"]
@@ -461,7 +465,7 @@ def test_rn206_llm_quoted_text_with_position() -> None:
     (c,) = [
         c
         for c in extrair(text, extrator_llm=llm).citacoes
-        if c.metodo_extracao is MetodoExtracao.LLM
+        if c.metodo_extracao is ExtractionMethod.LLM
     ]
     assert c.inicio_texto_citado is not None and c.fim_texto_citado is not None
     assert text[c.inicio_texto_citado : c.fim_texto_citado] == "frase qualquer"
@@ -472,7 +476,7 @@ def test_rn206_mixed_list_with_statute_before_gets_no_quoted_text() -> None:
     cits = extrair_por_regra(
         "Na forma do CC, arts. 5º, parágrafo único e 6º do CC, “frase qualquer”."
     )
-    specific = [c for c in cits if c.tipo is TipoCitacao.ESPECIFICA]
+    specific = [c for c in cits if c.tipo is CitationType.SPECIFIC]
     assert len(specific) == 2
     assert [c.texto_citado for c in specific] == [None, None]
     assert len({(c.inicio, c.fim) for c in specific}) == 1
@@ -522,7 +526,7 @@ def test_rn208_llm_provision_with_the_span_numbers_is_accepted(
     r = extrair(sentence, extrator_llm=llm)
     assert r.falhas_llm == 0
     assert [
-        c.dispositivo_escrito for c in r.citacoes if c.metodo_extracao is MetodoExtracao.LLM
+        c.dispositivo_escrito for c in r.citacoes if c.metodo_extracao is ExtractionMethod.LLM
     ] == [provision]
 
 
@@ -544,4 +548,4 @@ def test_rn208_llm_provision_outside_the_span_ignores_the_sentence(
         sentence, extrator_llm=FakeExtractor(response=[CitacaoLLM(span, "CC", provision, None)])
     )
     assert r.falhas_llm == 1
-    assert all(c.metodo_extracao is MetodoExtracao.REGRA for c in r.citacoes)
+    assert all(c.metodo_extracao is ExtractionMethod.RULE for c in r.citacoes)

@@ -12,8 +12,8 @@ from bisect import bisect_right
 from dataclasses import dataclass, field
 from datetime import date
 
-from ipsis.base.repositorio import RepositorioBase, data_da_base
-from ipsis.domain import BlocoAlteracao, Diploma, Dispositivo, NivelDispositivo, StatusDispositivo
+from ipsis.base.repository import BaseRepository, date_of_base
+from ipsis.domain import AmendmentBlock, Provision, ProvisionLevel, ProvisionStatus, Statute
 from ipsis.validator.comparacao import normalizar_peca, similaridade
 
 _ARTICLE = re.compile(r"art(\d+)([A-Z]?)$")
@@ -40,19 +40,19 @@ class _Corpus:
 class IndiceBase:
     """In-memory view of the base, built from a `RepositorioBase` (no I/O of its own)."""
 
-    def __init__(self, repo: RepositorioBase) -> None:
-        self.diplomas: dict[str, Diploma] = {d.id: d for d in repo.listar_diplomas()}
-        self.dispositivos: dict[str, Dispositivo] = {}
+    def __init__(self, repo: BaseRepository) -> None:
+        self.diplomas: dict[str, Statute] = {d.id: d for d in repo.list_statutes()}
+        self.dispositivos: dict[str, Provision] = {}
         self.filhos: dict[str, list[str]] = {}
         self.artigos: dict[str, list[str]] = {}
         self._corpora: dict[str, _Corpus] = {}
         self._position: dict[str, tuple[str, int]] = {}
         for statute_id in sorted(self.diplomas):
-            self._index_statute(statute_id, repo.listar_dispositivos(statute_id))
-        self.blocos: list[BlocoAlteracao] = repo.blocos_alteracao()
+            self._index_statute(statute_id, repo.list_provisions(statute_id))
+        self.blocos: list[AmendmentBlock] = repo.amendment_blocks()
         # RN-105 v1.7: ID in the base → position in the source (RN-402: out-of-base citation
         # and locks).
-        self.estrutura_fora_do_padrao: dict[str, str] = repo.estrutura_fora_do_padrao()
+        self.estrutura_fora_do_padrao: dict[str, str] = repo.nonstandard_structure()
         # Extraction orders the levels by RN-303 ("alínea a, inciso I" becomes `inc1.alia`), so
         # the position in the source is compared by its segments, without their order.
         self.posicoes_na_fonte: frozenset[tuple[str, ...]] = frozenset(
@@ -64,11 +64,11 @@ class IndiceBase:
             for k in range(1, id_.count(".") + 1)
         )
         self._normalized_blocks = [normalizar_peca(b.texto) for b in self.blocos]
-        self.data_base: date | None = data_da_base(self.diplomas.values())
+        self.data_base: date | None = date_of_base(self.diplomas.values())
         self._full_texts: dict[str, str] = {}
         self._by_word: dict[str, list[str]] | None = None
 
-    def _index_statute(self, statute_id: str, provisions: list[Dispositivo]) -> None:
+    def _index_statute(self, statute_id: str, provisions: list[Provision]) -> None:
         corpus = _Corpus()
         pieces: list[str] = []
         pos = 0
@@ -77,7 +77,7 @@ class IndiceBase:
             self.filhos.setdefault(d.id, [])
             if d.pai_id is not None:
                 self.filhos.setdefault(d.pai_id, []).append(d.id)
-            if d.nivel is NivelDispositivo.ARTIGO:
+            if d.nivel is ProvisionLevel.ARTICLE:
                 self.artigos.setdefault(statute_id, []).append(d.id)
             piece = normalizar_peca(d.texto)
             if pieces:
@@ -107,10 +107,10 @@ class IndiceBase:
             parent = self.dispositivos[parent].pai_id
         return output
 
-    def primeiro_nao_vigente(self, dispositivo_id: str) -> Dispositivo | None:
+    def primeiro_nao_vigente(self, dispositivo_id: str) -> Provision | None:
         """The provision itself or the nearest ancestor that is not VIGENTE."""
         for i in [dispositivo_id, *self.ascendentes(dispositivo_id)]:
-            if self.dispositivos[i].status is not StatusDispositivo.VIGENTE:
+            if self.dispositivos[i].status is not ProvisionStatus.IN_FORCE:
                 return self.dispositivos[i]
         return None
 
@@ -190,7 +190,7 @@ class IndiceBase:
         found = self._occurrences(corpus, citado, corpus.starts[k], corpus.ends[k])
         return found[0] if found else None
 
-    def blocos_com(self, citado: str) -> list[BlocoAlteracao]:
+    def blocos_com(self, citado: str) -> list[AmendmentBlock]:
         """RN-402 v1.4: amendment blocks that the quoted text also matches."""
         if not citado:
             return []

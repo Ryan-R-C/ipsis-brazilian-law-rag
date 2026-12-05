@@ -2,7 +2,7 @@
 
 import pytest
 
-from ipsis.base.apelidos import APELIDOS, normalizar_nome, resolver_apelido
+from ipsis.base.aliases import ALIASES, normalize_name, resolve_alias
 
 # Tabela da RN-110 (v1.1), transcrita da especificação. São nomes de diplomas, não texto de lei.
 TABELA_RN110 = {
@@ -41,28 +41,28 @@ TABELA_RN110 = {
     [(e, d) for d, exprs in TABELA_RN110.items() for e in exprs],
 )
 def test_rn110_toda_expressao_da_tabela_resolve(expressao: str, esperado: str) -> None:
-    assert resolver_apelido(expressao) == esperado
+    assert resolve_alias(expressao) == esperado
 
 
 def test_rn110_dicionario_e_exatamente_a_tabela() -> None:
-    esperado = {normalizar_nome(e): d for d, exprs in TABELA_RN110.items() for e in exprs}
-    assert esperado == APELIDOS
+    esperado = {normalize_name(e): d for d, exprs in TABELA_RN110.items() for e in exprs}
+    assert esperado == ALIASES
 
 
 def test_rn110_resolve_apelido_ignorando_caixa_acento_espacos() -> None:
-    assert resolver_apelido("codigo   de processo CIVIL") == "CPC"
-    assert resolver_apelido("  constituicao federal ") == "CF"
-    assert resolver_apelido("cf/88") == "CF"
+    assert resolve_alias("codigo   de processo CIVIL") == "CPC"
+    assert resolve_alias("  constituicao federal ") == "CF"
+    assert resolve_alias("cf/88") == "CF"
 
 
 def test_rn110_antigo_e_ano_antigo_resolvem_para_revogado() -> None:
-    assert resolver_apelido("Código Civil") == "CC"
-    assert resolver_apelido("antigo Código Civil") == "CC_1916"
-    assert resolver_apelido("Código de Processo Civil") == "CPC"
-    assert resolver_apelido("Código de Processo Civil de 1973") == "CPC_1973"
+    assert resolve_alias("Código Civil") == "CC"
+    assert resolve_alias("antigo Código Civil") == "CC_1916"
+    assert resolve_alias("Código de Processo Civil") == "CPC"
+    assert resolve_alias("Código de Processo Civil de 1973") == "CPC_1973"
 
 
 def test_rn110_apelido_fora_do_dicionario_nao_resolve() -> None:
-    assert resolver_apelido("Lei de Licitações") is None
-    assert resolver_apelido("Estatuto do Idoso") is None
-    assert resolver_apelido("") is None
+    assert resolve_alias("Lei de Licitações") is None
+    assert resolve_alias("Estatuto do Idoso") is None
+    assert resolve_alias("") is None

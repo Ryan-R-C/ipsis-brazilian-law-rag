@@ -12,7 +12,7 @@ from avaliacao.composicao import problemas_de_composicao, problemas_de_rotulo
 from avaliacao.gerador.transformacoes import Gerador
 from avaliacao.gerador.trechos import IndiceBase
 from avaliacao.modelo import Caso, gravar_casos
-from ipsis.base.lexml import ConsultaGuardada, ResolverLexml
+from ipsis.base.lexml import LexmlResolver, StoredLookup
 from ipsis.config import carregar_config
 
 RAIZ = Path(__file__).resolve().parents[3]
@@ -25,8 +25,8 @@ SEMENTE = "ipsis-etapa-3"
 
 def gerar(
     por_tipo: int, *, sem_rede: bool, semente: str = SEMENTE
-) -> tuple[list[Caso], ConsultaGuardada, Gerador]:
-    consulta = ConsultaGuardada(ARQ_CONSULTAS, None if sem_rede else ResolverLexml())
+) -> tuple[list[Caso], StoredLookup, Gerador]:
+    consulta = StoredLookup(ARQ_CONSULTAS, None if sem_rede else LexmlResolver())
     minimo = carregar_config().min_palavras_texto_citado
     gerador = Gerador(IndiceBase.carregar(DIR_BASE), consulta, semente, minimo)
     return gerador.gerar(por_tipo), consulta, gerador
@@ -46,8 +46,8 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(problemas), file=sys.stderr)
         return 1
     gravar_casos(ARQ_CASOS, casos)
-    consulta.gravar(gerador.urns_consultadas)
-    print(f"{len(casos)} casos em {ARQ_CASOS} ({consulta.novas} consultas novas ao LexML)")
+    consulta.save(gerador.urns_consultadas)
+    print(f"{len(casos)} casos em {ARQ_CASOS} ({consulta.new} consultas novas ao LexML)")
     return 0
 
 

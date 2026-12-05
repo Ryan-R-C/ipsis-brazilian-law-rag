@@ -23,10 +23,10 @@ from typing import Any
 
 from avaliacao.modelo import Caso, CitacaoOuro, ler_casos
 from ipsis.assembly import build_index, build_validator
-from ipsis.base.lexml import ConsultaGuardada, ConsultaNormasLexml, ResolverLexml
+from ipsis.base.lexml import LexmlNormLookup, LexmlResolver, StoredLookup
 from ipsis.clock import today_in_brazil
 from ipsis.config import Config, carregar_config
-from ipsis.domain import EstadoCitacao, ResultadoValidacao, TipoErro
+from ipsis.domain import CitationState, ErrorType, ValidationResult
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
 
@@ -37,16 +37,16 @@ CASOS = DIR_AVALIACAO / "dados" / "injetados.jsonl"
 CONSULTAS = DIR_AVALIACAO / "dados" / "consultas_lexml.json"
 DIR_RELATORIOS = DIR_AVALIACAO / "relatorios"
 TIPOS = (
-    TipoErro.T1,
-    TipoErro.T2,
-    TipoErro.T3,
-    TipoErro.T4,
-    TipoErro.T5,
-    TipoErro.T6,
-    TipoErro.T7,
-    TipoErro.T9,
+    ErrorType.T1,
+    ErrorType.T2,
+    ErrorType.T3,
+    ErrorType.T4,
+    ErrorType.T5,
+    ErrorType.T6,
+    ErrorType.T7,
+    ErrorType.T9,
 )
-CORRIGIDA = EstadoCitacao.CORRIGIDA
+CORRIGIDA = CitationState.CORRIGIDA
 
 
 @dataclass(slots=True)
@@ -71,11 +71,11 @@ class Contagens:
     latencias_ms: list[float] = field(default_factory=list)
 
 
-def _alvo(r: ResultadoValidacao) -> str | None:
+def _alvo(r: ValidationResult) -> str | None:
     return r.correcao.dispositivo_id if r.correcao else r.dispositivo_id
 
 
-def _comparar(ouro: CitacaoOuro, r: ResultadoValidacao | None, k: Contagens) -> bool:
+def _comparar(ouro: CitacaoOuro, r: ValidationResult | None, k: Contagens) -> bool:
     previstos = set(r.erros) if r else set()
     for t in TIPOS:
         c = k.por_tipo.setdefault(t.value, Counter())
@@ -100,7 +100,7 @@ def _comparar(ouro: CitacaoOuro, r: ResultadoValidacao | None, k: Contagens) -> 
             k.indevidas_alvo_errado += 1
         elif ouro.estado is CORRIGIDA:
             k.corretas += 1
-        if ouro.estado is EstadoCitacao.DIVERGENTE:
+        if ouro.estado is CitationState.DIVERGENTE:
             k.corrigida_onde_ouro_divergente += 1
         certo = certo and alvo == ouro.dispositivo_correto
     return certo
@@ -257,8 +257,8 @@ def montar_validador(
 ) -> Validador:
     """The validator over the versioned base, with the stored LexML answers (RN-806). `indice`
     reuses an index already built from `dados/base/` (the tests share one)."""
-    guardada = ConsultaGuardada(CONSULTAS, ResolverLexml() if rede else None)
-    return build_validator(indice or build_index(DIR_BASE), ConsultaNormasLexml(guardada), config)
+    guardada = StoredLookup(CONSULTAS, LexmlResolver() if rede else None)
+    return build_validator(indice or build_index(DIR_BASE), LexmlNormLookup(guardada), config)
 
 
 def main(argv: list[str] | None = None) -> int:

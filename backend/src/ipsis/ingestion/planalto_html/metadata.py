@@ -3,17 +3,17 @@
 import re
 from datetime import date
 
-from ipsis.domain import TipoDiploma
+from ipsis.domain import StatuteType
 from ipsis.ingestion.catalogo import EntradaCatalogo
 from ipsis.ingestion.common import MetadadosDivergentes, MetadadosFonte
 from ipsis.ingestion.planalto_html.annotations import MONTHS
 from ipsis.ingestion.planalto_html.page import Linha
 
 _URN_TYPES = {
-    "constituicao": TipoDiploma.CONSTITUICAO,
-    "lei": TipoDiploma.LEI,
-    "lei.complementar": TipoDiploma.LEI_COMPLEMENTAR,
-    "decreto.lei": TipoDiploma.DECRETO_LEI,
+    "constituicao": StatuteType.CONSTITUTION,
+    "lei": StatuteType.LAW,
+    "lei.complementar": StatuteType.COMPLEMENTARY_LAW,
+    "decreto.lei": StatuteType.DECREE_LAW,
 }
 _HEADING = re.compile(
     r"^(LEI|DECRETO-LEI|DECRETO\s+LEI|LEI\s+COMPLEMENTAR)\s+N\s*[ºo°]?\.?\s*([\d.]+)\s*,?\s*"
@@ -21,10 +21,10 @@ _HEADING = re.compile(
     re.IGNORECASE,
 )
 _HEADING_TYPES = {
-    "LEI": TipoDiploma.LEI,
-    "DECRETO-LEI": TipoDiploma.DECRETO_LEI,
-    "DECRETO LEI": TipoDiploma.DECRETO_LEI,
-    "LEI COMPLEMENTAR": TipoDiploma.LEI_COMPLEMENTAR,
+    "LEI": StatuteType.LAW,
+    "DECRETO-LEI": StatuteType.DECREE_LAW,
+    "DECRETO LEI": StatuteType.DECREE_LAW,
+    "LEI COMPLEMENTAR": StatuteType.COMPLEMENTARY_LAW,
 }
 
 
@@ -42,7 +42,7 @@ def metadados_normas(bruto: dict[str, object]) -> MetadadosFonte:
     return MetadadosFonte(
         urn=urn,
         tipo=statute_type,
-        numero=int(m.group(3)) if statute_type is not TipoDiploma.CONSTITUICAO else None,
+        numero=int(m.group(3)) if statute_type is not StatuteType.CONSTITUTION else None,
         data=date.fromisoformat(str(bruto["legislationDate"])),
         revogado=bruto.get("legislationLegalForce") == "NotInForce",
         nome=str(bruto.get("headline") or bruto.get("name") or ""),

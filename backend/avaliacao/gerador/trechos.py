@@ -13,9 +13,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ipsis.base.apelidos import APELIDOS
-from ipsis.base.arquivos import ler_blocos, ler_diplomas, ler_dispositivos
-from ipsis.domain import Dispositivo, StatusDispositivo
+from ipsis.base.aliases import ALIASES
+from ipsis.base.files import read_amendment_blocks, read_provisions, read_statutes
+from ipsis.domain import Provision, ProvisionStatus
 
 _NAO_ALFANUM = re.compile(r"[^0-9a-zº°ª]+")
 _PALAVRA = re.compile(r"\S+")
@@ -52,7 +52,7 @@ def normalizar_forte(texto: str) -> str:
     return _NAO_ALFANUM.sub(" ", sem_acento.casefold()).strip()
 
 
-_APELIDOS_FORTES = {normalizar_forte(a) for a in APELIDOS}
+_APELIDOS_FORTES = {normalizar_forte(a) for a in ALIASES}
 
 
 def normalizar_leve(texto: str) -> str:
@@ -92,7 +92,7 @@ def tem_indicio_de_citacao(texto: str) -> bool:
 class IndiceBase:
     """Dispositivos da base, em pré-ordem, com o corpus normalizado para busca de trechos."""
 
-    dispositivos: dict[str, Dispositivo]
+    dispositivos: dict[str, Provision]
     filhos: dict[str | None, list[str]]
     diplomas: list[str]
     diplomas_revogados: set[str]
@@ -104,12 +104,12 @@ class IndiceBase:
 
     @classmethod
     def carregar(cls, dir_base: Path) -> "IndiceBase":
-        diplomas = ler_diplomas(dir_base)
-        disps: list[Dispositivo] = []
+        diplomas = read_statutes(dir_base)
+        disps: list[Provision] = []
         textos_blocos: list[str] = []
         for d in diplomas:
-            disps.extend(ler_dispositivos(dir_base, d.id))
-            textos_blocos.extend(b.texto for b in ler_blocos(dir_base, d.id))
+            disps.extend(read_provisions(dir_base, d.id))
+            textos_blocos.extend(b.texto for b in read_amendment_blocks(dir_base, d.id))
         return cls.montar(
             disps,
             [d.id for d in diplomas],
@@ -120,7 +120,7 @@ class IndiceBase:
     @classmethod
     def montar(
         cls,
-        dispositivos: list[Dispositivo],
+        dispositivos: list[Provision],
         diplomas: list[str],
         diplomas_revogados: set[str] | None = None,
         textos_blocos: list[str] | None = None,
@@ -178,7 +178,7 @@ class IndiceBase:
     def vigente_na_linha(self, id_: str) -> bool:
         """O dispositivo e todos os ascendentes estão vigentes."""
         return all(
-            self.dispositivos[i].status is StatusDispositivo.VIGENTE
+            self.dispositivos[i].status is ProvisionStatus.IN_FORCE
             for i in [id_, *self.ascendentes(id_)]
         )
 

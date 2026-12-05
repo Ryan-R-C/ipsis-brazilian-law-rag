@@ -12,11 +12,11 @@ from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 
-from ipsis.base.apelidos import APELIDOS, expressoes_do_diploma, normalizar_nome, resolver_apelido
-from ipsis.base.diplomas_rn import diplomas_por_numero
+from ipsis.base.aliases import ALIASES, normalize_name, resolve_alias, statute_expressions
+from ipsis.base.rn_statutes import statutes_by_number
 from ipsis.citations.numeros import ano_completo
 from ipsis.citations.texto import dobrar
-from ipsis.domain import TipoDiploma
+from ipsis.domain import StatuteType
 
 
 class TipoMencao(StrEnum):
@@ -43,19 +43,19 @@ _NORMA = re.compile(
     rf"|,?\s+de\s+(?:\d{{1,2}}\s?[º°o]?\s+de\s+(?:{_MESES})\s+de\s+)?(?P<ano>\d{{4}})(?!\d))?"
 )
 _TIPO_NORMA = {
-    "lei": TipoDiploma.LEI,
-    "lc": TipoDiploma.LEI_COMPLEMENTAR,
-    "del": TipoDiploma.DECRETO_LEI,
-    "dl": TipoDiploma.DECRETO_LEI,
+    "lei": StatuteType.LAW,
+    "lc": StatuteType.COMPLEMENTARY_LAW,
+    "del": StatuteType.DECREE_LAW,
+    "dl": StatuteType.DECREE_LAW,
 }
 
 
-def _tipo_norma(escrito: str) -> TipoDiploma:
+def _tipo_norma(escrito: str) -> StatuteType:
     t = re.sub(r"[\s-]+", " ", escrito)
     if t == "lei complementar":
-        return TipoDiploma.LEI_COMPLEMENTAR
+        return StatuteType.COMPLEMENTARY_LAW
     if t == "decreto lei":
-        return TipoDiploma.DECRETO_LEI
+        return StatuteType.DECREE_LAW
     return _TIPO_NORMA[t]
 
 
@@ -63,14 +63,14 @@ def _tipo_norma(escrito: str) -> TipoDiploma:
 
 _APELIDO = re.compile(
     r"(?<![a-z0-9/])(?:"
-    + "|".join(re.escape(a).replace(r"\ ", r"\s+") for a in sorted(APELIDOS, key=len, reverse=True))
+    + "|".join(re.escape(a).replace(r"\ ", r"\s+") for a in sorted(ALIASES, key=len, reverse=True))
     + r")(?![a-z0-9])"
 )
 # Apelidos em sigla na RN-110 ("CF", "CPC/15", "NCPC"): só valem escritos em maiúsculas.
 _SIGLAS = frozenset(
-    normalizar_nome(e)
-    for d in set(APELIDOS.values())
-    for e in expressoes_do_diploma(d)
+    normalize_name(e)
+    for d in set(ALIASES.values())
+    for e in statute_expressions(d)
     if e == e.upper()
 )
 # Apelido com ano ou número que o dicionário não tem ("CF/1988", "CPC de 1939"): fora dele.
@@ -157,7 +157,7 @@ class LeitorDeDiploma:
         m = _APELIDO.match(self.f, p, limite)
         if m:
             escrito = self.o[p : m.end()]
-            sigla = normalizar_nome(escrito) in _SIGLAS
+            sigla = normalize_name(escrito) in _SIGLAS
             if (
                 all(not c.isalpha() or c.isupper() for c in escrito)
                 if sigla
@@ -201,7 +201,7 @@ class LeitorDeDiploma:
 class NormaEscrita:
     """Norma identificada por tipo + número (+ ano), como escrita (RN-301; RN-402, passo 1)."""
 
-    tipo: TipoDiploma
+    tipo: StatuteType
     numero: int
     ano: int | None
 
@@ -231,11 +231,11 @@ def resolver_diploma(escrito: str | None, hoje: date) -> DiplomaResolvido:
             int(m["num"].replace(".", "")),
             ano_completo(ano_escrito, hoje) if ano_escrito else None,
         )
-        ids = diplomas_por_numero(norma.tipo, norma.numero, norma.ano)
+        ids = statutes_by_number(norma.tipo, norma.numero, norma.ano)
         if len(ids) == 1:
             return DiplomaResolvido(diploma_id=ids[0])
         return DiplomaResolvido(norma=norma, diplomas_possiveis=tuple(ids))
-    diploma_id = resolver_apelido(escrito)
+    diploma_id = resolve_alias(escrito)
     if diploma_id is not None:
         return DiplomaResolvido(diploma_id=diploma_id)
     return DiplomaResolvido(apelido_desconhecido=True)
