@@ -1,7 +1,9 @@
 """Data model (RN section 4). Section 4 is a minimum contract; extra fields are commented.
 
-The field names are the specification's, in Portuguese: they are the keys of the JSON files in
-`dados/base/` (written with `asdict`), so they do not change with the code's translation.
+The field names are the specification's, in Portuguese, and do not change with the code's
+translation: those of `Statute`, `Provision` and `AmendmentBlock` are the keys of the JSON files
+in `dados/base/` (written with `asdict`), and the others follow RN section 4 and the API
+serialization.
 """
 
 from dataclasses import dataclass, field
