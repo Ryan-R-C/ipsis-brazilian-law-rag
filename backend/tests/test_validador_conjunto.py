@@ -8,9 +8,9 @@ import pytest
 from avaliacao.modelo import Caso, ler_casos
 from avaliacao.rodar import CASOS, avaliar, main, montar_validador, resumo
 from ipsis.base.ids import canonical_id
-from ipsis.citations.escrita import escrever_id
-from ipsis.citations.extracao import extrair_por_regra
-from ipsis.citations.normalizacao import normalizar
+from ipsis.citations.extraction import extract_by_rule
+from ipsis.citations.normalization import normalize_citation
+from ipsis.citations.writing import write_id
 from ipsis.config import Config
 from ipsis.domain import CitationState, ErrorType
 from ipsis.validator.explicacoes import Motivo, explicar
@@ -31,9 +31,9 @@ def casos() -> list[Caso]:
 def test_rn502_novo_da_correcao_volta_ao_mesmo_id(validador: Validador) -> None:
     """O `novo` das correções T3, T4 e T7, extraído de volta, aponta o dispositivo corrigido."""
     for id_ in validador.indice.dispositivos:
-        escrito = escrever_id(id_)
-        (c,) = extrair_por_regra(escrito)
-        n = normalizar(c, hoje=validador.indice.data_base)
+        escrito = write_id(id_)
+        (c,) = extract_by_rule(escrito)
+        n = normalize_citation(c, today=validador.indice.data_base)
         assert n.dispositivo_id is not None, escrito
         assert canonical_id(n.dispositivo_id) == id_, escrito
 

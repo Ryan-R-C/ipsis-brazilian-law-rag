@@ -1,6 +1,6 @@
 """RN-201: LLM extraction of the citations the rules did not recognize, sentence by sentence.
 
-The LLM only points at spans of the sentence; `citations.extracao` checks each one against the
+The LLM only points at spans of the sentence; `citations.extraction` checks each one against the
 text and drops the sentence if anything does not match (RN-208).
 """
 
@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, StrictStr
 
-from ipsis.citations.extracao import CitacaoLLM
+from ipsis.citations.extraction import LLMCitation
 from ipsis.llm.client import TextModel
 
 SYSTEM = """\
@@ -64,17 +64,17 @@ class _Response(BaseModel):
 
 
 class LLMExtractor:
-    """`ExtratorLLM` (RN-201). An answer outside the format raises: the extraction drops the
-    sentence and counts the failure (RN-208)."""
+    """`LLMCitationExtractor` (RN-201). An answer outside the format raises: the extraction drops
+    the sentence and counts the failure (RN-208)."""
 
     def __init__(self, model: TextModel) -> None:
         self.model = model
 
-    def extrair(self, trecho: str) -> Sequence[CitacaoLLM]:
-        """`ExtratorLLM.extrair`; the method name follows the protocol in `citations`."""
+    def extract(self, trecho: str) -> Sequence[LLMCitation]:
+        """`LLMCitationExtractor.extract`."""
         raw = self.model.generate_json(SYSTEM, trecho, SCHEMA)
         response = _Response.model_validate(raw)
         return [
-            CitacaoLLM(i.trecho, i.diploma_escrito, i.dispositivo_escrito, i.texto_citado)
+            LLMCitation(i.trecho, i.diploma_escrito, i.dispositivo_escrito, i.texto_citado)
             for i in response.citacoes
         ]

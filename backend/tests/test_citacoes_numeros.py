@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from ipsis.citations.numeros import ano_completo, de_romano, numero_legal, para_romano
+from ipsis.citations.numerals import from_roman, full_year, legal_number, to_roman
 
 HOJE = date(2026, 12, 1)
 
@@ -14,7 +14,7 @@ HOJE = date(2026, 12, 1)
     [("1º", 1), ("9º", 9), ("1°", 1), ("10", 10), ("1.015", 1015), ("2.046", 2046), ("7", 7)],
 )
 def test_rn302_ordinal_e_milhar(escrito: str, esperado: int) -> None:
-    assert numero_legal(escrito) == esperado
+    assert legal_number(escrito) == esperado
 
 
 @pytest.mark.parametrize(
@@ -22,13 +22,13 @@ def test_rn302_ordinal_e_milhar(escrito: str, esperado: int) -> None:
     [("I", 1), ("IV", 4), ("IX", 9), ("XL", 40), ("LXXVIII", 78), ("xii", 12), ("MCMXC", 1990)],
 )
 def test_rn304_romano_valido(escrito: str, esperado: int) -> None:
-    assert de_romano(escrito) == esperado
-    assert para_romano(esperado) == escrito.upper()
+    assert from_roman(escrito) == esperado
+    assert to_roman(esperado) == escrito.upper()
 
 
 @pytest.mark.parametrize("escrito", ["IIII", "VX", "IC", "IL", "VV", "XXXX", "", "IIV"])
 def test_rn304_romano_invalido(escrito: str) -> None:
-    assert de_romano(escrito) is None
+    assert from_roman(escrito) is None
 
 
 @pytest.mark.parametrize(
@@ -36,4 +36,4 @@ def test_rn304_romano_invalido(escrito: str) -> None:
     [("90", 1990), ("02", 2002), ("26", 2026), ("27", 1927), ("1990", 1990), ("2015", 2015)],
 )
 def test_rn205_ano_com_dois_digitos(escrito: str, esperado: int) -> None:
-    assert ano_completo(escrito, HOJE) == esperado
+    assert full_year(escrito, HOJE) == esperado

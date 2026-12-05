@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from ipsis.citations.escrita import escrever_id
+from ipsis.citations.writing import write_id
 from ipsis.domain import Citation, CitationState, ValidationResult, ValidationWarning
 from ipsis.validator.explicacoes import Motivo, explicar
 
@@ -29,7 +29,7 @@ def demote_correction(
     correction target becomes the only candidate, ALTERACAO_RECENTE is dropped (it applies only
     to CONFERIDA and CORRIGIDA, RN-402 step 7) and the explanation says why there is no
     correction. `new` is the target as shown in the explanation; by default, the target's ID
-    written out (`escrever_id`)."""
+    written out (`write_id`)."""
     if result.correcao is None:  # kept under `python -O`; `validar` turns it into DIVERGENTE
         raise ValueError("demote_correction needs a CORRIGIDA")
     target = result.correcao.dispositivo_id
@@ -41,5 +41,5 @@ def demote_correction(
         correcao=None,
         candidatos=(target,)[:max_candidates],
         avisos=tuple(a for a in result.avisos if a is not ValidationWarning.ALTERACAO_RECENTE),
-        explicacao=explicar(reason, novo=escrever_id(target) if new is None else new),
+        explicacao=explicar(reason, novo=write_id(target) if new is None else new),
     )

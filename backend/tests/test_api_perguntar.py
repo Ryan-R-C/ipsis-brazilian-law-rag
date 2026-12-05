@@ -17,7 +17,7 @@ from ipsis.api.custo import ControleDeCusto
 from ipsis.api.limites import LimitePorIP
 from ipsis.api.main import Contexto, criar_app
 from ipsis.api.reportes import Reportes
-from ipsis.citations.extracao import CitacaoLLM
+from ipsis.citations.extraction import LLMCitation
 from ipsis.config import Config
 from ipsis.environment import Environment
 from ipsis.llm import Prices, Usage
@@ -118,7 +118,7 @@ def test_rn706_sem_teto_o_perguntar_fica_desligado(tmp_path: Path) -> None:
 
 def test_rn706_teto_atingido_desliga_e_verificar_fica_so_com_regras(tmp_path: Path) -> None:
     texto = "Conforme o primeiro artigo do CC, vale a regra."
-    extrator = ExtratorFalso([CitacaoLLM("primeiro artigo do CC", "CC", "art. 1", None)])
+    extrator = ExtratorFalso([LLMCitation("primeiro artigo do CC", "CC", "art. 1", None)])
     ctx = _contexto(tmp_path, ModeloFalso([CERTA]), extrator=extrator)
     cliente = _cliente(ctx)
     b = cliente.get("/api/base").json()

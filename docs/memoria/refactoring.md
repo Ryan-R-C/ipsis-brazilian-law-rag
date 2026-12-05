@@ -150,3 +150,20 @@ Phase 8 is split into one PR per package group, in order: rag+llm, domain+base, 
   - `/api/base` and `/api/verificar` on 5 texts give byte-identical responses on main and on the branch;
   - frontend typecheck, tests and `check:api`.
 
+## Phase 8c: `citations/` in English (05/12/2026)
+
+- Modules: `diplomas.py` → `statutes.py`, `dispositivos.py` → `provisions.py`, `escrita.py` → `writing.py`, `extracao.py` → `extraction.py`, `normalizacao.py` → `normalization.py`, `numeros.py` → `numerals.py`, `texto.py` → `text.py`.
+- Names:
+  - extraction: `extrair_por_regra` → `extract_by_rule`, `extrair` → `extract_citations` (keyword `llm_extractor`), `ExtratorLLM` → `LLMCitationExtractor` with the method `extract` (the LLM extractor and the test fakes follow), `CitacaoLLM` → `LLMCitation`, `ResultadoExtracao` → `ExtractionResult`;
+  - normalization: `normalizar` → `normalize_citation` (keyword `today`), `CitacaoNormalizada` → `NormalizedCitation`, `ler_dispositivo` → `read_provision`;
+  - readers: `LeitorDeDiploma` → `StatuteReader`, `LeitorDeDispositivo` → `ProvisionReader`, `Mencao`/`TipoMencao` → `Mention`/`MentionType`, `NormaEscrita` → `WrittenNorm`, `resolver_diploma` → `resolve_statute`, `Nivel` → `Level`, `Valor` → `Value`, `Unidade` → `ChainUnit`, `Cadeia` → `Chain`, `Segmentos`/`segmentos` → `Segments`/`segments`, `escrever` → `write_path`, `escrever_id` → `write_id`;
+  - numerals and text: `numero_legal` → `legal_number`, `de_romano`/`para_romano` → `from_roman`/`to_roman`, `ano_completo` → `full_year`, `numeros_escritos` → `written_numbers`, `dobrar` → `fold`, `paragrafos` → `paragraphs`, `regioes_entre_aspas` → `quoted_regions`, `termina_frase` → `is_sentence_end` (`ends_sentence` would have shadowed a local), `frases` → `sentences`.
+- Kept on purpose:
+  - dataclass fields (`diploma_id`, `norma`, `caminho`, `texto`, `inicio`, `fim`…) and the properties `dispositivo_id` and `leitura_alternativa_id`, read across the validator and the API;
+  - `max_intervalo`, the name of the config parameter;
+  - the `MentionType` values, the regular expressions, the written forms and the log message "extração por LLM ignorada";
+  - the validator's own `extrator_llm` and `hoje` parameters, which change in 8d.
+- Commits: the renames with the old contents, then the translation, so the review sees the diff of each file.
+- Safety net:
+  - 832 tests, ruff and mypy; evaluation 440/440, 75 corrections, 0 wrongful, `resumo.json` unchanged;
+  - a snapshot of the extraction (with and without a fake LLM extractor), the normalization, `write_id` on every base ID and the numeral functions over 30,748 texts (the evaluation sets, the questions, string literals of the tests and the text of every provision in the base) is identical on main and on the branch.

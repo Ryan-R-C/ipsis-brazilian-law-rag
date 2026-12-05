@@ -9,8 +9,8 @@ from avaliacao.gerador.escrita import Forma, escrever_citacao, escrever_t7
 from avaliacao.modelo import Caso, Transformacao, ler_casos
 from ipsis.base.aliases import statute_expressions
 from ipsis.base.files import read_provisions, read_statutes
-from ipsis.citations.extracao import extrair_por_regra
-from ipsis.citations.normalizacao import NormaEscrita, normalizar
+from ipsis.citations.extraction import extract_by_rule
+from ipsis.citations.normalization import WrittenNorm, normalize_citation
 from ipsis.domain import StatuteType
 
 from .conftest import DIR_BASE
@@ -28,17 +28,17 @@ def test_rn804_recall_da_extracao_no_conjunto_injetado(casos: list[Caso]) -> Non
     e a normalização chega ao dispositivo que a citação escrita aponta."""
     for caso in casos:
         (ouro,) = caso.citacoes
-        (c,) = extrair_por_regra(caso.texto)
+        (c,) = extract_by_rule(caso.texto)
         assert (c.inicio, c.fim, c.trecho) == (ouro.inicio, ouro.fim, ouro.trecho), caso.id
         assert c.texto_citado == ouro.texto_citado, caso.id
-        n = normalizar(c, hoje=HOJE)
+        n = normalize_citation(c, today=HOJE)
         if caso.transformacao is Transformacao.T9:
             assert n.diploma_id is None and n.norma is None and not n.apelido_desconhecido
             assert n.caminho == (ouro.dispositivo_citado or "").split(":", 1)[1], caso.id
         elif caso.transformacao in (Transformacao.T1, Transformacao.FORA_DA_BASE):
             urn = (caso.evidencia or {})["urn"]
             ano, numero = urn.rsplit(":", 1)[1].split(";")
-            assert n.norma == NormaEscrita(StatuteType.LAW, int(numero), int(ano)), caso.id
+            assert n.norma == WrittenNorm(StatuteType.LAW, int(numero), int(ano)), caso.id
             assert n.diploma_id is None and n.caminho == "art1", caso.id
         else:
             assert n.dispositivo_id == ouro.dispositivo_citado, caso.id
@@ -55,9 +55,9 @@ def test_rn303_ida_e_volta_de_todo_dispositivo_da_base() -> None:
             apelido = apelidos[i % len(apelidos)]
             for forma in Forma:
                 cit, _ = escrever_citacao(d.id, apelido, forma, por_extenso=bool(i % 2))
-                (c,) = extrair_por_regra(f"Veja {cit}.")
+                (c,) = extract_by_rule(f"Veja {cit}.")
                 assert c.trecho == cit, (d.id, forma)
-                assert normalizar(c, hoje=HOJE).dispositivo_id == d.id, (d.id, cit)
+                assert normalize_citation(c, today=HOJE).dispositivo_id == d.id, (d.id, cit)
 
 
 def test_rn305_ida_e_volta_do_t7() -> None:
@@ -70,6 +70,6 @@ def test_rn305_ida_e_volta_do_t7() -> None:
                 continue
             # O ID dos diplomas da RN-102 (CC_1916) não é apelido: usa a primeira expressão.
             cit = escrever_t7(d.id, statute_expressions(diploma.id)[0])
-            (c,) = extrair_por_regra(f"Veja o {cit}.")
-            n = normalizar(c, hoje=HOJE)
+            (c,) = extract_by_rule(f"Veja o {cit}.")
+            n = normalize_citation(c, today=HOJE)
             assert n.hierarquia_impossivel and n.leitura_alternativa_id == d.id, cit

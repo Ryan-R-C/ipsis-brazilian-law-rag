@@ -16,8 +16,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Protocol
 
-from ipsis.citations.escrita import escrever_id
-from ipsis.citations.extracao import ExtratorLLM, extrair_por_regra
+from ipsis.citations.extraction import LLMCitationExtractor, extract_by_rule
+from ipsis.citations.writing import write_id
 from ipsis.domain import CitationState, CitationType
 from ipsis.llm import Message, TextModel
 from ipsis.privacy import log_failure
@@ -122,7 +122,7 @@ class Assistant:
     validator: Validador
     retriever: Retriever
     model: TextModel
-    extractor: ExtratorLLM | None = None
+    extractor: LLMCitationExtractor | None = None
     llm_available: Callable[[], bool] = lambda: True  # RN-706
 
     @property
@@ -134,7 +134,7 @@ class Assistant:
         for a in articles:
             statute = self._index.diplomas[self._index.dispositivos[a].diploma_id]
             parts.append(
-                f"### {escrever_id(a)} ({statute.nome})\n{_cap(article_text(self._index, a))}"
+                f"### {write_id(a)} ({statute.nome})\n{_cap(article_text(self._index, a))}"
             )
         return "\n\n".join(parts)
 
@@ -151,7 +151,7 @@ class Assistant:
                 lines.append("  Textos oficiais recuperados:")
                 for x in dict.fromkeys(official):
                     text = _cap(article_text(self._index, x))
-                    lines.append(f"  ### {escrever_id(x)}\n{text}")
+                    lines.append(f"  ### {write_id(x)}\n{text}")
             items.append("\n".join(lines))
         return FEEDBACK.format(itens="\n\n".join(items))
 
@@ -181,7 +181,7 @@ class Assistant:
         yield text
 
     def _spans(self, text: str) -> tuple[tuple[int, int], ...]:
-        citations = extrair_por_regra(text, max_intervalo=self.validator.config.max_intervalo)
+        citations = extract_by_rule(text, max_intervalo=self.validator.config.max_intervalo)
         return tuple(
             dict.fromkeys((c.inicio, c.fim) for c in citations if c.tipo is CitationType.SPECIFIC)
         )
