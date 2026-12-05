@@ -47,7 +47,7 @@ ipsis-brazilian-law-rag/
 ├── backend/
 │   ├── pyproject.toml
 │   ├── src/ipsis/
-│   │   ├── domain/             # Diploma, Dispositivo, Citacao, ResultadoValidacao, enums (RN seção 4)
+│   │   ├── domain/             # Statute, Provision, Citation, ValidationResult, enums (RN seção 4)
 │   │   ├── ingestion/          # coleta e parsing das fontes oficiais (RN-1xx)
 │   │   ├── base/               # repositório SQLite, dicionário de apelidos (RN-110)
 │   │   ├── citations/          # extração (RN-2xx) e normalização (RN-3xx)
@@ -345,6 +345,7 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
 - 04/12/2026: **refatoração, fase 4 concluída** (adaptador do Planalto em pacote, `ingestion/planalto_html/`; nomes públicos reexportados pelo pacote). Base reconstruída idêntica byte a byte; revisão do revisor-rn sem bloqueios. Detalhes em `docs/memoria/refactoring.md`.
 - 04/12/2026: **refatoração, fase 6 concluída** (testes e lint): `ipsis/privacy.py` (`log_failure`, RN-701) com teste que barra log direto de falha; índice da base de escopo de sessão no `conftest.py`; uma só `ConsultaFalsa`; C901 com máximo de 15 no ruff. Mensagens de log, avaliação e `resumo.json` iguais. Detalhes em `docs/memoria/refactoring.md`.
 - 05/12/2026: **refatoração, fase 8a concluída** (tradução de `llm/` e `rag/`): módulos `llm/client.py`, `providers.py`, `openai_compatible.py`, `extractor.py`, `judge.py`, `rag/assistant.py` e `search.py`, com classes, funções e atributos em inglês (`TextModel`, `AnthropicClient`, `Prices`, `Usage`, `LLMExtractor`, `LLMJudge`, `Assistant`, `HybridSearch`). Ficam iguais os prompts, os nomes de evento e campos do SSE e os métodos dos protocolos ainda em português (`extrair`, `julgar`, `buscar`). Avaliação igual (440/440, 75 correções, 0 indevidas); OpenAPI igual. Testes: 832 no backend. Detalhes em `docs/memoria/refactoring.md`.
+- 05/12/2026: **refatoração, fase 8b concluída** (tradução de `domain/` e `base/`): `Statute`, `Provision`, `Citation`, `ValidationResult`, `AmendmentBlock`, `Correction`; enums `StatuteType`, `ProvisionStatus` (`IN_FORCE`…), `ProvisionLevel`, `CitationType`, `ExtractionMethod`, `CitationState`, `ErrorType`, `ValidationWarning`; módulos `base/aliases.py`, `files.py`, `rn_statutes.py`, `repository.py` (`BaseRepository`, `SqliteRepository`) e as classes do LexML. Ficam iguais os campos das dataclasses (chaves de `dados/base/`), os valores dos enums e os membros com nome das RN (estados, T1–T9, avisos). Base reconstruída idêntica byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas); respostas da API idênticas. No OpenAPI mudam só os nomes de tipo dos quatro enums. Detalhes em `docs/memoria/refactoring.md`.
 
 ## Fora de escopo agora
 
