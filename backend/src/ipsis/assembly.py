@@ -24,6 +24,7 @@ from ipsis.environment import Environment, load_environment, prices_by_model
 from ipsis.llm import ExtratorPorLLM, ModeloDeTexto
 from ipsis.llm.cliente import Medidor
 from ipsis.llm.provedores import criar_cliente
+from ipsis.privacy import log_failure
 from ipsis.rag.assistente import Assistente
 from ipsis.rag.busca import BuscaHibrida, Embutidor, EmbutidorFastembed
 from ipsis.validator.indice import IndiceBase
@@ -65,7 +66,7 @@ def make_embedder(env: Environment) -> Embutidor | None:
     try:
         return EmbutidorFastembed(env.embedding_model, env.cache_dir / "modelos")
     except Exception as exc:
-        log.warning("embeddings indisponíveis, busca só lexical: %s", type(exc).__name__)
+        log_failure(log, "embeddings indisponíveis, busca só lexical", exc)  # RN-701
         return None
 
 

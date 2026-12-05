@@ -34,6 +34,7 @@ from ipsis.citations.numeros import numero_legal, numeros_escritos
 from ipsis.citations.texto import dobrar, frases, paragrafos, regioes_entre_aspas, termina_frase
 from ipsis.config import carregar_config
 from ipsis.domain import Citacao, MetodoExtracao, TipoCitacao
+from ipsis.privacy import log_failure
 
 log = logging.getLogger(__name__)
 
@@ -461,7 +462,7 @@ def extrair(
                 new += _citations_from_llm(texto, a, b, quotes, extrator_llm.extrair(texto[a:b]))
             except Exception as e:  # RN-208: any LLM failure only ignores the span
                 failures += 1
-                log.warning("extração por LLM ignorada: %s", type(e).__name__)  # RN-701: no text
+                log_failure(log, "extração por LLM ignorada", e)  # RN-701
     new = [c for c in new if not any(c.inicio < y and x < c.fim for x, y in specific)]
     # A generic citation inside a specific citation from the LLM gives way to it.
     kept = [

@@ -15,7 +15,8 @@ from ipsis.llm.juiz import ESQUEMA, JuizPorLLM
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.t8 import aplicar_t8
 from ipsis.validator.validador import Validador
-from tests.test_validador import F_ART1, ConsultaFalsa, _repo
+from tests.conftest import ConsultaFalsa
+from tests.test_validador import F_ART1, _repo
 
 C = EstadoCitacao
 CERTA = "O gato pula o muro, segundo o art. 1º do CC. Outra frase qualquer."

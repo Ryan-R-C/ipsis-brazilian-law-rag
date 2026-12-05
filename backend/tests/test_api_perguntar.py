@@ -25,8 +25,9 @@ from ipsis.rag.assistente import Assistente
 from ipsis.rag.busca import BuscaHibrida
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
+from tests.conftest import ConsultaFalsa
 from tests.test_rag_assistente import CERTA, ERRADA, ModeloFalso
-from tests.test_validador import ConsultaFalsa, _repo
+from tests.test_validador import _repo
 from tests.test_validador_busca import ExtratorFalso
 
 DIA = date(2026, 12, 2)

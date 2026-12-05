@@ -30,6 +30,7 @@ from ipsis.domain import (
     TipoErro,
 )
 from ipsis.domain import ResultadoValidacao as Result
+from ipsis.privacy import log_failure
 from ipsis.validator.aplicacao import TextoVerificado, aplicar_correcoes
 from ipsis.validator.comparacao import contar_palavras, normalizar_citado, similaridade
 from ipsis.validator.explicacoes import LIMITE, Motivo, explicar
@@ -103,7 +104,7 @@ class Validador:
             try:
                 n = normalizar(c, hoje=reference_date)
             except Exception as e:  # RN-503
-                log.warning("normalization failed: %s", type(e).__name__)  # no text (RN-701)
+                log_failure(log, "normalization failed", e)  # RN-701
                 results.append(_internal_error(c))
                 continue
             results.append(self.validar(n, frase=frase_da_afirmacao(texto, c)))
@@ -120,7 +121,7 @@ class Validador:
                 r = demote_correction(r, Motivo.CORRECAO_LLM, self.config.max_candidatos)
             return self._step_7(r)
         except Exception as e:
-            log.warning("validation failed: %s", type(e).__name__)  # no text (RN-701)
+            log_failure(log, "validation failed", e)  # RN-701
             return _internal_error(n.citacao)
 
     # --- RN-402 --------------------------------------------------------------------------------
@@ -554,7 +555,7 @@ class Validador:
         try:
             found = self.busca.buscar(sentence, statute_id)
         except Exception as e:
-            log.warning("candidate search failed: %s", type(e).__name__)  # no text (RN-701)
+            log_failure(log, "candidate search failed", e)  # RN-701
             return []
         return [
             a
