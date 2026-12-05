@@ -23,7 +23,7 @@ def build_router(ctx: Contexto) -> APIRouter:
         return e.RespostaBase(
             data_base=index.data_base,
             diplomas=[
-                e.Diploma(id=d.id, nome=d.nome, url=d.url, data_coleta=d.data_coleta)
+                e.Statute(id=d.id, nome=d.nome, url=d.url, data_coleta=d.data_coleta)
                 for d in index.diplomas.values()
             ],
             estados=[e.EstadoRotulado(estado=k, rotulo=v) for k, v in ROTULOS_DE_ESTADO.items()],

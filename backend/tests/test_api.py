@@ -17,7 +17,7 @@ from ipsis.api.main import Contexto, criar_app
 from ipsis.api.reportes import Acao, Reportes
 from ipsis.api.serialization import VerificationSerializer
 from ipsis.config import Config
-from ipsis.domain import EstadoCitacao
+from ipsis.domain import CitationState
 from ipsis.environment import Environment, InvalidConfiguration, load_environment
 from ipsis.validator.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
 from ipsis.validator.indice import IndiceBase
@@ -106,11 +106,11 @@ def test_rn607_resumo_conta_por_estado(cliente: TestClient) -> None:
     texto = f"O art. 1º do CC, o art. 99 do CC e o art. 1º do CC, “{F_ART2}”. Veja o CC."
     v = _verificar(cliente, texto)
     assert v["data_base"] == BASE.isoformat()
-    contagem = dict.fromkeys(EstadoCitacao, 0)
+    contagem = dict.fromkeys(CitationState, 0)
     for c in v["citacoes"]:
-        contagem[EstadoCitacao(c["estado"])] += 1
+        contagem[CitationState(c["estado"])] += 1
     assert v["resumo"] == {k.value: n for k, n in contagem.items()}
-    assert set(v["resumo"]) == {e.value for e in EstadoCitacao}
+    assert set(v["resumo"]) == {e.value for e in CitationState}
     assert v["resumo"]["CORRIGIDA"] == 1 and v["resumo"]["REFERENCIA_GENERICA"] == 1
 
 
@@ -266,7 +266,7 @@ def test_rn703_reporte_guarda_so_campos_permitidos(cliente: TestClient, ctx: Con
     (r,) = ctx.reportes.listar()
     assert (r.dispositivo_id, r.estado, r.erros, r.acao, r.data) == (
         "CC:art2",
-        EstadoCitacao.CORRIGIDA,
+        CitationState.CORRIGIDA,
         ("T3",),
         Acao.ACEITAR,
         date(2026, 12, 2),

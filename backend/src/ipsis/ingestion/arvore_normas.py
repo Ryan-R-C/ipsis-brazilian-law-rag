@@ -37,11 +37,11 @@ from datetime import date
 from typing import Any
 
 from ipsis.domain import (
-    BlocoAlteracao,
-    Dispositivo,
-    NivelDispositivo,
-    StatusDispositivo,
-    TipoDiploma,
+    AmendmentBlock,
+    Provision,
+    ProvisionLevel,
+    ProvisionStatus,
+    StatuteType,
 )
 from ipsis.ingestion.catalogo import EntradaCatalogo
 from ipsis.ingestion.common import (
@@ -54,12 +54,12 @@ from ipsis.ingestion.common import (
 
 Json = Mapping[str, Any]
 
-NIVEIS: dict[str, NivelDispositivo] = {
-    "artigo": NivelDispositivo.ARTIGO,
-    "paragrafo": NivelDispositivo.PARAGRAFO,
-    "inciso": NivelDispositivo.INCISO,
-    "alinea": NivelDispositivo.ALINEA,
-    "item": NivelDispositivo.ITEM,
+NIVEIS: dict[str, ProvisionLevel] = {
+    "artigo": ProvisionLevel.ARTICLE,
+    "paragrafo": ProvisionLevel.PARAGRAPH,
+    "inciso": ProvisionLevel.CLAUSE,
+    "alinea": ProvisionLevel.SUBCLAUSE,
+    "item": ProvisionLevel.ITEM,
 }
 CAPUT = "caput"
 # Bloco com o texto de outra norma que o dispositivo altera ("passa a vigorar com...").
@@ -67,11 +67,11 @@ BLOCO_DE_ALTERACAO = "bloco.de.alteracao"
 ARTICULADO = "componente.autonomo.articulado"
 OMISSIS = "omissis"
 
-TIPOS_NORMA: dict[str, TipoDiploma] = {
-    "constituicao": TipoDiploma.CONSTITUICAO,
-    "lei": TipoDiploma.LEI,
-    "lei.complementar": TipoDiploma.LEI_COMPLEMENTAR,
-    "decreto.lei": TipoDiploma.DECRETO_LEI,
+TIPOS_NORMA: dict[str, StatuteType] = {
+    "constituicao": StatuteType.CONSTITUTION,
+    "lei": StatuteType.LAW,
+    "lei.complementar": StatuteType.COMPLEMENTARY_LAW,
+    "decreto.lei": StatuteType.DECREE_LAW,
 }
 
 # Tipos de versão da fonte.
@@ -155,7 +155,7 @@ def extrair_metadados(bruto: Json) -> MetadadosFonte:
     urn = str(bruto["legislationIdentifier"])
     tipo = TIPOS_NORMA.get(_ultimo_segmento(bruto.get("legislationType")))
     m = re.search(r";(\d+)$", urn.split("@")[0].split("!")[0])
-    numero = int(m.group(1)) if m and tipo is not TipoDiploma.CONSTITUICAO else None
+    numero = int(m.group(1)) if m and tipo is not StatuteType.CONSTITUTION else None
     return MetadadosFonte(
         urn=urn,
         tipo=tipo,
@@ -289,7 +289,7 @@ def _alteracao(v: _Versoes, data_diploma: date) -> _Alteracao:
     que a restauração desfaz, que precisa ter o mesmo texto; se for a original, fica vazia.
     Qualquer outro caso é recusado.
     """
-    if _status(v.efetiva).status is not StatusDispositivo.VIGENTE:
+    if _status(v.efetiva).status is not ProvisionStatus.IN_FORCE:
         return _SEM_ALTERACAO
     i = v.indice
     while i >= 0:
@@ -357,7 +357,7 @@ def _mais_recente(alteracoes: list[_Alteracao]) -> _Alteracao:
 
 @dataclass(frozen=True, slots=True)
 class _Status:
-    status: StatusDispositivo
+    status: ProvisionStatus
     revogado_por: str | None = None
     supressao: bool = False
 
@@ -367,12 +367,12 @@ def _status(versao: Json) -> _Status:
     tokens = _tokens(versao)
     texto = str(versao.get("text") or "").strip()
     if REVOGACAO in tokens or MARCA_REVOGADO.match(texto):
-        return _Status(StatusDispositivo.REVOGADO, _norma(versao))
+        return _Status(ProvisionStatus.REPEALED, _norma(versao))
     if SUPRESSAO in tokens or MARCA_SUPRIMIDO.match(texto):
-        return _Status(StatusDispositivo.REVOGADO, _norma(versao), supressao=True)
+        return _Status(ProvisionStatus.REPEALED, _norma(versao), supressao=True)
     if VETO_DE_INCLUSAO in tokens or MARCA_VETADO.match(texto):
-        return _Status(StatusDispositivo.VETADO)
-    return _Status(StatusDispositivo.VIGENTE)
+        return _Status(ProvisionStatus.VETOED)
+    return _Status(ProvisionStatus.IN_FORCE)
 
 
 def _status_do_artigo(do_artigo: _Status, do_caput: _Status) -> tuple[_Status, bool]:
@@ -382,7 +382,7 @@ def _status_do_artigo(do_artigo: _Status, do_caput: _Status) -> tuple[_Status, b
     marcado como revogado e caput reincluído), prevalece o caput. Devolve também se houve
     divergência, para o relatório.
     """
-    return do_caput, do_artigo.status is not StatusDispositivo.VIGENTE and (
+    return do_caput, do_artigo.status is not ProvisionStatus.IN_FORCE and (
         do_artigo.status is not do_caput.status
     )
 
@@ -400,29 +400,29 @@ def _sufixo(letra: str | None) -> str:
     return letra.upper() if letra else ""
 
 
-def segmento_do_rotulo(nivel: NivelDispositivo, rotulo: str) -> str | None:
+def segmento_do_rotulo(nivel: ProvisionLevel, rotulo: str) -> str | None:
     """RN-303 e RN-302: segmento do ID canônico a partir do rótulo da fonte."""
     r = rotulo.strip()
-    if nivel is NivelDispositivo.ARTIGO:
+    if nivel is ProvisionLevel.ARTICLE:
         m = re.match(r"^Art\.?\s*(\d{1,3}(?:\.\d{3})*|\d+)\s*[ºo°]?\s*(?:-\s*([A-Z]{1,2}))?\b", r)
         return f"art{int(m.group(1).replace('.', ''))}{_sufixo(m.group(2))}" if m else None
-    if nivel is NivelDispositivo.PARAGRAFO:
+    if nivel is ProvisionLevel.PARAGRAPH:
         if re.match(r"^Par[áa]grafo\s+[úu]nico", r, re.IGNORECASE):
             return "parunico"
         m = re.match(r"^§\s*(\d+)\s*[ºo°]?\s*(?:-\s*([A-Z]{1,2}))?", r)
         return f"par{int(m.group(1))}{_sufixo(m.group(2))}" if m else None
-    if nivel is NivelDispositivo.INCISO:
+    if nivel is ProvisionLevel.CLAUSE:
         m = re.match(r"^([IVXLCDM]+)\s*(?:-\s*([A-Z]{1,2}))?\s*[–—-]?\s*$", r)
         n = romano_para_int(m.group(1)) if m else None
         return f"inc{n}{_sufixo(m.group(2))}" if m and n else None
-    if nivel is NivelDispositivo.ALINEA:
+    if nivel is ProvisionLevel.SUBCLAUSE:
         m = re.match(r"^([a-z])\s*(?:-\s*([A-Z]{1,2}))?\s*\)", r)
         return f"ali{m.group(1)}{_sufixo(m.group(2))}" if m else None
     m = re.match(r"^(\d+)\s*(?:-\s*([A-Z]{1,2}))?\s*[.)–—-]?\s*$", r)
     return f"item{int(m.group(1))}{_sufixo(m.group(2))}" if m else None
 
 
-def segmento_do_id_fonte(nivel: NivelDispositivo, id_fonte: str) -> str | None:
+def segmento_do_id_fonte(nivel: ProvisionLevel, id_fonte: str) -> str | None:
     """Segmento equivalente lido do último trecho do identificador da fonte."""
     ultimo = id_fonte.split(",")[0].split("_")[-1]
     m = re.match(r"^(art|par|inc|ali|ite|item)(\d+)(u)?(?:-(\d+))?$", ultimo)
@@ -430,20 +430,20 @@ def segmento_do_id_fonte(nivel: NivelDispositivo, id_fonte: str) -> str | None:
         return None
     prefixo, n, unico, acrescimo = m.groups()
     letra = chr(ord("A") + int(acrescimo) - 1) if acrescimo else ""
-    if nivel is NivelDispositivo.ARTIGO and prefixo == "art":
+    if nivel is ProvisionLevel.ARTICLE and prefixo == "art":
         return f"art{n}{letra}"
-    if nivel is NivelDispositivo.PARAGRAFO and prefixo == "par":
+    if nivel is ProvisionLevel.PARAGRAPH and prefixo == "par":
         return "parunico" if unico else f"par{n}{letra}"
-    if nivel is NivelDispositivo.INCISO and prefixo == "inc":
+    if nivel is ProvisionLevel.CLAUSE and prefixo == "inc":
         return f"inc{n}{letra}"
-    if nivel is NivelDispositivo.ALINEA and prefixo == "ali":
+    if nivel is ProvisionLevel.SUBCLAUSE and prefixo == "ali":
         return f"ali{chr(ord('a') + int(n) - 1)}{letra}"
-    if nivel is NivelDispositivo.ITEM and prefixo in {"ite", "item"}:
+    if nivel is ProvisionLevel.ITEM and prefixo in {"ite", "item"}:
         return f"item{n}{letra}"
     return None
 
 
-def _segmento(nivel: NivelDispositivo, id_fonte: str, v: _Versoes) -> tuple[str, str, bool]:
+def _segmento(nivel: ProvisionLevel, id_fonte: str, v: _Versoes) -> tuple[str, str, bool]:
     """RN-303: (segmento, rótulo, rótulo ausente). O rótulo vigente manda; diferença em relação
     ao identificador da fonte só é aceita quando a fonte registra renumeração."""
     segmento_fonte = segmento_do_id_fonte(nivel, id_fonte)
@@ -511,8 +511,8 @@ class _Conversor:
         self.diploma_id = diploma_id
         self.data_diploma = entrada.data
         self.relatorio = RelatorioIngestao(diploma_id=diploma_id)
-        self.dispositivos: list[Dispositivo] = []
-        self.blocos: list[BlocoAlteracao] = []
+        self.dispositivos: list[Provision] = []
+        self.blocos: list[AmendmentBlock] = []
         self._ids: set[str] = set()
         self._por_chave: dict[str, list[Json]] = {}
         for no in _descendentes(raiz):
@@ -576,7 +576,7 @@ class _Conversor:
                 vn = _versoes(n)
             except _Recusa:
                 continue
-            if _status(vn.efetiva).status is StatusDispositivo.VIGENTE:
+            if _status(vn.efetiva).status is ProvisionStatus.IN_FORCE:
                 outros.append(vn)
         if not outros:
             return False
@@ -631,7 +631,7 @@ class _Conversor:
         self.relatorio.em_blocos_de_alteracao.extend(
             _id_fonte(d) for d in _descendentes(no) if _tipo_no(d) in NIVEIS
         )
-        self.blocos.append(BlocoAlteracao(self.diploma_id, pai_id, _id_fonte(no), " ".join(textos)))
+        self.blocos.append(AmendmentBlock(self.diploma_id, pai_id, _id_fonte(no), " ".join(textos)))
 
     def _contar_judiciais(self, no: Json) -> None:
         self.relatorio.versoes_judiciais_ignoradas += sum(
@@ -648,7 +648,7 @@ class _Conversor:
             _id_fonte(d) for d in _descendentes(no) if _tipo_no(d) in NIVEIS
         )
 
-    def _dispositivo(self, no: Json, nivel: NivelDispositivo, pai_id: str | None) -> None:
+    def _dispositivo(self, no: Json, nivel: ProvisionLevel, pai_id: str | None) -> None:
         id_fonte = _id_fonte(no)
         self._contar_judiciais(no)
         if _mp_suprimida(no):
@@ -689,7 +689,7 @@ class _Conversor:
         if id_canonico in self._ids:
             raise _Recusa(f"ID canônico repetido ({id_canonico})")
 
-        vigente = status.status is StatusDispositivo.VIGENTE
+        vigente = status.status is ProvisionStatus.IN_FORCE
         alteracao = _mais_recente(alteracoes) if vigente else _SEM_ALTERACAO
         if status.supressao:
             self.relatorio.supressoes_fora_de_mp.append(id_fonte)
@@ -700,7 +700,7 @@ class _Conversor:
 
         self._ids.add(id_canonico)
         self.dispositivos.append(
-            Dispositivo(
+            Provision(
                 id=id_canonico,
                 diploma_id=self.diploma_id,
                 pai_id=pai_id,
@@ -725,11 +725,11 @@ class _Conversor:
         r.total_dispositivos = len(self.dispositivos)
         r.por_nivel = dict(sorted(Counter(d.nivel.value for d in self.dispositivos).items()))
         r.por_status = dict(sorted(Counter(d.status.value for d in self.dispositivos).items()))
-        vigentes = [d.id for d in self.dispositivos if d.status is StatusDispositivo.VIGENTE]
+        vigentes = [d.id for d in self.dispositivos if d.status is ProvisionStatus.IN_FORCE]
         r.revogados_com_filhos_vigentes = [
             d.id
             for d in self.dispositivos
-            if d.status is not StatusDispositivo.VIGENTE
+            if d.status is not ProvisionStatus.IN_FORCE
             and any(i.startswith(d.id + ".") for i in vigentes)
         ]
         return r

@@ -8,7 +8,7 @@ of "I" in a Roman numeral, the double suffix outside RN-303, and the collective 
 import re
 from dataclasses import dataclass
 
-from ipsis.domain import NivelDispositivo
+from ipsis.domain import ProvisionLevel
 from ipsis.ingestion.common import romano_para_int
 from ipsis.ingestion.planalto_html.annotations import (
     REPEALED_MARK,
@@ -22,29 +22,29 @@ _ORD = r"(?:\s*\.?\s*[º°ª]|\s*o\b)?"  # "1º", "1°", "4.°" and "6 o" (ordin
 # - O relator" has no suffix.
 _SUF = r"(?:\s*-([A-Z]{1,2})\b|(?<=\d)([A-Z]{1,2})\b)?"
 _SEP = r"\s*[.:\-–—]?\s*"
-_LABELS: tuple[tuple[NivelDispositivo, re.Pattern[str]], ...] = (
+_LABELS: tuple[tuple[ProvisionLevel, re.Pattern[str]], ...] = (
     (
-        NivelDispositivo.ARTIGO,
+        ProvisionLevel.ARTICLE,
         re.compile(
             r"^Art(?:igo)?\.?\s*(?:\.\s*)?(\d{1,3}(?:\.\d{3})+|\d+)(?![\d.]\d)" + _ORD + _SUF + _SEP
         ),
     ),
     (
-        NivelDispositivo.PARAGRAFO,
+        ProvisionLevel.PARAGRAPH,
         re.compile(r"^(?:§\.?\s*(\d+)" + _ORD + _SUF + r"|(?i:par[áa]grafo\s+[úu]nico))" + _SEP),
     ),
     (
-        NivelDispositivo.INCISO,
+        ProvisionLevel.CLAUSE,
         re.compile(r"^([IVXLCDM]+)" + _SUF + r"\s*(?:[-–—]|\.(?=\s)|\.(?=[A-ZÀ-Ý]))\s*"),
     ),
-    (NivelDispositivo.ALINEA, re.compile(r"^([a-z])" + _SUF + r"\s*\)\s*")),
-    (NivelDispositivo.ITEM, re.compile(r"^(\d+)" + _SUF + r"\s*[.)\-–—]\s+")),
+    (ProvisionLevel.SUBCLAUSE, re.compile(r"^([a-z])" + _SUF + r"\s*\)\s*")),
+    (ProvisionLevel.ITEM, re.compile(r"^(\d+)" + _SUF + r"\s*[.)\-–—]\s+")),
 )
 
 
 @dataclass(frozen=True, slots=True)
 class Rotulo:
-    nivel: NivelDispositivo
+    nivel: ProvisionLevel
     segmento: str
     ordem: tuple[int, str]  # to check the sequence of the articles
     rotulo: str
@@ -59,20 +59,20 @@ def ler_rotulo(texto: str) -> Rotulo | None:
             continue
         label, rest = texto[: m.end()].strip(), texto[m.end() :]
         suffix = next((g for g in m.groups()[1:] if g), "").upper()
-        if level is NivelDispositivo.ARTIGO:
+        if level is ProvisionLevel.ARTICLE:
             n = int(m.group(1).replace(".", ""))
             return Rotulo(level, f"art{n}{suffix}", (n, suffix), label, rest)
-        if level is NivelDispositivo.PARAGRAFO:
+        if level is ProvisionLevel.PARAGRAPH:
             if m.group(1) is None:
                 return Rotulo(level, "parunico", (0, ""), label, rest)
             n = int(m.group(1))
             return Rotulo(level, f"par{n}{suffix}", (n, suffix), label, rest)
-        if level is NivelDispositivo.INCISO:
+        if level is ProvisionLevel.CLAUSE:
             roman = romano_para_int(m.group(1))
             if roman is None:
                 return None
             return Rotulo(level, f"inc{roman}{suffix}", (roman, suffix), label, rest)
-        if level is NivelDispositivo.ALINEA:
+        if level is ProvisionLevel.SUBCLAUSE:
             letter = m.group(1)
             return Rotulo(level, f"ali{letter}{suffix}", (ord(letter), suffix), label, rest)
         n = int(m.group(1))
@@ -81,22 +81,22 @@ def ler_rotulo(texto: str) -> Rotulo | None:
 
 
 # Hierarchy inferred by a stack of allowed parents.
-PARENTS: dict[NivelDispositivo, set[NivelDispositivo]] = {
-    NivelDispositivo.PARAGRAFO: {NivelDispositivo.ARTIGO},
-    NivelDispositivo.INCISO: {NivelDispositivo.ARTIGO, NivelDispositivo.PARAGRAFO},
-    NivelDispositivo.ALINEA: {
-        NivelDispositivo.ARTIGO,
-        NivelDispositivo.PARAGRAFO,
-        NivelDispositivo.INCISO,
+PARENTS: dict[ProvisionLevel, set[ProvisionLevel]] = {
+    ProvisionLevel.PARAGRAPH: {ProvisionLevel.ARTICLE},
+    ProvisionLevel.CLAUSE: {ProvisionLevel.ARTICLE, ProvisionLevel.PARAGRAPH},
+    ProvisionLevel.SUBCLAUSE: {
+        ProvisionLevel.ARTICLE,
+        ProvisionLevel.PARAGRAPH,
+        ProvisionLevel.CLAUSE,
     },
-    NivelDispositivo.ITEM: {NivelDispositivo.INCISO, NivelDispositivo.ALINEA},
+    ProvisionLevel.ITEM: {ProvisionLevel.CLAUSE, ProvisionLevel.SUBCLAUSE},
 }
 RANK = {
-    NivelDispositivo.ARTIGO: 0,
-    NivelDispositivo.PARAGRAFO: 1,
-    NivelDispositivo.INCISO: 2,
-    NivelDispositivo.ALINEA: 3,
-    NivelDispositivo.ITEM: 4,
+    ProvisionLevel.ARTICLE: 0,
+    ProvisionLevel.PARAGRAPH: 1,
+    ProvisionLevel.CLAUSE: 2,
+    ProvisionLevel.SUBCLAUSE: 3,
+    ProvisionLevel.ITEM: 4,
 }
 
 # "Il -", "Vl -", "VlIl -": "l" in place of "I" in the clause numeral (typo on the page).
@@ -139,8 +139,8 @@ def collective_labels(text: str) -> list[Rotulo]:
         marked or (not without and any(annotation_kind(a) == "revogacao" for a in annotations))
     ):
         return []
-    level = NivelDispositivo.ARTIGO if m.group(1).startswith("Art") else NivelDispositivo.PARAGRAFO
-    prefix = "art" if level is NivelDispositivo.ARTIGO else "par"
+    level = ProvisionLevel.ARTICLE if m.group(1).startswith("Art") else ProvisionLevel.PARAGRAPH
+    prefix = "art" if level is ProvisionLevel.ARTICLE else "par"
     items = [
         (int(x.group(1).replace(".", "")), (x.group(2) or ""))
         for x in re.finditer(_GROUP_NUMBER, m.group(2))

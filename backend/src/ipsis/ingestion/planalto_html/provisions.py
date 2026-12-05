@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from ipsis.domain import Dispositivo, NivelDispositivo, StatusDispositivo
+from ipsis.domain import Provision, ProvisionLevel, ProvisionStatus
 from ipsis.ingestion.common import RelatorioIngestao
 from ipsis.ingestion.planalto_html.annotations import (
     REPEALED_MARK,
@@ -20,7 +20,7 @@ from ipsis.ingestion.planalto_html.page import limpar
 from ipsis.ingestion.planalto_html.tables import RESTAURACOES
 
 # Text of a vetoed or repealed provision that the page leaves empty.
-_EMPTY_MARK = {StatusDispositivo.VETADO: "(VETADO)", StatusDispositivo.REVOGADO: "(Revogado)"}
+_EMPTY_MARK = {ProvisionStatus.VETOED: "(VETADO)", ProvisionStatus.REPEALED: "(Revogado)"}
 
 
 @dataclass
@@ -28,7 +28,7 @@ class Node:
     """A provision while the page is read (mutable until the end of the reading)."""
 
     id: str
-    level: NivelDispositivo
+    level: ProvisionLevel
     parent_id: str | None
     label: str
     texts: list[str]
@@ -59,8 +59,8 @@ class ProvisionBuilder:
         self.report = report
         self.lexml_dates = lexml_dates
 
-    def build_all(self, sequence: list[Node]) -> list[Dispositivo]:
-        out: list[Dispositivo] = []
+    def build_all(self, sequence: list[Node]) -> list[Provision]:
+        out: list[Provision] = []
         for node in sequence:
             if node.removed:
                 continue
@@ -70,7 +70,7 @@ class ProvisionBuilder:
                 self.report.erros.append(f"{node.source_id} ({node.id}): {r}")
         return out
 
-    def _build(self, node: Node, order: int) -> Dispositivo:
+    def _build(self, node: Node, order: int) -> Provision:
         text = limpar(" ".join(node.texts))
         if re.fullmatch(r"[\s.;,:]*", text):
             text = ""  # "Art. 43. (Revogado pela …)." leaves only the period
@@ -81,16 +81,16 @@ class ProvisionBuilder:
             raise Refusal("redação corrigida por retificação do próprio diploma (RN-107)")
         restorations = [a for a in node.annotations if annotation_kind(a) == "restauracao"]
         restored: tuple[str, date] | _Original | None = None
-        if status is StatusDispositivo.VIGENTE and restorations:
+        if status is ProvisionStatus.IN_FORCE and restorations:
             restored = self._restoration(node.id, restorations, amendments)
-        if not text and status is StatusDispositivo.VIGENTE:
+        if not text and status is ProvisionStatus.IN_FORCE:
             # The page only has the label (e.g. "§ 1º (Vide ADIN …)"): the provision exists, but
             # the source does not have its text. A court decision changes neither text nor
             # status (RN-106).
             self.report.vigentes_sem_texto.append(node.id)
         repealed_by = _repealed_by(text, status, repeals, amendments)
         amended_by, amendment_date = self._amended_by(node, status, restored, amendments)
-        return Dispositivo(
+        return Provision(
             id=node.id,
             diploma_id=self.statute_id,
             pai_id=node.parent_id,
@@ -109,7 +109,7 @@ class ProvisionBuilder:
     def _amended_by(
         self,
         node: Node,
-        status: StatusDispositivo,
+        status: ProvisionStatus,
         restored: "tuple[str, date] | _Original | None",
         amendments: list[Anotacao],
     ) -> tuple[str | None, date | None]:
@@ -119,7 +119,7 @@ class ProvisionBuilder:
             return None, None
         if restored is not None:
             return restored
-        if status is not StatusDispositivo.VIGENTE or not amendments:
+        if status is not ProvisionStatus.IN_FORCE or not amendments:
             return None, None
         chosen = _latest(amendments)
         amended_by, amendment_date = norm_with_date(chosen), chosen.data
@@ -174,22 +174,22 @@ class ProvisionBuilder:
         return result
 
 
-def _status(text: str, repeals: list[Anotacao]) -> StatusDispositivo:
+def _status(text: str, repeals: list[Anotacao]) -> ProvisionStatus:
     """RN-106: vetoed or repealed by the mark in the text or by a repeal annotation."""
     if VETOED_MARK.match(text):
-        return StatusDispositivo.VETADO
+        return ProvisionStatus.VETOED
     if REPEALED_MARK.match(text) or repeals:
-        return StatusDispositivo.REVOGADO
-    return StatusDispositivo.VIGENTE
+        return ProvisionStatus.REPEALED
+    return ProvisionStatus.IN_FORCE
 
 
 def _repealed_by(
-    text: str, status: StatusDispositivo, repeals: list[Anotacao], amendments: list[Anotacao]
+    text: str, status: ProvisionStatus, repeals: list[Anotacao], amendments: list[Anotacao]
 ) -> str | None:
     """Norm that repealed the provision, as in the source."""
     if repeals:
         return norm_with_date(repeals[-1])
-    if status is not StatusDispositivo.REVOGADO:
+    if status is not ProvisionStatus.REPEALED:
         return None
     m = re.search(r"\bpel[oa]s?\s+(.+?)\)?$", text, re.IGNORECASE)
     if m:
@@ -220,7 +220,7 @@ def _latest(amendments: list[Anotacao]) -> Anotacao:
 _CHILD_SEGMENT = re.compile(r"\.(par|inc|ali|item)(\d+|[a-z]|unico)$")
 
 
-def sequence_gaps(provisions: list[Dispositivo]) -> list[str]:
+def sequence_gaps(provisions: list[Provision]) -> list[str]:
     """Unsuffixed siblings missing from the sequence (§ 1º, § 3º without § 2º; a), c) without
     b)). A hole like this is a provision lost by the reading or absent from the source
     (RN-105)."""

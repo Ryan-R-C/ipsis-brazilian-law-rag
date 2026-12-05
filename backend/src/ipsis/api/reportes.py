@@ -8,7 +8,7 @@ from datetime import date
 from enum import StrEnum
 from pathlib import Path
 
-from ipsis.domain import EstadoCitacao, TipoErro
+from ipsis.domain import CitationState, ErrorType
 
 
 class Acao(StrEnum):
@@ -19,8 +19,8 @@ class Acao(StrEnum):
 @dataclass(frozen=True, slots=True)
 class Reporte:
     dispositivo_id: str
-    estado: EstadoCitacao
-    erros: tuple[TipoErro, ...]
+    estado: CitationState
+    erros: tuple[ErrorType, ...]
     acao: Acao
     data: date
 
@@ -53,8 +53,8 @@ class Reportes:
         return [
             Reporte(
                 d,
-                EstadoCitacao(e),
-                tuple(TipoErro(x) for x in erros.split(",") if x),
+                CitationState(e),
+                tuple(ErrorType(x) for x in erros.split(",") if x),
                 Acao(a),
                 date.fromisoformat(dt),
             )

@@ -10,7 +10,7 @@ from datetime import date
 from enum import StrEnum
 from urllib.parse import quote
 
-from ipsis.domain import TipoDiploma
+from ipsis.domain import StatuteType
 
 FONTE_NORMAS = "normas.leg.br (Senado Federal)"
 FONTE_PLANALTO = "Planalto (Presidência da República)"
@@ -30,7 +30,7 @@ class EntradaCatalogo:
 
     id: str
     nome: str
-    tipo: TipoDiploma
+    tipo: StatuteType
     numero: int | None
     data: date
     revogado: bool
@@ -60,7 +60,7 @@ CATALOGO: dict[str, EntradaCatalogo] = {
     "CC": EntradaCatalogo(
         id="CC",
         nome="Código Civil",
-        tipo=TipoDiploma.LEI,
+        tipo=StatuteType.LAW,
         numero=10406,
         data=date(2002, 1, 10),
         revogado=False,
@@ -70,7 +70,7 @@ CATALOGO: dict[str, EntradaCatalogo] = {
     "CF": EntradaCatalogo(
         id="CF",
         nome="Constituição da República Federativa do Brasil",
-        tipo=TipoDiploma.CONSTITUICAO,
+        tipo=StatuteType.CONSTITUTION,
         numero=None,
         data=date(1988, 10, 5),
         revogado=False,
@@ -80,7 +80,7 @@ CATALOGO: dict[str, EntradaCatalogo] = {
     "CPC": EntradaCatalogo(
         id="CPC",
         nome="Código de Processo Civil",
-        tipo=TipoDiploma.LEI,
+        tipo=StatuteType.LAW,
         numero=13105,
         data=date(2015, 3, 16),
         revogado=False,
@@ -90,7 +90,7 @@ CATALOGO: dict[str, EntradaCatalogo] = {
     "LGPD": EntradaCatalogo(
         id="LGPD",
         nome="Lei Geral de Proteção de Dados Pessoais",
-        tipo=TipoDiploma.LEI,
+        tipo=StatuteType.LAW,
         numero=13709,
         data=date(2018, 8, 14),
         revogado=False,
@@ -103,7 +103,7 @@ CATALOGO: dict[str, EntradaCatalogo] = {
 def _planalto(
     id_: str,
     nome: str,
-    tipo: TipoDiploma,
+    tipo: StatuteType,
     numero: int,
     data: date,
     caminho: str,
@@ -111,7 +111,7 @@ def _planalto(
     revogado: bool = False,
     inicio: str | None = None,
 ) -> EntradaCatalogo:
-    segmento = {TipoDiploma.LEI: "lei", TipoDiploma.DECRETO_LEI: "decreto.lei"}[tipo]
+    segmento = {StatuteType.LAW: "lei", StatuteType.DECREE_LAW: "decreto.lei"}[tipo]
     return EntradaCatalogo(
         id=id_,
         nome=nome,
@@ -135,7 +135,7 @@ CATALOGO.update(
             _planalto(
                 "CP",
                 "Código Penal",
-                TipoDiploma.DECRETO_LEI,
+                StatuteType.DECREE_LAW,
                 2848,
                 date(1940, 12, 7),
                 "decreto-lei/del2848compilado.htm",
@@ -143,7 +143,7 @@ CATALOGO.update(
             _planalto(
                 "CPP",
                 "Código de Processo Penal",
-                TipoDiploma.DECRETO_LEI,
+                StatuteType.DECREE_LAW,
                 3689,
                 date(1941, 10, 3),
                 "decreto-lei/del3689compilado.htm",
@@ -151,7 +151,7 @@ CATALOGO.update(
             _planalto(
                 "CLT",
                 "Consolidação das Leis do Trabalho",
-                TipoDiploma.DECRETO_LEI,
+                StatuteType.DECREE_LAW,
                 5452,
                 date(1943, 5, 1),
                 "decreto-lei/del5452compilado.htm",
@@ -161,7 +161,7 @@ CATALOGO.update(
             _planalto(
                 "CDC",
                 "Código de Defesa do Consumidor",
-                TipoDiploma.LEI,
+                StatuteType.LAW,
                 8078,
                 date(1990, 9, 11),
                 "leis/l8078compilado.htm",
@@ -169,7 +169,7 @@ CATALOGO.update(
             _planalto(
                 "CTN",
                 "Código Tributário Nacional",
-                TipoDiploma.LEI,
+                StatuteType.LAW,
                 5172,
                 date(1966, 10, 25),
                 "leis/l5172compilado.htm",
@@ -177,7 +177,7 @@ CATALOGO.update(
             _planalto(
                 "ECA",
                 "Estatuto da Criança e do Adolescente",
-                TipoDiploma.LEI,
+                StatuteType.LAW,
                 8069,
                 date(1990, 7, 13),
                 "leis/l8069compilado.htm",
@@ -185,7 +185,7 @@ CATALOGO.update(
             _planalto(
                 "CPC_1973",
                 "Código de Processo Civil de 1973",
-                TipoDiploma.LEI,
+                StatuteType.LAW,
                 5869,
                 date(1973, 1, 11),
                 "leis/l5869.htm",
@@ -194,7 +194,7 @@ CATALOGO.update(
             _planalto(
                 "CC_1916",
                 "Código Civil de 1916",
-                TipoDiploma.LEI,
+                StatuteType.LAW,
                 3071,
                 date(1916, 1, 1),
                 "leis/l3071.htm",

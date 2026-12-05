@@ -1,8 +1,9 @@
-"""Consulta ao LexML: T1 e FORA_DA_BASE do gerador (RN-803) e do validador (RN-402, passo 1).
+"""LexML lookups: T1 and FORA_DA_BASE in the generator (RN-803) and in the validator (RN-402,
+step 1).
 
-Usa o resolvedor de URN (`/urn/urn:lex:br:federal:lei:{ano};{numero}`): a busca SRU do LexML
-cai na verificação anti-robô a partir da nuvem, mas o resolvedor responde (achado de 01/12/2026).
-As respostas ficam guardadas para que o conjunto seja regenerado sem rede (RN-806).
+Uses the URN resolver (`/urn/urn:lex:br:federal:lei:{year};{number}`): LexML's SRU search falls
+into the anti-robot check from the cloud, but the resolver answers (finding of 01/12/2026). The
+answers are stored so the test set can be regenerated without network (RN-806).
 """
 
 import json
@@ -16,155 +17,156 @@ from typing import Any, Protocol
 import httpx
 
 from ipsis.clock import today_in_brazil
-from ipsis.domain import TipoDiploma
+from ipsis.domain import StatuteType
 from ipsis.official_sources import require_official_source
 
-URL_RESOLVER = "https://www.lexml.gov.br/urn/"
-_TITULO = re.compile(r"<title>\s*([^<]*)", re.IGNORECASE)
-NAO_ENCONTRADA = "urn não encontrada"
+RESOLVER_URL = "https://www.lexml.gov.br/urn/"
+_TITLE = re.compile(r"<title>\s*([^<]*)", re.IGNORECASE)
+NOT_FOUND = "urn não encontrada"  # the resolver's page title, in Portuguese
 
 
 @dataclass(frozen=True, slots=True)
-class RespostaLexml:
-    """Resultado de uma consulta: `existe` é None quando a resposta não é conclusiva."""
+class LexmlAnswer:
+    """The result of one lookup: `exists` is None when the answer is not conclusive."""
 
     urn: str
-    existe: bool | None
-    titulo: str
-    consultado_em: date
+    exists: bool | None
+    title: str
+    queried_at: date
 
-    def como_evidencia(self) -> dict[str, Any]:
+    def as_evidence(self) -> dict[str, Any]:
+        """The evidence stored with the generated case (keys are data, RN-803)."""
         return {
             "fonte": "LexML (resolvedor de URN)",
             "urn": self.urn,
-            "url": URL_RESOLVER + self.urn,
-            "existe": self.existe,
-            "titulo": self.titulo,
-            "consultado_em": self.consultado_em.isoformat(),
+            "url": RESOLVER_URL + self.urn,
+            "existe": self.exists,
+            "titulo": self.title,
+            "consultado_em": self.queried_at.isoformat(),
         }
 
 
-class ConsultaLexml(Protocol):
-    def consultar_lei(self, numero: int, ano: int) -> RespostaLexml: ...
+class LexmlLookup(Protocol):
+    def query_law(self, number: int, year: int) -> LexmlAnswer: ...
 
 
-def urn_lei(numero: int, ano: int) -> str:
-    return f"urn:lex:br:federal:lei:{ano};{numero}"
+def law_urn(number: int, year: int) -> str:
+    return f"urn:lex:br:federal:lei:{year};{number}"
 
 
-def interpretar(urn: str, numero: int, ano: int, html: str, hoje: date) -> RespostaLexml:
-    """Lê o título da página do resolvedor. Só "urn não encontrada" prova a inexistência;
-    a existência exige número e ano no título."""
-    m = _TITULO.search(html)
-    titulo = " ".join(m[1].split()) if m else ""
-    milhar = f"{numero:,}".replace(",", ".")
-    existe: bool | None
-    if NAO_ENCONTRADA in titulo.casefold():
-        existe = False
-    elif re.match(rf"Lei n[ºo°] {re.escape(milhar)}\b", titulo) and re.search(
-        rf"\b{ano}\b", titulo
+def interpret(urn: str, number: int, year: int, html: str, today: date) -> LexmlAnswer:
+    """Reads the title of the resolver's page. Only "urn não encontrada" proves the norm does not
+    exist; existence requires the number and the year in the title."""
+    m = _TITLE.search(html)
+    title = " ".join(m[1].split()) if m else ""
+    thousands = f"{number:,}".replace(",", ".")
+    exists: bool | None
+    if NOT_FOUND in title.casefold():
+        exists = False
+    elif re.match(rf"Lei n[ºo°] {re.escape(thousands)}\b", title) and re.search(
+        rf"\b{year}\b", title
     ):
-        existe = True
+        exists = True
     else:
-        existe = None
-    return RespostaLexml(urn, existe, titulo[:200], hoje)
+        exists = None
+    return LexmlAnswer(urn, exists, title[:200], today)
 
 
-class ResolverLexml:
-    """Consulta real, pela rede."""
+class LexmlResolver:
+    """The real lookup, over the network."""
 
     def __init__(
         self,
-        cliente: httpx.Client | None = None,
+        client: httpx.Client | None = None,
         *,
-        esperas: tuple[float, ...] = (5.0, 20.0, 60.0),
-        pausa: float = 0.0,
+        waits: tuple[float, ...] = (5.0, 20.0, 60.0),
+        pause: float = 0.0,
     ) -> None:
-        self._cliente = cliente or httpx.Client(timeout=60.0, follow_redirects=True)
-        self._esperas = esperas  # novas tentativas depois de 5xx, 429 ou falha de conexão
-        self._pausa = pausa  # entre consultas, para não sobrecarregar o resolvedor
+        self._client = client or httpx.Client(timeout=60.0, follow_redirects=True)
+        self._waits = waits  # retries after 5xx, 429 or a connection failure
+        self._pause = pause  # between lookups, so as not to overload the resolver
 
-    def titulo(self, urn: str) -> str | None:
-        """Título da página do resolvedor, ou None se ele não respondeu depois das tentativas.
-        A página da verificação anti-robô também conta como falta de resposta."""
-        url = URL_RESOLVER + urn
+    def title(self, urn: str) -> str | None:
+        """The title of the resolver's page, or None if it did not answer after the retries.
+        The anti-robot check page also counts as no answer."""
+        url = RESOLVER_URL + urn
         require_official_source(url)
-        for espera in (*self._esperas, None):
-            time.sleep(self._pausa)
+        for wait in (*self._waits, None):
+            time.sleep(self._pause)
             try:
-                resposta = self._cliente.get(url)
+                response = self._client.get(url)
             except httpx.TransportError:
-                resposta = None
-            if resposta is not None and resposta.status_code < 500 and resposta.status_code != 429:
-                if resposta.status_code != 200:
+                response = None
+            if response is not None and response.status_code < 500 and response.status_code != 429:
+                if response.status_code != 200:
                     return None
-                m = _TITULO.search(resposta.text)
-                titulo = " ".join(m[1].split()) if m else ""
-                return None if _ANTI_ROBO in titulo.casefold() else titulo
-            if espera is None:
+                m = _TITLE.search(response.text)
+                title = " ".join(m[1].split()) if m else ""
+                return None if _ANTI_ROBOT in title.casefold() else title
+            if wait is None:
                 return None
-            time.sleep(espera)
+            time.sleep(wait)
         return None
 
-    def consultar_lei(self, numero: int, ano: int) -> RespostaLexml:
-        urn = urn_lei(numero, ano)
-        url = URL_RESOLVER + urn
+    def query_law(self, number: int, year: int) -> LexmlAnswer:
+        urn = law_urn(number, year)
+        url = RESOLVER_URL + urn
         require_official_source(url)
-        resposta = self._cliente.get(url)
-        resposta.raise_for_status()
-        return interpretar(urn, numero, ano, resposta.text, today_in_brazil())
+        response = self._client.get(url)
+        response.raise_for_status()
+        return interpret(urn, number, year, response.text, today_in_brazil())
 
 
-class SemConsulta(RuntimeError):
-    """Consulta ausente do arquivo guardado, com a rede desligada."""
+class MissingLookup(RuntimeError):
+    """A lookup absent from the stored file, with the network off."""
 
 
-class ConsultaGuardada:
-    """Respostas guardadas em JSON; consulta a rede (se houver) só para o que falta."""
+class StoredLookup:
+    """Answers stored in JSON; queries the network (if any) only for what is missing."""
 
-    def __init__(self, caminho: Path, rede: ConsultaLexml | None = None) -> None:
-        self._caminho = caminho
-        self._rede = rede
-        self._dados: dict[str, dict[str, Any]] = (
-            json.loads(caminho.read_text(encoding="utf-8")) if caminho.exists() else {}
+    def __init__(self, path: Path, network: LexmlLookup | None = None) -> None:
+        self._path = path
+        self._network = network
+        self._data: dict[str, dict[str, Any]] = (
+            json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         )
-        self.novas = 0
+        self.new = 0
 
-    def consultar_lei(self, numero: int, ano: int) -> RespostaLexml:
-        urn = urn_lei(numero, ano)
-        if urn not in self._dados:
-            if self._rede is None:
-                raise SemConsulta(urn)
-            r = self._rede.consultar_lei(numero, ano)
-            self._dados[urn] = {
-                "existe": r.existe,
-                "titulo": r.titulo,
-                "consultado_em": r.consultado_em.isoformat(),
+    def query_law(self, number: int, year: int) -> LexmlAnswer:
+        urn = law_urn(number, year)
+        if urn not in self._data:
+            if self._network is None:
+                raise MissingLookup(urn)
+            r = self._network.query_law(number, year)
+            self._data[urn] = {
+                "existe": r.exists,
+                "titulo": r.title,
+                "consultado_em": r.queried_at.isoformat(),
             }
-            self.novas += 1
-        d = self._dados[urn]
-        return RespostaLexml(urn, d["existe"], d["titulo"], date.fromisoformat(d["consultado_em"]))
+            self.new += 1
+        d = self._data[urn]
+        return LexmlAnswer(urn, d["existe"], d["titulo"], date.fromisoformat(d["consultado_em"]))
 
-    def gravar(self, usadas: set[str] | None = None) -> None:
-        """Grava as respostas (só as usadas, se informado), em ordem estável."""
-        dados = {k: v for k, v in self._dados.items() if usadas is None or k in usadas}
-        self._caminho.parent.mkdir(parents=True, exist_ok=True)
-        self._caminho.write_text(
-            json.dumps(dict(sorted(dados.items())), ensure_ascii=False, indent=2) + "\n",
+    def save(self, used: set[str] | None = None) -> None:
+        """Writes the answers (only the used ones, if given), in a stable order."""
+        data = {k: v for k, v in self._data.items() if used is None or k in used}
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._path.write_text(
+            json.dumps(dict(sorted(data.items())), ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
 
 
-# --- RN-107: data da norma alteradora ---------------------------------------------------------
+# --- RN-107: date of the amending norm ----------------------------------------------------------
 
-_ANTI_ROBO = "verificação de segurança"
-_NOMES_URN = {
+_ANTI_ROBOT = "verificação de segurança"
+_URN_NAMES = {
     "lei": r"Lei",
     "lei.complementar": r"Lei\s+Complementar",
     "decreto.lei": r"Decreto[-\s]?Lei",
     "medida.provisoria": r"Medida\s+Provis[óo]ria",
 }
-_MESES = {
+_MONTHS = {
     m: i
     for i, m in enumerate(
         (
@@ -184,105 +186,106 @@ _MESES = {
         1,
     )
 }
-_DATA_TITULO = re.compile(
+_TITLE_DATE = re.compile(
     r"\s*,?\s+de\s+(?:(\d{1,2})[º°o]?\s+de\s+([^\W\d_]+)\s+de\s+(\d{4})|(\d{2})/(\d{2})/(\d{4}))\b"
 )
 
 
-def urn_norma(tipo_urn: str, numero: str, ano: int) -> str:
-    """URN só com o ano (o resolvedor aceita), ex.: urn:lex:br:federal:lei:2020;3333."""
-    return f"urn:lex:br:federal:{tipo_urn}:{ano};{numero}"
+def norm_urn(urn_type: str, number: str, year: int) -> str:
+    """URN with the year only (the resolver accepts it), e.g. urn:lex:br:federal:lei:2020;3333."""
+    return f"urn:lex:br:federal:{urn_type}:{year};{number}"
 
 
-def data_no_titulo(titulo: str, tipo_urn: str, numero: str, ano: int) -> date | None:
-    """RN-107: a data da norma, lida do título do resolvedor. Só vale se o título começar pelo
-    mesmo tipo e número e a data for do mesmo ano; fora disso, None."""
-    nome = _NOMES_URN.get(tipo_urn)
-    base, _, reedicao = numero.partition("-")
-    if nome is None or not base.isdigit():
+def date_in_title(title: str, urn_type: str, number: str, year: int) -> date | None:
+    """RN-107: the norm's date, read from the resolver's title. It only counts if the title starts
+    with the same type and number and the date is in the same year; otherwise, None."""
+    name = _URN_NAMES.get(urn_type)
+    base, _, reissue = number.partition("-")
+    if name is None or not base.isdigit():
         return None
-    milhar = f"{int(base):,}".replace(",", ".")
-    num = rf"(?:{re.escape(milhar)}|{base})" + (rf"-{re.escape(reedicao)}" if reedicao else "")
-    m = re.match(rf"{nome}\s+n[ºo°]\.?\s*{num}(?![\d-]|\.\d)", titulo, re.IGNORECASE)
+    thousands = f"{int(base):,}".replace(",", ".")
+    num = rf"(?:{re.escape(thousands)}|{base})" + (rf"-{re.escape(reissue)}" if reissue else "")
+    m = re.match(rf"{name}\s+n[ºo°]\.?\s*{num}(?![\d-]|\.\d)", title, re.IGNORECASE)
     if m is None:
         return None
-    d = _DATA_TITULO.match(titulo, m.end())
+    d = _TITLE_DATE.match(title, m.end())
     if d is None:
         return None
     try:
         if d[1]:
-            mes = _MESES.get(d[2].casefold())
-            data = date(int(d[3]), mes, int(d[1])) if mes else None
+            month = _MONTHS.get(d[2].casefold())
+            found = date(int(d[3]), month, int(d[1])) if month else None
         else:
-            data = date(int(d[6]), int(d[5]), int(d[4]))
+            found = date(int(d[6]), int(d[5]), int(d[4]))
     except ValueError:
         return None
-    return data if data is not None and data.year == ano else None
+    return found if found is not None and found.year == year else None
 
 
-class DatasGuardadas:
-    """RN-107: data da norma alteradora pelo LexML, com as respostas guardadas em JSON
-    versionado, para a base sair igual sem rede. Sem rede ou sem resposta, devolve None, e o
-    adaptador conta o caso. Só se guarda a resposta que confirma a data: "urn não encontrada" ou
-    outra página inconclusiva é consultada de novo na próxima ingestão com rede (ex.: lei ainda
-    não indexada), e sem rede dá o mesmo None."""
+class StoredDates:
+    """RN-107: the date of the amending norm from LexML, with the answers stored in versioned
+    JSON, so the base comes out the same without network. Without network or without an answer,
+    returns None, and the adapter counts the case. Only an answer that confirms the date is
+    stored: "urn não encontrada" or another inconclusive page is asked again on the next ingestion
+    with network (e.g. a law not yet indexed), and without network gives the same None."""
 
-    def __init__(self, caminho: Path, rede: ResolverLexml | None) -> None:
-        self._caminho = caminho
-        self._rede = rede
-        self.respostas: dict[str, dict[str, str]] = (
-            json.loads(caminho.read_text(encoding="utf-8")) if caminho.exists() else {}
+    def __init__(self, path: Path, network: LexmlResolver | None) -> None:
+        self._path = path
+        self._network = network
+        self.answers: dict[str, dict[str, str]] = (
+            json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         )
-        self._sem_resposta: set[str] = set()
-        self.novas = 0
-        self.falhas = 0  # sem resposta do resolvedor
-        self.inconclusivas = 0  # respondeu, mas sem confirmar a norma
+        self._unanswered: set[str] = set()
+        self.new = 0
+        self.failures = 0  # no answer from the resolver
+        self.inconclusive = 0  # answered, but without confirming the norm
 
-    def __call__(self, tipo_urn: str, numero: str, ano: int) -> date | None:
-        urn = urn_norma(tipo_urn, numero, ano)
-        if urn not in self.respostas:
-            if self._rede is None or urn in self._sem_resposta:
+    def __call__(self, urn_type: str, number: str, year: int) -> date | None:
+        urn = norm_urn(urn_type, number, year)
+        if urn not in self.answers:
+            if self._network is None or urn in self._unanswered:
                 return None
-            titulo = self._rede.titulo(urn)
-            if titulo is None:
-                self._sem_resposta.add(urn)
-                self.falhas += 1
+            title = self._network.title(urn)
+            if title is None:
+                self._unanswered.add(urn)
+                self.failures += 1
                 return None
-            if data_no_titulo(titulo, tipo_urn, numero, ano) is None:
-                self._sem_resposta.add(urn)
-                self.inconclusivas += 1
+            if date_in_title(title, urn_type, number, year) is None:
+                self._unanswered.add(urn)
+                self.inconclusive += 1
                 return None
-            self.respostas[urn] = {
-                "titulo": titulo[:200],
+            self.answers[urn] = {
+                "titulo": title[:200],
                 "consultado_em": today_in_brazil().isoformat(),
             }
-            self.novas += 1
-        return data_no_titulo(self.respostas[urn]["titulo"], tipo_urn, numero, ano)
+            self.new += 1
+        return date_in_title(self.answers[urn]["titulo"], urn_type, number, year)
 
-    def gravar(self) -> None:
-        self._caminho.parent.mkdir(parents=True, exist_ok=True)
-        self._caminho.write_text(
-            json.dumps(dict(sorted(self.respostas.items())), ensure_ascii=False, indent=2) + "\n",
+    def save(self) -> None:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._path.write_text(
+            json.dumps(dict(sorted(self.answers.items())), ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
 
 
-class ConsultaNormasLexml:
-    """`ConsultaNormas` do validador (RN-402, passo 1) sobre uma `ConsultaLexml`.
+class LexmlNormLookup:
+    """The validator's `ConsultaNormas` (RN-402, step 1) over a `LexmlLookup`.
 
-    Só leis têm consulta por enquanto; outro tipo, norma sem ano, resposta inconclusiva ou
-    falha na consulta devolvem None, que o validador trata como LexML indisponível (passo 1c).
+    Only laws can be looked up for now; another type, a norm without a year, an inconclusive
+    answer or a failed lookup return None, which the validator treats as LexML unavailable
+    (step 1c). `existe` keeps the name of the validator's protocol.
     """
 
-    def __init__(self, consulta: ConsultaLexml) -> None:
-        self._consulta = consulta
+    def __init__(self, lookup: LexmlLookup) -> None:
+        self._lookup = lookup
 
-    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None:
-        if tipo is not TipoDiploma.LEI:
+    def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None:
+        if tipo is not StatuteType.LAW:
             return None
         try:
-            return self._consulta.consultar_lei(numero, ano).existe
-        except Exception:  # RN-503: falha na consulta não decide nada
+            return self._lookup.query_law(numero, ano).exists
+        except Exception:  # RN-503: a failed lookup decides nothing
             return None
 
 
@@ -291,7 +294,7 @@ class NormLookup(Protocol):
     `validator`.
     None: unavailable or inconclusive (RN-402, 1c)."""
 
-    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None: ...
+    def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None: ...
 
 
 class MemoizedNormLookup:
@@ -300,9 +303,9 @@ class MemoizedNormLookup:
 
     def __init__(self, lookup: NormLookup) -> None:
         self._lookup = lookup
-        self._memo: dict[tuple[TipoDiploma, int, int], bool | None] = {}
+        self._memo: dict[tuple[StatuteType, int, int], bool | None] = {}
 
-    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None:
+    def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None:
         key = (tipo, numero, ano)
         if key not in self._memo:
             answer = self._lookup.existe(tipo, numero, ano)
@@ -315,5 +318,5 @@ class MemoizedNormLookup:
 class NoNormLookup:
     """LexML turned off (`IPSIS_CONSULTAR_LEXML=0`): every answer is inconclusive (RN-402, 1c)."""
 
-    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None:
+    def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None:
         return None

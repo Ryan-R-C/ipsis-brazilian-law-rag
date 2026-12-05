@@ -3,28 +3,28 @@
 from dataclasses import replace
 
 from ipsis.citations.escrita import escrever_id
-from ipsis.domain import Aviso, Citacao, EstadoCitacao, ResultadoValidacao
+from ipsis.domain import Citation, CitationState, ValidationResult, ValidationWarning
 from ipsis.validator.explicacoes import Motivo, explicar
 
 
-def incomplete_out_of_base(citation: Citacao, explanation: str) -> ResultadoValidacao:
+def incomplete_out_of_base(citation: Citation, explanation: str) -> ValidationResult:
     """RN-402 (1c, statute not yet ingested, provision without a canonical ID, nonstandard
     structure): FORA_DA_BASE with the VERIFICACAO_INCOMPLETA warning."""
-    return ResultadoValidacao(
+    return ValidationResult(
         citation,
-        EstadoCitacao.FORA_DA_BASE,
-        avisos=(Aviso.VERIFICACAO_INCOMPLETA,),
+        CitationState.FORA_DA_BASE,
+        avisos=(ValidationWarning.VERIFICACAO_INCOMPLETA,),
         explicacao=explanation,
     )
 
 
 def demote_correction(
-    result: ResultadoValidacao,
+    result: ValidationResult,
     reason: Motivo,
     max_candidates: int,
     *,
     new: str | None = None,
-) -> ResultadoValidacao:
+) -> ValidationResult:
     """RN-503: a CORRIGIDA that cannot stand becomes DIVERGENTE. The error types stay, the
     correction target becomes the only candidate, ALTERACAO_RECENTE is dropped (it applies only
     to CONFERIDA and CORRIGIDA, RN-402 step 7) and the explanation says why there is no
@@ -35,11 +35,11 @@ def demote_correction(
     target = result.correcao.dispositivo_id
     return replace(
         result,
-        estado=EstadoCitacao.DIVERGENTE,
+        estado=CitationState.DIVERGENTE,
         dispositivo_id=None,
         dispositivo_trecho_id=None,
         correcao=None,
         candidatos=(target,)[:max_candidates],
-        avisos=tuple(a for a in result.avisos if a is not Aviso.ALTERACAO_RECENTE),
+        avisos=tuple(a for a in result.avisos if a is not ValidationWarning.ALTERACAO_RECENTE),
         explicacao=explicar(reason, novo=escrever_id(target) if new is None else new),
     )

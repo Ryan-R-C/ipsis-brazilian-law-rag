@@ -18,18 +18,18 @@ from avaliacao.gerador.trechos import (
     trecho_aceitavel,
 )
 from avaliacao.modelo import INEXISTENTE, Caso, Transformacao
-from ipsis.base.apelidos import expressoes_do_diploma
+from ipsis.base.aliases import statute_expressions
 from ipsis.base.lexml import (
-    ConsultaGuardada,
-    RespostaLexml,
-    SemConsulta,
-    interpretar,
-    urn_lei,
+    LexmlAnswer,
+    MissingLookup,
+    StoredLookup,
+    interpret,
+    law_urn,
 )
-from ipsis.domain import Dispositivo, EstadoCitacao, NivelDispositivo, StatusDispositivo, TipoErro
+from ipsis.domain import CitationState, ErrorType, Provision, ProvisionLevel, ProvisionStatus
 from tests.conftest import ConsultaLexmlFalsa
 
-V, R = StatusDispositivo.VIGENTE, StatusDispositivo.REVOGADO
+V, R = ProvisionStatus.IN_FORCE, ProvisionStatus.REPEALED
 
 
 def _letras(n: int) -> str:
@@ -51,11 +51,11 @@ def _d(
     id_: str,
     ordem: int,
     texto: str | None = None,
-    status: StatusDispositivo = V,
+    status: ProvisionStatus = V,
     alterado_por: str | None = None,
-) -> Dispositivo:
+) -> Provision:
     pai = id_.rsplit(".", 1)[0] if "." in id_ else None
-    return Dispositivo(
+    return Provision(
         id=id_,
         diploma_id=id_.split(":")[0],
         pai_id=pai,
@@ -64,11 +64,11 @@ def _d(
         texto=texto if texto is not None else _texto(id_.replace(":", "").replace(".", "")),
         status=status,
         alterado_por=alterado_por,
-        nivel=NivelDispositivo.ARTIGO if pai is None else NivelDispositivo.INCISO,
+        nivel=ProvisionLevel.ARTICLE if pai is None else ProvisionLevel.CLAUSE,
     )
 
 
-def _base() -> list[Dispositivo]:
+def _base() -> list[Provision]:
     return [
         _d("CC:art1", 1),
         _d("CC:art1.inc1", 2),
@@ -82,7 +82,7 @@ def _base() -> list[Dispositivo]:
     ]
 
 
-def _gerador(dispositivos: list[Dispositivo] | None = None, existe: bool | None = False) -> Gerador:
+def _gerador(dispositivos: list[Provision] | None = None, existe: bool | None = False) -> Gerador:
     disps = dispositivos if dispositivos is not None else _base()
     indice = IndiceBase.montar(disps, sorted({d.diploma_id for d in disps}))
     return Gerador(indice, ConsultaLexmlFalsa(existe))
@@ -165,36 +165,36 @@ def test_rn206_moldura_poe_trecho_junto_da_citacao() -> None:
 
 def test_rn803_lexml_urn_nao_encontrada_prova_inexistencia() -> None:
     html = "<title>Resolver de URN :: urn não encontrada</title>"
-    assert interpretar("u", 17123, 2015, html, date(2026, 12, 1)).existe is False
+    assert interpret("u", 17123, 2015, html, date(2026, 12, 1)).exists is False
 
 
 def test_rn803_lexml_titulo_da_lei_prova_existencia() -> None:
     html = "<title>Lei nº 13.874, de 20 de Setembro de 2019 - x</title>"
-    assert interpretar("u", 13874, 2019, html, date(2026, 12, 1)).existe is True
+    assert interpret("u", 13874, 2019, html, date(2026, 12, 1)).exists is True
 
 
 def test_rn803_lexml_titulo_com_outro_ano_nao_e_conclusivo() -> None:
     html = "<title>Lei nº 13.874, de 20 de Setembro de 2019 - x</title>"
-    assert interpretar("u", 13874, 2018, html, date(2026, 12, 1)).existe is None
+    assert interpret("u", 13874, 2018, html, date(2026, 12, 1)).exists is None
 
 
 def test_rn803_lexml_resposta_inesperada_nao_e_conclusiva() -> None:
     html = "<title>Verificação de segurança</title>"
-    assert interpretar("u", 13874, 2019, html, date(2026, 12, 1)).existe is None
+    assert interpret("u", 13874, 2019, html, date(2026, 12, 1)).exists is None
 
 
 def test_rn806_consulta_guardada_sem_rede_nao_inventa(tmp_path: Path) -> None:
-    consulta = ConsultaGuardada(tmp_path / "c.json")
-    with pytest.raises(SemConsulta):
-        consulta.consultar_lei(1, 2000)
+    consulta = StoredLookup(tmp_path / "c.json")
+    with pytest.raises(MissingLookup):
+        consulta.query_law(1, 2000)
 
 
 def test_rn806_consulta_guardada_reaproveita(tmp_path: Path) -> None:
     arq = tmp_path / "c.json"
-    com_rede = ConsultaGuardada(arq, ConsultaLexmlFalsa(False))
-    com_rede.consultar_lei(17123, 2015)
-    com_rede.gravar()
-    assert ConsultaGuardada(arq).consultar_lei(17123, 2015).existe is False
+    com_rede = StoredLookup(arq, ConsultaLexmlFalsa(False))
+    com_rede.query_law(17123, 2015)
+    com_rede.save()
+    assert StoredLookup(arq).query_law(17123, 2015).exists is False
 
 
 # --- tipos de erro (RN-803) -------------------------------------------------------------
@@ -204,8 +204,8 @@ def test_rn803_t1_lei_confirmada_inexistente_no_lexml() -> None:
     g = _gerador(existe=False)
     c = _ouro(caso := _primeiro(g.t1))
     assert (c.estado, c.erros, c.dispositivo_correto) == (
-        EstadoCitacao.DIVERGENTE,
-        (TipoErro.T1,),
+        CitationState.DIVERGENTE,
+        (ErrorType.T1,),
         INEXISTENTE,
     )
     assert caso.evidencia is not None and caso.evidencia["existe"] is False
@@ -219,15 +219,15 @@ def test_rn803_t1_lei_existente_ou_inconclusiva_e_descartada(existe: bool | None
 
 def test_rn802_fora_da_base_so_com_lei_confirmada() -> None:
     c = _ouro(_primeiro(_gerador(existe=True).fora_da_base))
-    assert (c.estado, c.erros, c.dispositivo_correto) == (EstadoCitacao.FORA_DA_BASE, (), None)
+    assert (c.estado, c.erros, c.dispositivo_correto) == (CitationState.FORA_DA_BASE, (), None)
     _nunca(_gerador(existe=False).fora_da_base)
 
 
 def test_rn803_t2_numero_maior_que_o_ultimo_sem_trecho() -> None:
     c = _ouro(_primeiro(_gerador().t2))
     assert (c.estado, c.erros, c.dispositivo_correto) == (
-        EstadoCitacao.DIVERGENTE,
-        (TipoErro.T2,),
+        CitationState.DIVERGENTE,
+        (ErrorType.T2,),
         INEXISTENTE,
     )
     assert c.texto_citado is None
@@ -240,8 +240,8 @@ def test_rn803_t3_troca_numero_mantem_trecho_e_aponta_original() -> None:
     caso = _primeiro(g.t3)
     c = _ouro(caso)
     assert (c.estado, c.erros, c.dispositivo_correto) == (
-        EstadoCitacao.CORRIGIDA,
-        (TipoErro.T3,),
+        CitationState.CORRIGIDA,
+        (ErrorType.T3,),
         caso.origem,
     )
     assert c.texto_citado is not None
@@ -259,7 +259,7 @@ def test_rn803_t3_alvo_existente_e_vigente_vai_ao_passo_5b() -> None:
     caso = _primeiro(_gerador(disps).t3)
     c = _ouro(caso)
     assert c.dispositivo_citado == ("CC:art2" if caso.origem == "CC:art1" else "CC:art1")
-    assert (c.estado, c.dispositivo_correto) == (EstadoCitacao.CORRIGIDA, caso.origem)
+    assert (c.estado, c.dispositivo_correto) == (CitationState.CORRIGIDA, caso.origem)
 
 
 def test_rn803_t3_descarta_alvo_vigente_sob_ascendente_revogado() -> None:
@@ -279,12 +279,12 @@ def test_rn803_t4_troca_diploma_mantem_numero_e_trecho() -> None:
     caso = _primeiro(g.t4)
     c = _ouro(caso)
     assert (c.estado, c.erros, c.dispositivo_correto) == (
-        EstadoCitacao.CORRIGIDA,
-        (TipoErro.T4,),
+        CitationState.CORRIGIDA,
+        (ErrorType.T4,),
         caso.origem,
     )
     outro = "CF" if (caso.origem or "").startswith("CC") else "CC"
-    assert any(a in c.trecho for a in expressoes_do_diploma(outro))
+    assert any(a in c.trecho for a in statute_expressions(outro))
 
 
 def test_rn803_t4_descarta_alvo_revogado() -> None:
@@ -299,24 +299,24 @@ def test_rn803_t5_leve_altera_palavra_interna_e_corrige() -> None:
     g = _gerador()
     caso = _primeiro(lambda r: g.t5(r, False))
     c = _ouro(caso)
-    assert c.estado is EstadoCitacao.CORRIGIDA and c.dispositivo_correto == caso.origem
+    assert c.estado is CitationState.CORRIGIDA and c.dispositivo_correto == caso.origem
     assert c.texto_citado is not None
     assert not g.indice.ocorre(normalizar_forte(c.texto_citado))
     com_alteracao = g.indice.dispositivos[caso.origem or ""].alterado_por
-    assert c.erros == ((TipoErro.T5, TipoErro.T6) if com_alteracao else (TipoErro.T5,))
+    assert c.erros == ((ErrorType.T5, ErrorType.T6) if com_alteracao else (ErrorType.T5,))
 
 
 def test_rn803_t5_leve_com_alterado_por_inclui_t6() -> None:
     g = _gerador()
     g._com_texto = ["CC:art2"]
     c = _ouro(_primeiro(lambda r: g.t5(r, False)))
-    assert c.erros == (TipoErro.T5, TipoErro.T6)
+    assert c.erros == (ErrorType.T5, ErrorType.T6)
 
 
 def test_rn803_t5_pesada_fica_divergente() -> None:
     g = _gerador()
     c = _ouro(_primeiro(lambda r: g.t5(r, True)))
-    assert (c.estado, c.erros) == (EstadoCitacao.DIVERGENTE, (TipoErro.T5,))
+    assert (c.estado, c.erros) == (CitationState.DIVERGENTE, (ErrorType.T5,))
     assert c.texto_citado is not None
     assert not g.indice.ocorre(normalizar_forte(c.texto_citado))
 
@@ -324,8 +324,8 @@ def test_rn803_t5_pesada_fica_divergente() -> None:
 def test_rn803_t6_cita_revogado_ou_vetado() -> None:
     c = _ouro(_primeiro(_gerador().t6))
     assert (c.estado, c.erros, c.dispositivo_correto) == (
-        EstadoCitacao.DIVERGENTE,
-        (TipoErro.T6,),
+        CitationState.DIVERGENTE,
+        (ErrorType.T6,),
         "CC:art4",
     )
     assert c.texto_citado is None
@@ -335,8 +335,8 @@ def test_rn803_t7_inciso_como_paragrafo_romano() -> None:
     disps = [_d("CC:art2", 1), _d("CC:art2.inc3", 2)]
     c = _ouro(_primeiro(_gerador(disps).t7))
     assert (c.estado, c.erros, c.dispositivo_correto) == (
-        EstadoCitacao.CORRIGIDA,
-        (TipoErro.T7,),
+        CitationState.CORRIGIDA,
+        (ErrorType.T7,),
         "CC:art2.inc3",
     )
     assert c.trecho.startswith("§ III do art. 2º")
@@ -362,7 +362,7 @@ def test_rn803_t7_descarta_quando_leitura_errada_existe() -> None:
 def test_rn803_t9_sem_diploma_no_paragrafo() -> None:
     caso = _primeiro(_gerador().t9)
     c = _ouro(caso)
-    assert (c.estado, c.erros) == (EstadoCitacao.DIVERGENTE, (TipoErro.T9,))
+    assert (c.estado, c.erros) == (CitationState.DIVERGENTE, (ErrorType.T9,))
     assert c.dispositivo_correto == caso.origem
     restante = caso.texto.replace(c.trecho, " ")
     assert not tem_indicio_de_citacao(restante)
@@ -372,7 +372,7 @@ def test_rn402_5a_correta_com_trecho_de_descendente() -> None:
     g = _gerador()
     caso = _primeiro(lambda r: g.correta(r, 2))
     c = _ouro(caso)
-    assert c.estado is EstadoCitacao.CONFERIDA and not c.erros
+    assert c.estado is CitationState.CONFERIDA and not c.erros
     assert c.dispositivo_correto in g.indice.ascendentes(caso.origem or "")
 
 
@@ -391,7 +391,7 @@ def _base_armadilhas() -> Gerador:
 def test_rn402_5a_trecho_repetido_no_citado_e_conferida() -> None:
     caso = _primeiro(_base_armadilhas().correta_trecho_repetido)
     c = _ouro(caso)
-    assert (c.estado, c.erros) == (EstadoCitacao.CONFERIDA, ())
+    assert (c.estado, c.erros) == (CitationState.CONFERIDA, ())
     assert (
         c.dispositivo_citado in ("CC:art1", "CC:art2")
         and c.dispositivo_correto == c.dispositivo_citado
@@ -406,30 +406,30 @@ def test_rn406_trecho_em_dois_dispositivos_nao_corrige() -> None:
         if caso is None:
             continue
         c = _ouro(caso)
-        assert c.estado is EstadoCitacao.DIVERGENTE
+        assert c.estado is CitationState.DIVERGENTE
         assert c.dispositivo_citado not in ("CC:art1", "CC:art2")
         if c.dispositivo_citado in g.indice.dispositivos:
-            assert (c.erros, c.dispositivo_correto) == ((TipoErro.T5,), c.dispositivo_citado)
+            assert (c.erros, c.dispositivo_correto) == ((ErrorType.T5,), c.dispositivo_citado)
         else:
-            assert (c.erros, c.dispositivo_correto) == ((TipoErro.T2,), INEXISTENTE)
+            assert (c.erros, c.dispositivo_correto) == ((ErrorType.T2,), INEXISTENTE)
         vistos.add(c.erros)
-    assert vistos == {(TipoErro.T2,), (TipoErro.T5,)}
+    assert vistos == {(ErrorType.T2,), (ErrorType.T5,)}
 
 
 def test_rn402_bloqueio_trecho_em_bloco_de_alteracao_fica_divergente() -> None:
     g = _base_armadilhas()
     caso = _primeiro(g.armadilha_bloco)
     c = _ouro(caso)
-    assert (c.estado, c.dispositivo_correto) == (EstadoCitacao.DIVERGENTE, "CC:art3")
-    assert c.erros in ((TipoErro.T3,), (TipoErro.T4,))
+    assert (c.estado, c.dispositivo_correto) == (CitationState.DIVERGENTE, "CC:art3")
+    assert c.erros in ((ErrorType.T3,), (ErrorType.T4,))
 
 
 def test_rn404_trecho_curto_nao_busca_outro_dispositivo() -> None:
     g = _base_armadilhas()
     c = _ouro(_primeiro(g.armadilha_curto))
     assert (c.estado, c.erros, c.dispositivo_correto) == (
-        EstadoCitacao.DIVERGENTE,
-        (TipoErro.T2,),
+        CitationState.DIVERGENTE,
+        (ErrorType.T2,),
         INEXISTENTE,
     )
     assert len((c.texto_citado or "").split()) == g.min_palavras_texto_citado - 1
@@ -453,9 +453,9 @@ def test_rn802_gerar_produz_corretas_iguais_a_erradas() -> None:
     indice = IndiceBase.montar(disps, ["CC", "CF"], textos_blocos=[_texto("blo")])
 
     class Alternada:
-        def consultar_lei(self, numero: int, ano: int) -> RespostaLexml:
+        def query_law(self, numero: int, ano: int) -> LexmlAnswer:
             existe = numero == 12345 and ano == 2010
-            return RespostaLexml(urn_lei(numero, ano), existe, "t", date(2026, 12, 1))
+            return LexmlAnswer(law_urn(numero, ano), existe, "t", date(2026, 12, 1))
 
     casos = Gerador(indice, Alternada()).gerar(4)
     corretas = [c for c in casos if c.correto]

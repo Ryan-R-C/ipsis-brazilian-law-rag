@@ -16,7 +16,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from ipsis.base.lexml import DatasGuardadas, ResolverLexml
+from ipsis.base.lexml import LexmlResolver, StoredDates
 from ipsis.ingestion.catalogo import CATALOGO
 from ipsis.ingestion.pipeline import IngestaoComErros, ingerir
 
@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
         help="datas das normas alteradoras só das respostas guardadas do LexML (RN-107)",
     )
     args = parser.parse_args(argv)
-    datas = DatasGuardadas(DATAS_LEXML, None if args.sem_rede_lexml else ResolverLexml(pausa=1.0))
+    datas = StoredDates(DATAS_LEXML, None if args.sem_rede_lexml else LexmlResolver(pause=1.0))
 
     ids = sorted(CATALOGO) if args.todos else [args.diploma]
     codigo = 0
@@ -80,12 +80,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  ERRO {erro}", file=sys.stderr)
         if rel.erros:
             codigo = 2
-        if datas.novas:
-            datas.gravar()
-    if datas.novas or datas.falhas or datas.inconclusivas:
+        if datas.new:
+            datas.save()
+    if datas.new or datas.failures or datas.inconclusive:
         print(
-            f"LexML: {datas.novas} datas consultadas, {datas.falhas} sem resposta, "
-            f"{datas.inconclusivas} sem confirmar a norma"
+            f"LexML: {datas.new} datas consultadas, {datas.failures} sem resposta, "
+            f"{datas.inconclusive} sem confirmar a norma"
         )
     return codigo
 

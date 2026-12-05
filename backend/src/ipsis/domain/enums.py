@@ -1,51 +1,56 @@
-"""Enumerações do domínio, com os nomes exatos da especificação (RN seções 2 e 4)."""
+"""Domain enumerations (RN sections 2 and 4).
+
+The stored values are the specification's names and never change (they are data). The member
+names are English, except the citation states, the error types and the warnings, which keep the
+RN names.
+"""
 
 from enum import StrEnum
 
 
-class TipoDiploma(StrEnum):
-    """RN seção 4, `Diploma.tipo`."""
+class StatuteType(StrEnum):
+    """RN section 4, `Diploma.tipo`."""
 
-    CONSTITUICAO = "CONSTITUICAO"
-    LEI = "LEI"
-    LEI_COMPLEMENTAR = "LEI_COMPLEMENTAR"
-    DECRETO_LEI = "DECRETO_LEI"
+    CONSTITUTION = "CONSTITUICAO"
+    LAW = "LEI"
+    COMPLEMENTARY_LAW = "LEI_COMPLEMENTAR"
+    DECREE_LAW = "DECRETO_LEI"
 
 
-class StatusDispositivo(StrEnum):
+class ProvisionStatus(StrEnum):
     """RN-106."""
 
-    VIGENTE = "VIGENTE"
-    REVOGADO = "REVOGADO"
-    VETADO = "VETADO"
+    IN_FORCE = "VIGENTE"
+    REPEALED = "REVOGADO"
+    VETOED = "VETADO"
 
 
-class NivelDispositivo(StrEnum):
-    """RN-105 e RN-303: níveis armazenados, até o item."""
+class ProvisionLevel(StrEnum):
+    """RN-105 and RN-303: stored levels, down to the item."""
 
-    ARTIGO = "ARTIGO"
-    PARAGRAFO = "PARAGRAFO"
-    INCISO = "INCISO"
-    ALINEA = "ALINEA"
+    ARTICLE = "ARTIGO"
+    PARAGRAPH = "PARAGRAFO"
+    CLAUSE = "INCISO"
+    SUBCLAUSE = "ALINEA"
     ITEM = "ITEM"
 
 
-class TipoCitacao(StrEnum):
-    """RN seção 4, `Citacao.tipo`; RN-207."""
+class CitationType(StrEnum):
+    """RN section 4, `Citacao.tipo`; RN-207."""
 
-    ESPECIFICA = "ESPECIFICA"
-    GENERICA = "GENERICA"
+    SPECIFIC = "ESPECIFICA"
+    GENERIC = "GENERICA"
 
 
-class MetodoExtracao(StrEnum):
+class ExtractionMethod(StrEnum):
     """RN-201."""
 
-    REGRA = "REGRA"
+    RULE = "REGRA"
     LLM = "LLM"
 
 
-class EstadoCitacao(StrEnum):
-    """RN seção 4, `ResultadoValidacao.estado`; RN-601."""
+class CitationState(StrEnum):
+    """RN section 4, `ResultadoValidacao.estado`; RN-601."""
 
     CONFERIDA = "CONFERIDA"
     CORRIGIDA = "CORRIGIDA"
@@ -54,8 +59,8 @@ class EstadoCitacao(StrEnum):
     REFERENCIA_GENERICA = "REFERENCIA_GENERICA"
 
 
-class TipoErro(StrEnum):
-    """RN seção 2."""
+class ErrorType(StrEnum):
+    """RN section 2."""
 
     T1 = "T1"
     T2 = "T2"
@@ -68,8 +73,8 @@ class TipoErro(StrEnum):
     T9 = "T9"
 
 
-class Aviso(StrEnum):
-    """RN seção 4, `ResultadoValidacao.avisos`."""
+class ValidationWarning(StrEnum):
+    """RN section 4, `ResultadoValidacao.avisos`."""
 
     ALTERACAO_RECENTE = "ALTERACAO_RECENTE"
     VERIFICACAO_INCOMPLETA = "VERIFICACAO_INCOMPLETA"

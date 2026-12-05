@@ -7,16 +7,16 @@ from typing import Any
 
 import pytest
 
-from ipsis.base.arquivos import escrever_diploma, ler_blocos, ler_diplomas, ler_dispositivos
-from ipsis.base.ids import canonizar_id
-from ipsis.base.repositorio import SqliteRepositorio, data_da_base
+from ipsis.base.files import read_amendment_blocks, read_provisions, read_statutes, write_statute
+from ipsis.base.ids import canonical_id
+from ipsis.base.repository import SqliteRepository, date_of_base
 from ipsis.domain import (
-    BlocoAlteracao,
-    Diploma,
-    Dispositivo,
-    NivelDispositivo,
-    StatusDispositivo,
-    TipoDiploma,
+    AmendmentBlock,
+    Provision,
+    ProvisionLevel,
+    ProvisionStatus,
+    Statute,
+    StatuteType,
 )
 from ipsis.ingestion.catalogo import CATALOGO
 from ipsis.ingestion.coleta import (
@@ -32,11 +32,11 @@ from ipsis.official_sources import UnofficialSource, require_official_source
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def _diploma(id_: str, coleta: date) -> Diploma:
-    return Diploma(
+def _diploma(id_: str, coleta: date) -> Statute:
+    return Statute(
         id=id_,
         nome=f"diploma sintético {id_}",
-        tipo=TipoDiploma.LEI,
+        tipo=StatuteType.LAW,
         numero=1,
         data=date(2000, 1, 1),
         urn=f"urn:sintetica:{id_}",
@@ -48,15 +48,15 @@ def _diploma(id_: str, coleta: date) -> Diploma:
     )
 
 
-def _disp(id_: str, pai: str | None, ordem: int, nivel: NivelDispositivo) -> Dispositivo:
-    return Dispositivo(
+def _disp(id_: str, pai: str | None, ordem: int, nivel: ProvisionLevel) -> Provision:
+    return Provision(
         id=id_,
         diploma_id=id_.split(":")[0],
         pai_id=pai,
         ordem=ordem,
         rotulo=f"rótulo {ordem}",
         texto=f"texto sintético {ordem}",
-        status=StatusDispositivo.VIGENTE,
+        status=ProvisionStatus.IN_FORCE,
         nivel=nivel,
         id_fonte=f"fonte{ordem}",
         data_ultima_alteracao=date(2020, 1, 2) if ordem == 2 else None,
@@ -64,22 +64,22 @@ def _disp(id_: str, pai: str | None, ordem: int, nivel: NivelDispositivo) -> Dis
 
 
 DISPOSITIVOS_X = [
-    _disp("X:art1", None, 1, NivelDispositivo.ARTIGO),
-    _disp("X:art1.inc1", "X:art1", 2, NivelDispositivo.INCISO),
-    _disp("X:art1.par1", "X:art1", 3, NivelDispositivo.PARAGRAFO),
-    _disp("X:art2", None, 4, NivelDispositivo.ARTIGO),
+    _disp("X:art1", None, 1, ProvisionLevel.ARTICLE),
+    _disp("X:art1.inc1", "X:art1", 2, ProvisionLevel.CLAUSE),
+    _disp("X:art1.par1", "X:art1", 3, ProvisionLevel.PARAGRAPH),
+    _disp("X:art2", None, 4, ProvisionLevel.ARTICLE),
 ]
 
 
-BLOCOS_X = [BlocoAlteracao("X", "X:art2", "art2_cpt_alt1", "texto sintético de outra norma")]
+BLOCOS_X = [AmendmentBlock("X", "X:art2", "art2_cpt_alt1", "texto sintético de outra norma")]
 
 
 @pytest.fixture
 def dir_base(tmp_path: Path) -> Path:
-    escrever_diploma(
+    write_statute(
         tmp_path, _diploma("X", date(2026, 11, 30)), DISPOSITIVOS_X, {"total": 4}, BLOCOS_X
     )
-    escrever_diploma(tmp_path, _diploma("Y", date(2026, 11, 20)), [], {"total": 0})
+    write_statute(tmp_path, _diploma("Y", date(2026, 11, 20)), [], {"total": 0})
     return tmp_path
 
 
@@ -118,13 +118,13 @@ def test_rn104_rejeita_fonte_nao_oficial(url: str) -> None:
 
 
 def test_arquivos_ida_e_volta(dir_base: Path) -> None:
-    assert [d.id for d in ler_diplomas(dir_base)] == ["X", "Y"]
-    assert ler_dispositivos(dir_base, "X") == DISPOSITIVOS_X
+    assert [d.id for d in read_statutes(dir_base)] == ["X", "Y"]
+    assert read_provisions(dir_base, "X") == DISPOSITIVOS_X
 
 
 def test_arquivos_estaveis_para_diff(dir_base: Path) -> None:
     antes = {p.name: p.read_bytes() for p in dir_base.iterdir()}
-    escrever_diploma(
+    write_statute(
         dir_base, _diploma("X", date(2026, 11, 30)), DISPOSITIVOS_X, {"total": 4}, BLOCOS_X
     )
     assert {p.name: p.read_bytes() for p in dir_base.iterdir()} == antes
@@ -136,8 +136,8 @@ def test_arquivos_estaveis_para_diff(dir_base: Path) -> None:
 
 
 def test_reescrever_um_diploma_preserva_os_outros(dir_base: Path) -> None:
-    escrever_diploma(dir_base, _diploma("Y", date(2026, 11, 29)), [], {"total": 0})
-    assert {d.id: d.data_coleta for d in ler_diplomas(dir_base)} == {
+    write_statute(dir_base, _diploma("Y", date(2026, 11, 29)), [], {"total": 0})
+    assert {d.id: d.data_coleta for d in read_statutes(dir_base)} == {
         "X": date(2026, 11, 30),
         "Y": date(2026, 11, 29),
     }
@@ -148,12 +148,12 @@ def test_reescrever_um_diploma_preserva_os_outros(dir_base: Path) -> None:
 def test_rn105_blocos_de_alteracao_ida_e_volta_e_sem_arquivo_quando_vazio(
     dir_base: Path,
 ) -> None:
-    assert ler_blocos(dir_base, "X") == BLOCOS_X
-    assert ler_blocos(dir_base, "Y") == []
+    assert read_amendment_blocks(dir_base, "X") == BLOCOS_X
+    assert read_amendment_blocks(dir_base, "Y") == []
     assert not (dir_base / "Y.blocos.jsonl").exists()
     # Reingestão sem blocos apaga o arquivo antigo.
-    escrever_diploma(dir_base, _diploma("X", date(2026, 11, 30)), DISPOSITIVOS_X, {"total": 4})
-    assert ler_blocos(dir_base, "X") == []
+    write_statute(dir_base, _diploma("X", date(2026, 11, 30)), DISPOSITIVOS_X, {"total": 4})
+    assert read_amendment_blocks(dir_base, "X") == []
     assert not (dir_base / "X.blocos.jsonl").exists()
 
 
@@ -161,43 +161,43 @@ def test_rn105_blocos_de_alteracao_ida_e_volta_e_sem_arquivo_quando_vazio(
 
 
 def test_rn109_data_da_base_e_menor_data_coleta(dir_base: Path) -> None:
-    repo = SqliteRepositorio.construir(dir_base)
-    assert repo.data_base() == date(2026, 11, 20)
-    assert data_da_base([]) is None
+    repo = SqliteRepository.build(dir_base)
+    assert repo.base_date() == date(2026, 11, 20)
+    assert date_of_base([]) is None
 
 
 def test_rn303_cpt_e_sinonimo_do_artigo(dir_base: Path) -> None:
-    repo = SqliteRepositorio.construir(dir_base)
-    assert canonizar_id("CF:art5.cpt") == "CF:art5"
-    assert canonizar_id("CF:art5.cpt.inc78") == "CF:art5.inc78"
-    assert canonizar_id("CF:art5.inc78") == "CF:art5.inc78"
-    d = repo.obter_dispositivo("X:art1.cpt")
+    repo = SqliteRepository.build(dir_base)
+    assert canonical_id("CF:art5.cpt") == "CF:art5"
+    assert canonical_id("CF:art5.cpt.inc78") == "CF:art5.inc78"
+    assert canonical_id("CF:art5.inc78") == "CF:art5.inc78"
+    d = repo.get_provision("X:art1.cpt")
     assert d is not None and d.id == "X:art1"
 
 
 def test_repositorio_busca_exata_por_id(dir_base: Path) -> None:
-    repo = SqliteRepositorio.construir(dir_base)
-    assert repo.obter_dispositivo("X:art1.inc1") == DISPOSITIVOS_X[1]
-    assert repo.obter_dispositivo("X:art9") is None
-    assert repo.obter_diploma("Y") is not None
-    assert repo.obter_diploma("Z") is None
+    repo = SqliteRepository.build(dir_base)
+    assert repo.get_provision("X:art1.inc1") == DISPOSITIVOS_X[1]
+    assert repo.get_provision("X:art9") is None
+    assert repo.get_statute("Y") is not None
+    assert repo.get_statute("Z") is None
 
 
 def test_repositorio_filhos_e_listagem_em_ordem(dir_base: Path) -> None:
-    repo = SqliteRepositorio.construir(dir_base)
-    assert [d.id for d in repo.filhos("X:art1")] == ["X:art1.inc1", "X:art1.par1"]
-    assert repo.listar_dispositivos("X") == DISPOSITIVOS_X
+    repo = SqliteRepository.build(dir_base)
+    assert [d.id for d in repo.children("X:art1")] == ["X:art1.inc1", "X:art1.par1"]
+    assert repo.list_provisions("X") == DISPOSITIVOS_X
 
 
 def test_rn105_repositorio_lista_blocos_de_alteracao(dir_base: Path) -> None:
-    repo = SqliteRepositorio.construir(dir_base)
-    assert repo.blocos_alteracao() == BLOCOS_X
+    repo = SqliteRepository.build(dir_base)
+    assert repo.amendment_blocks() == BLOCOS_X
 
 
 def test_repositorio_em_arquivo_reabre(dir_base: Path, tmp_path: Path) -> None:
     caminho = tmp_path / "base.sqlite"
-    SqliteRepositorio.construir(dir_base, caminho)
-    assert SqliteRepositorio.abrir(caminho).obter_dispositivo("X:art2") == DISPOSITIVOS_X[3]
+    SqliteRepository.build(dir_base, caminho)
+    assert SqliteRepository.open(caminho).get_provision("X:art2") == DISPOSITIVOS_X[3]
 
 
 # --- Pipeline (sem rede: o "download" devolve o recorte) ------------------------------------
@@ -218,14 +218,14 @@ def _recorte() -> bytes:
 def test_rn104_rn109_ingestao_grava_diploma_com_fonte(tmp_path: Path) -> None:
     conteudo = _recorte()
     relatorio = ingerir(CATALOGO["CC"], tmp_path, tmp_path / "cache", _baixador_falso(conteudo))
-    (diploma,) = ler_diplomas(tmp_path)
+    (diploma,) = read_statutes(tmp_path)
     assert diploma.id == "CC"
     assert diploma.fonte and diploma.url == CATALOGO["CC"].url
     assert diploma.data_coleta == date(2026, 11, 30)
     assert diploma.hash_fonte == "a" * 64
     assert diploma.urn == json.loads(conteudo)["legislationIdentifier"]
     assert diploma.nome == "Código Civil"
-    assert relatorio.total_dispositivos == len(ler_dispositivos(tmp_path, "CC")) > 0
+    assert relatorio.total_dispositivos == len(read_provisions(tmp_path, "CC")) > 0
 
 
 def test_rn103_ingestao_com_metadados_divergentes_nao_grava(tmp_path: Path) -> None:

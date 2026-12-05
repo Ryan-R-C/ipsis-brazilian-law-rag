@@ -18,7 +18,7 @@ from typing import Protocol
 
 from ipsis.citations.escrita import escrever_id
 from ipsis.citations.extracao import ExtratorLLM, extrair_por_regra
-from ipsis.domain import EstadoCitacao, TipoCitacao
+from ipsis.domain import CitationState, CitationType
 from ipsis.llm import Message, TextModel
 from ipsis.privacy import log_failure
 from ipsis.rag.search import article_text
@@ -91,7 +91,7 @@ class Result:
 
     @property
     def divergent(self) -> int:
-        return sum(r.estado is EstadoCitacao.DIVERGENTE for r in self.checked.resultados)
+        return sum(r.estado is CitationState.DIVERGENTE for r in self.checked.resultados)
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,7 +143,7 @@ class Assistant:
         retrieved."""
         items = []
         for r in result.checked.resultados:
-            if r.estado is not EstadoCitacao.DIVERGENTE:
+            if r.estado is not CitationState.DIVERGENTE:
                 continue
             lines = [f'- "{r.citacao.trecho}": {r.explicacao}']
             official = [x for x in (r.dispositivo_id, *r.candidatos) if x is not None]
@@ -183,7 +183,7 @@ class Assistant:
     def _spans(self, text: str) -> tuple[tuple[int, int], ...]:
         citations = extrair_por_regra(text, max_intervalo=self.validator.config.max_intervalo)
         return tuple(
-            dict.fromkeys((c.inicio, c.fim) for c in citations if c.tipo is TipoCitacao.ESPECIFICA)
+            dict.fromkeys((c.inicio, c.fim) for c in citations if c.tipo is CitationType.SPECIFIC)
         )
 
     def _validate(self, version: int, text: str) -> Result:

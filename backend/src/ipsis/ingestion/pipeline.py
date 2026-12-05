@@ -5,8 +5,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Protocol
 
-from ipsis.base.arquivos import escrever_diploma, escrever_relatorio
-from ipsis.domain import Diploma
+from ipsis.base.files import write_report, write_statute
+from ipsis.domain import Statute
 from ipsis.ingestion.arvore_normas import conferir_metadados, converter_arvore
 from ipsis.ingestion.catalogo import Adaptador, EntradaCatalogo
 from ipsis.ingestion.coleta import Coleta, baixar, ler_fonte_local
@@ -65,12 +65,12 @@ def ingerir(
         conferir_metadados(resultado.metadados, entrada)
     if resultado.relatorio.erros:
         # Faltar um dispositivo vigente abriria caminho para correção indevida (RN-402, 3b).
-        escrever_relatorio(dir_base, entrada.id, _relatorio(resultado.relatorio, coleta))
+        write_report(dir_base, entrada.id, _relatorio(resultado.relatorio, coleta))
         raise IngestaoComErros(resultado.relatorio)
 
     meta = resultado.metadados
     assert meta.tipo is not None  # garantido pela conferência
-    diploma = Diploma(
+    diploma = Statute(
         id=entrada.id,
         nome=entrada.nome,
         tipo=meta.tipo,
@@ -83,7 +83,7 @@ def ingerir(
         data_coleta=coleta.data_coleta,
         hash_fonte=coleta.hash_sha256,
     )
-    escrever_diploma(
+    write_statute(
         dir_base,
         diploma,
         resultado.dispositivos,

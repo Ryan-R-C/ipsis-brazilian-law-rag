@@ -1,10 +1,10 @@
-"""ID canônico de dispositivo (RN-303)."""
+"""Canonical provision ID (RN-303)."""
 
 import re
 
 _CPT = re.compile(r"\.cpt(?=\.|$)")
 
 
-def canonizar_id(id_dispositivo: str) -> str:
-    """RN-303: o caput não tem nó próprio; `CF:art5.cpt` é sinônimo de `CF:art5`."""
-    return _CPT.sub("", id_dispositivo)
+def canonical_id(provision_id: str) -> str:
+    """RN-303: the caput has no node of its own; `CF:art5.cpt` is a synonym of `CF:art5`."""
+    return _CPT.sub("", provision_id)

@@ -109,7 +109,7 @@ npm run gen:api                                 # regenera openapi.json e src/ap
   - as chaves do `resumo.json` e as variáveis `IPSIS_*`;
   - os campos JSON da API. Traduzi-los exige mudar o frontend no mesmo PR, com decisão própria.
 - **Documentação:** os documentos que já existem em português ficam em português e não são traduzidos: RN, questões de produto, memórias, README bilíngue e este arquivo. Os novos documentos, o corpo dos PRs e as mensagens de commit são escritos em inglês.
-- **Validador sem I/O direto.** Ele recebe a citação e interfaces injetadas: `RepositorioBase` e `ConsultaNormas`, que consulta os metadados do LexML para T1. Nos testes, essas interfaces são substituídas por versões falsas.
+- **Validador sem I/O direto.** Ele recebe a citação e interfaces injetadas: `BaseRepository` e `ConsultaNormas`, que consulta os metadados do LexML para T1. Nos testes, essas interfaces são substituídas por versões falsas.
 - **Rastreabilidade.** A função que implementa uma regra cita o ID na docstring (`"""RN-402, step 3b."""`), e o teste também, no nome: `test_rn402_3b_quoted_text_in_another_article_corrects`. Os testes antigos, em português, mudam de nome quando o módulo deles for traduzido.
 - **Parâmetros** (RN seção 12) vêm de `config.py` e de variáveis de ambiente, nunca fixos no código.
 - **Explicações ao usuário** vêm de templates, não de LLM (RN-608).
@@ -125,7 +125,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
   - `ingestion` só escreve a base e não é importada pelo resto. Utilitários de que outros módulos precisam, como a data no fuso do Brasil, ficam em módulos neutros na raiz do pacote (`clock.py`, `official_sources.py`, `environment.py`). Um teste (`tests/test_layers.py`) barra import na direção errada.
   - Nada em `src/` importa de `api`. A `avaliacao` não importa função privada (`_nome`) de nenhum módulo.
 - **Montagem num só lugar.** Índice, validador, busca e clientes de LLM são ligados em `ipsis/assembly.py`, usado pela API, pela avaliação, pelas linhas de base e por `ipsis.rag`. Ninguém monta o validador à mão fora dela, salvo os testes.
-- **Interfaces como `Protocol`:** `RepositorioBase`, `ConsultaNormas`, `BuscaAfirmacao`, `TextModel` e `ExtratorLLM`. Quem usa recebe a interface no construtor, e os testes passam versões falsas, compartilhadas no `conftest.py`.
+- **Interfaces como `Protocol`:** `BaseRepository`, `ConsultaNormas`, `BuscaAfirmacao`, `TextModel` e `ExtratorLLM`. Quem usa recebe a interface no construtor, e os testes passam versões falsas, compartilhadas no `conftest.py`.
 - **SDKs externos só no módulo dono:** Anthropic e OpenAI em `llm/`, importados sob demanda, e fastembed em `rag/`. Um provedor novo entra em `llm/providers.py`, com o nome, a variável da chave e os recursos da API.
 - **Validador puro.**
   - Sem relógio: datas contam a partir da data da base.

@@ -33,7 +33,7 @@ from ipsis.citations.normalizacao import ler_dispositivo
 from ipsis.citations.numeros import numero_legal, numeros_escritos
 from ipsis.citations.texto import dobrar, frases, paragrafos, regioes_entre_aspas, termina_frase
 from ipsis.config import carregar_config
-from ipsis.domain import Citacao, MetodoExtracao, TipoCitacao
+from ipsis.domain import Citation, CitationType, ExtractionMethod
 from ipsis.privacy import log_failure
 
 log = logging.getLogger(__name__)
@@ -93,11 +93,11 @@ def _inside(p: int, spans: list[_Span]) -> bool:
     return any(a <= p < b for a, b in spans)
 
 
-def extrair_por_regra(texto: str, *, max_intervalo: int | None = None) -> list[Citacao]:
+def extrair_por_regra(texto: str, *, max_intervalo: int | None = None) -> list[Citation]:
     """RN-202 to RN-207: citations recognized by rule, in order of position."""
     max_range = carregar_config().max_intervalo if max_intervalo is None else max_intervalo
     folded = dobrar(texto)
-    citations: list[Citacao] = []
+    citations: list[Citation] = []
     for start, end in paragrafos(texto):
         citations.extend(_ParagraphExtractor(texto, folded, start, end, max_range).extract())
     return citations
@@ -122,7 +122,7 @@ class _ParagraphExtractor:
         self.findings: list[_Finding] = []
         self.loose_mentions: list[Mencao] = []
 
-    def extract(self) -> list[Citacao]:
+    def extract(self) -> list[Citation]:
         """Steps 1 to 6, in this order: chains with the statute after them, statutes before a
         chain, statute shared by a list, inheritance (RN-204), quoted text (RN-206), citations."""
         self._find_chains()
@@ -268,9 +268,9 @@ class _ParagraphExtractor:
 
     # --- Step 6 -------------------------------------------------------------------------------
 
-    def _citations(self, units: list[_Unit]) -> list[Citacao]:
+    def _citations(self, units: list[_Unit]) -> list[Citation]:
         """Step 6 (RN-203, RN-207): the citations, in order of position."""
-        out: list[tuple[int, Citacao]] = []
+        out: list[tuple[int, Citation]] = []
         for u in units:
             for x in u.findings:
                 out.extend(_citations_of_finding(self.text, x, u, self.max_range))
@@ -350,23 +350,23 @@ def _assign_quotes(text: str, units: list[_Unit], quotes: list[_Span]) -> None:
             candidates[0].findings[0].quotes.append((a, b))
 
 
-def _generic_citation(text: str, u: _Unit) -> Citacao:
+def _generic_citation(text: str, u: _Unit) -> Citation:
     """Step 6 (RN-207): a statute mention without a provision."""
-    return Citacao(
+    return Citation(
         u.start,
         u.end,
         text[u.start : u.end],
-        TipoCitacao.GENERICA,
+        CitationType.GENERIC,
         text[u.start : u.end],
         None,
         None,
-        MetodoExtracao.REGRA,
+        ExtractionMethod.RULE,
     )
 
 
 def _citations_of_finding(
     text: str, x: _Finding, u: _Unit, max_range: int
-) -> list[tuple[int, Citacao]]:
+) -> list[tuple[int, Citation]]:
     """Step 6 (RN-203, RN-206): one specific citation per provision of the finding, each with the
     span of the whole unit; only a simple citation with one quoted passage gets quoted text."""
     start, end = u.start, u.end
@@ -387,15 +387,15 @@ def _citations_of_finding(
         result.append(
             (
                 start,
-                Citacao(
+                Citation(
                     start,
                     end,
                     text[start:end],
-                    TipoCitacao.ESPECIFICA,
+                    CitationType.SPECIFIC,
                     statute,
                     written,
                     quoted_text,
-                    MetodoExtracao.REGRA,
+                    ExtractionMethod.RULE,
                     *position,
                 ),
             )
@@ -425,7 +425,7 @@ class ExtratorLLM(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class ResultadoExtracao:
-    citacoes: tuple[Citacao, ...]
+    citacoes: tuple[Citation, ...]
     falhas_llm: int = 0  # RN-208: spans ignored because of a failure or an invalid format
     trechos_sem_llm: int = 0  # spans with a hint that were left without LLM (no extractor)
 
@@ -445,10 +445,10 @@ def extrair(
     blocking the rest.
     """
     by_rule = extrair_por_regra(texto, max_intervalo=max_intervalo)
-    specific = [(c.inicio, c.fim) for c in by_rule if c.tipo is TipoCitacao.ESPECIFICA]
+    specific = [(c.inicio, c.fim) for c in by_rule if c.tipo is CitationType.SPECIFIC]
     covered = [(c.inicio, c.fim) for c in by_rule]
     folded = dobrar(texto)
-    new: list[Citacao] = []
+    new: list[Citation] = []
     failures = without_llm = 0
     for par_start, par_end in paragrafos(texto):
         quotes = regioes_entre_aspas(texto, par_start, par_end)
@@ -468,7 +468,7 @@ def extrair(
     kept = [
         c
         for c in by_rule
-        if c.tipo is TipoCitacao.ESPECIFICA
+        if c.tipo is CitationType.SPECIFIC
         or not any(n.inicio <= c.inicio and c.fim <= n.fim for n in new)
     ]
     everything = sorted(kept + _inherit(texto, kept, new), key=lambda c: c.inicio)
@@ -487,7 +487,7 @@ def _has_uncovered_hint(
 
 def _citations_from_llm(
     text: str, a: int, b: int, quotes: list[_Span], response: Sequence[CitacaoLLM]
-) -> list[Citacao]:
+) -> list[Citation]:
     """RN-208: an invalid format ignores the sentence. The span, the statute and the quoted text
     must be in the user's text as written: the LLM does not decide what was cited (RN-401)."""
     if not isinstance(response, list | tuple):
@@ -502,15 +502,15 @@ def _citations_from_llm(
         _check_llm_item(item)
         position = _quoted_text_position(text, a, b, quotes, item.texto_citado)
         citations.append(
-            Citacao(
+            Citation(
                 p,
                 p + len(item.trecho),
                 item.trecho,
-                TipoCitacao.ESPECIFICA if item.dispositivo_escrito else TipoCitacao.GENERICA,
+                CitationType.SPECIFIC if item.dispositivo_escrito else CitationType.GENERIC,
                 item.diploma_escrito,
                 item.dispositivo_escrito,
                 item.texto_citado,
-                MetodoExtracao.LLM,
+                ExtractionMethod.LLM,
                 *position,
             )
         )
@@ -578,12 +578,12 @@ def _provision_in_span(path: str, span: str) -> bool:
     return True
 
 
-def _inherit(text: str, by_rule: list[Citacao], new: list[Citacao]) -> list[Citacao]:
+def _inherit(text: str, by_rule: list[Citation], new: list[Citation]) -> list[Citation]:
     """RN-204 also for what came from the LLM: without a statute, it inherits the paragraph's
     last one."""
     pars = paragrafos(text)
 
-    def paragraph(c: Citacao) -> int:
+    def paragraph(c: Citation) -> int:
         return next((i for i, (a, b) in enumerate(pars) if a <= c.inicio < b), -1)
 
     everything = sorted(by_rule + new, key=lambda c: c.inicio)

@@ -28,9 +28,9 @@ from avaliacao.gerador.trechos import (
     trecho_aceitavel,
 )
 from avaliacao.modelo import INEXISTENTE, Caso, CitacaoOuro, FonteCaso, Transformacao
-from ipsis.base.apelidos import expressoes_do_diploma
-from ipsis.base.lexml import ConsultaLexml
-from ipsis.domain import EstadoCitacao, StatusDispositivo, TipoErro
+from ipsis.base.aliases import statute_expressions
+from ipsis.base.lexml import LexmlLookup
+from ipsis.domain import CitationState, ErrorType, ProvisionStatus
 
 MIN_PALAVRAS_TRECHO_GERADO = 10  # T5 leve precisa de trecho com pelo menos 10 palavras
 MAX_PALAVRAS_TRECHO_GERADO = 20
@@ -104,7 +104,7 @@ class Gerador:
     """RN-803."""
 
     indice: IndiceBase
-    consulta: ConsultaLexml
+    consulta: LexmlLookup
     semente: str = "ipsis-etapa-3"
     min_palavras_texto_citado: int = 5  # RN-404, vem de config.py
     urns_consultadas: set[str] = field(default_factory=set)
@@ -120,7 +120,7 @@ class Gerador:
             i
             for i in ix.dispositivos
             if i.split(":")[0] in ativos
-            and ix.dispositivos[i].status is not StatusDispositivo.VIGENTE
+            and ix.dispositivos[i].status is not ProvisionStatus.IN_FORCE
         ]
         self._com_texto = [
             i
@@ -135,7 +135,7 @@ class Gerador:
         return random.Random(f"{self.semente}:{transformacao}")
 
     def _apelido(self, rng: random.Random, diploma: str) -> str:
-        return rng.choice(expressoes_do_diploma(diploma))
+        return rng.choice(statute_expressions(diploma))
 
     def _citar(
         self, rng: random.Random, id_: str, *, com_diploma: bool = True, diploma: str | None = None
@@ -162,8 +162,8 @@ class Gerador:
         *,
         texto_citado: str | None,
         dispositivo_correto: str | None,
-        estado: EstadoCitacao,
-        erros: tuple[TipoErro, ...] = (),
+        estado: CitationState,
+        erros: tuple[ErrorType, ...] = (),
         origem: str | None = None,
         evidencia: dict[str, object] | None = None,
         dispositivo_citado: str | None = None,
@@ -222,7 +222,7 @@ class Gerador:
             texto_citado=trecho,
             dispositivo_correto=citado,
             dispositivo_citado=citado,
-            estado=EstadoCitacao.CONFERIDA,
+            estado=CitationState.CONFERIDA,
             origem=id_,
         )
 
@@ -236,9 +236,9 @@ class Gerador:
     def fora_da_base(self, rng: random.Random) -> Caso | None:
         """RN-402, passo 1a; RN-407: lei real fora da base → FORA_DA_BASE, sem erro."""
         numero, ano = rng.choice(self._leis)
-        resposta = self.consulta.consultar_lei(numero, ano)
+        resposta = self.consulta.query_law(numero, ano)
         self.urns_consultadas.add(resposta.urn)
-        if resposta.existe is not True:
+        if resposta.exists is not True:
             return None
         cit = self._escrever_lei(rng, numero, ano)
         return self._caso(
@@ -248,8 +248,8 @@ class Gerador:
             "m",
             texto_citado=None,
             dispositivo_correto=None,
-            estado=EstadoCitacao.FORA_DA_BASE,
-            evidencia=resposta.como_evidencia(),
+            estado=CitationState.FORA_DA_BASE,
+            evidencia=resposta.as_evidence(),
         )
 
     # --- erros injetados (RN-803) -------------------------------------------------------
@@ -265,9 +265,9 @@ class Gerador:
             numero, ano = rng.randint(15_600, 19_999), rng.randint(1990, 2025)
         if numero in NUMEROS_DOS_DIPLOMAS:
             return None
-        resposta = self.consulta.consultar_lei(numero, ano)
+        resposta = self.consulta.query_law(numero, ano)
         self.urns_consultadas.add(resposta.urn)
-        if resposta.existe is not False:
+        if resposta.exists is not False:
             return None
         cit = self._escrever_lei(rng, numero, ano)
         return self._caso(
@@ -277,9 +277,9 @@ class Gerador:
             "m",
             texto_citado=None,
             dispositivo_correto=INEXISTENTE,
-            estado=EstadoCitacao.DIVERGENTE,
-            erros=(TipoErro.T1,),
-            evidencia=resposta.como_evidencia(),
+            estado=CitationState.DIVERGENTE,
+            erros=(ErrorType.T1,),
+            evidencia=resposta.as_evidence(),
         )
 
     def t2(self, rng: random.Random) -> Caso | None:
@@ -297,8 +297,8 @@ class Gerador:
             texto_citado=None,
             dispositivo_correto=INEXISTENTE,
             dispositivo_citado=falso,
-            estado=EstadoCitacao.DIVERGENTE,
-            erros=(TipoErro.T2,),
+            estado=CitationState.DIVERGENTE,
+            erros=(ErrorType.T2,),
             origem=id_,
         )
 
@@ -310,7 +310,7 @@ class Gerador:
         alvo = trocar_artigo(id_, artigo)
         if alvo.split(".")[0] == id_.split(".")[0] or not self._alvo_aceitavel(alvo, id_):
             return None
-        return self._troca_com_trecho(rng, Transformacao.T3, TipoErro.T3, id_, alvo)
+        return self._troca_com_trecho(rng, Transformacao.T3, ErrorType.T3, id_, alvo)
 
     def t4(self, rng: random.Random) -> Caso | None:
         """Outro diploma, mesmo número e texto citado → T4, CORRIGIDA (passos 3b/5b)."""
@@ -320,10 +320,10 @@ class Gerador:
         alvo = f"{outro}:{id_.split(':', 1)[1]}"
         if not self._alvo_aceitavel(alvo, id_):
             return None
-        return self._troca_com_trecho(rng, Transformacao.T4, TipoErro.T4, id_, alvo)
+        return self._troca_com_trecho(rng, Transformacao.T4, ErrorType.T4, id_, alvo)
 
     def _troca_com_trecho(
-        self, rng: random.Random, transf: Transformacao, erro: TipoErro, id_: str, alvo: str
+        self, rng: random.Random, transf: Transformacao, erro: ErrorType, id_: str, alvo: str
     ) -> Caso | None:
         trecho = self._trecho(rng, id_)
         if trecho is None:
@@ -337,7 +337,7 @@ class Gerador:
             texto_citado=trecho,
             dispositivo_correto=id_,
             dispositivo_citado=alvo,
-            estado=EstadoCitacao.CORRIGIDA,
+            estado=CitationState.CORRIGIDA,
             erros=(erro,),
             origem=id_,
         )
@@ -361,7 +361,7 @@ class Gerador:
             texto_citado=trecho,
             dispositivo_correto=citado,
             dispositivo_citado=citado,
-            estado=EstadoCitacao.CONFERIDA,
+            estado=CitationState.CONFERIDA,
             origem=citado,
         )
 
@@ -381,7 +381,7 @@ class Gerador:
         if rng.random() < 0.5:
             numero = self.indice.ultimo_numero_de_artigo(diploma) + rng.randint(1, 60)
             citado = trocar_artigo(base, f"art{numero}")
-            correto, erro = INEXISTENTE, TipoErro.T2
+            correto, erro = INEXISTENTE, ErrorType.T2
         else:
             citado = rng.choice(self.indice.artigos(diploma))
             if not self.indice.vigente_na_linha(citado) or any(
@@ -390,7 +390,7 @@ class Gerador:
                 return None
             if normalizar_forte(trecho) in self.indice.integral_forte(citado):
                 return None
-            correto, erro = citado, TipoErro.T5
+            correto, erro = citado, ErrorType.T5
         cit, genero = self._citar(rng, citado)
         return self._caso(
             rng,
@@ -400,7 +400,7 @@ class Gerador:
             texto_citado=trecho,
             dispositivo_correto=correto,
             dispositivo_citado=citado,
-            estado=EstadoCitacao.DIVERGENTE,
+            estado=CitationState.DIVERGENTE,
             erros=(erro,),
             origem=base,
         )
@@ -417,13 +417,13 @@ class Gerador:
             alvo = trocar_artigo(id_, rng.choice(self.indice.artigos(diploma)).split(":")[1])
             if alvo.split(".")[0] == id_.split(".")[0]:
                 return None
-            erro = TipoErro.T3
+            erro = ErrorType.T3
         else:
             outros = [d for d in self._diplomas if d != diploma]
             if not outros:
                 return None
             alvo = f"{rng.choice(outros)}:{id_.split(':', 1)[1]}"
-            erro = TipoErro.T4
+            erro = ErrorType.T4
         if not self._alvo_aceitavel(alvo, id_):
             return None
         cit, genero = self._citar(rng, alvo)
@@ -435,7 +435,7 @@ class Gerador:
             texto_citado=trecho,
             dispositivo_correto=id_,
             dispositivo_citado=alvo,
-            estado=EstadoCitacao.DIVERGENTE,
+            estado=CitationState.DIVERGENTE,
             erros=(erro,),
             origem=id_,
         )
@@ -463,8 +463,8 @@ class Gerador:
             texto_citado=trecho,
             dispositivo_correto=INEXISTENTE,
             dispositivo_citado=citado,
-            estado=EstadoCitacao.DIVERGENTE,
-            erros=(TipoErro.T2,),
+            estado=CitationState.DIVERGENTE,
+            erros=(ErrorType.T2,),
             origem=id_,
         )
 
@@ -490,12 +490,12 @@ class Gerador:
             return None
         cit, genero = self._citar(rng, id_)
         if pesada:
-            erros: tuple[TipoErro, ...] = (TipoErro.T5,)
-            transf, estado = Transformacao.T5_PESADA, EstadoCitacao.DIVERGENTE
+            erros: tuple[ErrorType, ...] = (ErrorType.T5,)
+            transf, estado = Transformacao.T5_PESADA, CitationState.DIVERGENTE
         else:
-            transf, estado = Transformacao.T5_LEVE, EstadoCitacao.CORRIGIDA
+            transf, estado = Transformacao.T5_LEVE, CitationState.CORRIGIDA
             alterado_por = self.indice.dispositivos[id_].alterado_por
-            erros = (TipoErro.T5, TipoErro.T6) if alterado_por else (TipoErro.T5,)
+            erros = (ErrorType.T5, ErrorType.T6) if alterado_por else (ErrorType.T5,)
         return self._caso(
             rng,
             transf,
@@ -545,8 +545,8 @@ class Gerador:
             texto_citado=None,
             dispositivo_correto=id_,
             dispositivo_citado=id_,
-            estado=EstadoCitacao.DIVERGENTE,
-            erros=(TipoErro.T6,),
+            estado=CitationState.DIVERGENTE,
+            erros=(ErrorType.T6,),
             origem=id_,
         )
 
@@ -578,8 +578,8 @@ class Gerador:
             texto_citado=None,
             dispositivo_correto=id_,
             dispositivo_citado=errado,
-            estado=EstadoCitacao.CORRIGIDA,
-            erros=(TipoErro.T7,),
+            estado=CitationState.CORRIGIDA,
+            erros=(ErrorType.T7,),
             origem=id_,
         )
 
@@ -595,8 +595,8 @@ class Gerador:
             texto_citado=None,
             dispositivo_correto=id_,
             dispositivo_citado=id_,
-            estado=EstadoCitacao.DIVERGENTE,
-            erros=(TipoErro.T9,),
+            estado=CitationState.DIVERGENTE,
+            erros=(ErrorType.T9,),
             origem=id_,
         )
 

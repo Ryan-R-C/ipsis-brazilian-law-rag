@@ -1,48 +1,48 @@
-"""Tipo, número e ano dos diplomas das RN-101 e RN-102, para a resolução por número (RN-301).
+"""Type, number and year of the statutes of RN-101 and RN-102, for resolution by number (RN-301).
 
-Transcreve as tabelas das RN (não é texto de lei). Os diplomas já ingeridos são conferidos contra
-`diplomas.json` por teste; os da etapa 2b ainda dependem só das RN.
+Transcribes the RN tables (it is not law text). The ingested statutes are checked against
+`diplomas.json` by a test.
 """
 
 from dataclasses import dataclass
 
-from ipsis.domain import TipoDiploma
+from ipsis.domain import StatuteType
 
 
 @dataclass(frozen=True, slots=True)
-class IdentificacaoDiploma:
+class StatuteIdentity:
     id: str
-    tipo: TipoDiploma
-    numero: int | None
-    ano: int
+    type: StatuteType
+    number: int | None
+    year: int
 
 
-DIPLOMAS_RN: tuple[IdentificacaoDiploma, ...] = (
-    IdentificacaoDiploma("CF", TipoDiploma.CONSTITUICAO, None, 1988),
-    IdentificacaoDiploma("CC", TipoDiploma.LEI, 10406, 2002),
-    IdentificacaoDiploma("CPC", TipoDiploma.LEI, 13105, 2015),
-    IdentificacaoDiploma("CP", TipoDiploma.DECRETO_LEI, 2848, 1940),
-    IdentificacaoDiploma("CPP", TipoDiploma.DECRETO_LEI, 3689, 1941),
-    IdentificacaoDiploma("CLT", TipoDiploma.DECRETO_LEI, 5452, 1943),
-    IdentificacaoDiploma("CDC", TipoDiploma.LEI, 8078, 1990),
-    IdentificacaoDiploma("CTN", TipoDiploma.LEI, 5172, 1966),
-    IdentificacaoDiploma("ECA", TipoDiploma.LEI, 8069, 1990),
-    IdentificacaoDiploma("LGPD", TipoDiploma.LEI, 13709, 2018),
-    IdentificacaoDiploma("CPC_1973", TipoDiploma.LEI, 5869, 1973),
-    IdentificacaoDiploma("CC_1916", TipoDiploma.LEI, 3071, 1916),
+RN_STATUTES: tuple[StatuteIdentity, ...] = (
+    StatuteIdentity("CF", StatuteType.CONSTITUTION, None, 1988),
+    StatuteIdentity("CC", StatuteType.LAW, 10406, 2002),
+    StatuteIdentity("CPC", StatuteType.LAW, 13105, 2015),
+    StatuteIdentity("CP", StatuteType.DECREE_LAW, 2848, 1940),
+    StatuteIdentity("CPP", StatuteType.DECREE_LAW, 3689, 1941),
+    StatuteIdentity("CLT", StatuteType.DECREE_LAW, 5452, 1943),
+    StatuteIdentity("CDC", StatuteType.LAW, 8078, 1990),
+    StatuteIdentity("CTN", StatuteType.LAW, 5172, 1966),
+    StatuteIdentity("ECA", StatuteType.LAW, 8069, 1990),
+    StatuteIdentity("LGPD", StatuteType.LAW, 13709, 2018),
+    StatuteIdentity("CPC_1973", StatuteType.LAW, 5869, 1973),
+    StatuteIdentity("CC_1916", StatuteType.LAW, 3071, 1916),
 )
 
-# RN-102: diplomas só para diagnóstico, revogados (RN-402, passo 2).
-DIPLOMAS_REVOGADOS = frozenset({"CPC_1973", "CC_1916"})
+# RN-102: statutes for diagnosis only, repealed (RN-402, step 2).
+REPEALED_STATUTES = frozenset({"CPC_1973", "CC_1916"})
 
 # RN-101: the statutes in force, in the order of the RN table (candidates of RN-402, step 1e).
-RN_101_ORDER: tuple[str, ...] = tuple(d.id for d in DIPLOMAS_RN if d.id not in DIPLOMAS_REVOGADOS)
+RN_101_ORDER: tuple[str, ...] = tuple(d.id for d in RN_STATUTES if d.id not in REPEALED_STATUTES)
 
 
-def diplomas_por_numero(tipo: TipoDiploma, numero: int, ano: int | None) -> list[str]:
-    """RN-301: IDs dos diplomas das RN-101/102 com esse tipo e número (e ano, se informado)."""
+def statutes_by_number(type_: StatuteType, number: int, year: int | None) -> list[str]:
+    """RN-301: IDs of the RN-101/102 statutes with this type and number (and year, if given)."""
     return [
         d.id
-        for d in DIPLOMAS_RN
-        if d.tipo is tipo and d.numero == numero and (ano is None or d.ano == ano)
+        for d in RN_STATUTES
+        if d.type is type_ and d.number == number and (year is None or d.year == year)
     ]

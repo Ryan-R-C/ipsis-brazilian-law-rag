@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from ipsis.base.lexml import RespostaLexml, urn_lei
-from ipsis.domain import TipoDiploma
+from ipsis.base.lexml import LexmlAnswer, law_urn
+from ipsis.domain import StatuteType
 from ipsis.validator.indice import IndiceBase
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -24,7 +24,7 @@ class ConsultaFalsa:
     def __init__(self, resposta: bool | None) -> None:
         self.resposta = resposta
 
-    def existe(self, tipo: TipoDiploma, numero: int, ano: int) -> bool | None:
+    def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None:
         return self.resposta
 
 
@@ -34,8 +34,8 @@ class ConsultaLexmlFalsa:
     def __init__(self, existe: bool | None) -> None:
         self.existe = existe
 
-    def consultar_lei(self, numero: int, ano: int) -> RespostaLexml:
-        return RespostaLexml(urn_lei(numero, ano), self.existe, "título", date(2026, 12, 1))
+    def query_law(self, numero: int, ano: int) -> LexmlAnswer:
+        return LexmlAnswer(law_urn(numero, ano), self.existe, "título", date(2026, 12, 1))
 
 
 @pytest.fixture(scope="session")

@@ -15,7 +15,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
-from ipsis.domain import BlocoAlteracao, NivelDispositivo, StatusDispositivo
+from ipsis.domain import AmendmentBlock, ProvisionLevel, ProvisionStatus
 from ipsis.ingestion.catalogo import EntradaCatalogo
 from ipsis.ingestion.common import (
     MetadadosFonte,
@@ -74,7 +74,7 @@ _HIERARCHY = re.compile(
     r"^(?:LIVRO|Livro|PARTE|Parte|T[ÍI]TULO|T[íi]tulo|CAP[ÍI]TULO|Cap[íi]tulo|SE[ÇC][ÃA]O|"
     r"Se[çc][ãa]o|SUBSE[ÇC][ÃA]O|Subse[çc][ãa]o)\b"
 )
-_ARTICLE_OR_PARAGRAPH = (NivelDispositivo.ARTIGO, NivelDispositivo.PARAGRAFO)
+_ARTICLE_OR_PARAGRAPH = (ProvisionLevel.ARTICLE, ProvisionLevel.PARAGRAPH)
 
 
 @dataclass
@@ -108,7 +108,7 @@ class _Converter:
         self.ignore_strike = repealed  # RN-102: the whole statute is struck through
         self.report = RelatorioIngestao(diploma_id=entry.id)
         self.state = _State()
-        self.blocks: list[BlocoAlteracao] = []
+        self.blocks: list[AmendmentBlock] = []
         self.outside: Counter[str] = Counter()
 
     def _error(self, n: int, reason: str) -> None:
@@ -200,7 +200,7 @@ class _Converter:
         if s.unquoted_block_end is None:
             return False
         label = ler_rotulo(text)
-        ends = label is not None and label.nivel is NivelDispositivo.ARTIGO
+        ends = label is not None and label.nivel is ProvisionLevel.ARTICLE
         if not (ends and label is not None and label.ordem[0] >= s.unquoted_block_end):
             assert s.block_owner is not None
             s.unquoted_block.append(text)
@@ -216,7 +216,7 @@ class _Converter:
         label = ler_rotulo(text)
         if (
             not text.startswith(_OPENING_QUOTES)
-            and (label is None or label.nivel is not NivelDispositivo.ARTIGO)
+            and (label is None or label.nivel is not ProvisionLevel.ARTICLE)
             and _NAMED_NORM.search(" ".join(owner.texts))
         ):
             # Amendment without quotes (e.g. ECA, art. 263): it goes up to the next article of
@@ -236,7 +236,7 @@ class _Converter:
             self._error(s.block_start, "bloco de alteração sem texto")
         else:
             self.blocks.append(
-                BlocoAlteracao(self.statute_id, s.block_owner.id, f"linha{s.block_start}", content)
+                AmendmentBlock(self.statute_id, s.block_owner.id, f"linha{s.block_start}", content)
             )
             self.report.em_blocos_de_alteracao.append(f"linha{s.block_start}")
         s.block_owner, s.unquoted_block_end, s.unquoted_block = None, None, []
@@ -257,7 +257,7 @@ class _Converter:
         if not s.outside_rn303:
             return False
         label = ler_rotulo(text)
-        if label is None or label.nivel is not NivelDispositivo.ARTIGO:
+        if label is None or label.nivel is not ProvisionLevel.ARTICLE:
             self.outside["fora_da_rn303"] += 1
             return True
         s.outside_rn303 = False
@@ -306,7 +306,7 @@ class _Converter:
             owner = s.block_owner
             if content:
                 self.blocks.append(
-                    BlocoAlteracao(self.statute_id, owner.id, f"linha{s.block_start}", content)
+                    AmendmentBlock(self.statute_id, owner.id, f"linha{s.block_start}", content)
                 )
                 self.report.em_blocos_de_alteracao.append(f"linha{s.block_start}")
             s.block, s.block_owner = None, None
@@ -502,21 +502,21 @@ class _Converter:
     def _parent(self, n: int, label: Rotulo) -> tuple[bool, Node | None]:
         """Parent by the stack of allowed parents; (False, None) when the line is not read."""
         s = self.state
-        if label.nivel is NivelDispositivo.ARTIGO:
+        if label.nivel is ProvisionLevel.ARTICLE:
             s.stack = []
             return True, None
         allowed = PARENTS[label.nivel]
         while s.stack and s.stack[-1].level not in allowed:
             s.stack.pop()
         if (
-            label.nivel is NivelDispositivo.ALINEA
+            label.nivel is ProvisionLevel.SUBCLAUSE
             and label.ordem[0] > ord("a")
             and s.stack
             and not self._continue_subclauses(n, label)
         ):
             return False, None
         if not s.stack:
-            if label.nivel is NivelDispositivo.ITEM:
+            if label.nivel is ProvisionLevel.ITEM:
                 self.outside["sem_rotulo"] += 1  # loose numbering (e.g. a table)
                 return False, None
             self._error(n, f"{label.rotulo!r} sem dispositivo pai")
@@ -550,7 +550,7 @@ class _Converter:
             self._error(n, f"{canonical_id} repetido")
             return False
         if previous is not None and old is not previous and not _is_ancestor(old, previous):
-            if label.nivel is NivelDispositivo.ARTIGO:
+            if label.nivel is ProvisionLevel.ARTICLE:
                 self._error(n, f"{canonical_id} repetido fora de sequência")
                 return False
             # RN-102 (all struck through): the list restarts; the previous version goes away
@@ -600,7 +600,7 @@ class _Converter:
             if sister is None or sister.removed:
                 continue
             after = [x for x in s.sequence[s.sequence.index(sister) + 1 :] if not x.removed]
-            if all(x.level is NivelDispositivo.INCISO and x.parent_id == owner.id for x in after):
+            if all(x.level is ProvisionLevel.CLAUSE and x.parent_id == owner.id for x in after):
                 s.stack = s.stack[: i + 1]
                 # RN-105 v1.7: the clauses belonged to the subclause; they stay on the owner and
                 # go to the list, with their position in the source.
@@ -675,18 +675,18 @@ def converter_planalto(
     report.total_dispositivos = len(provisions)
     report.por_nivel = dict(sorted(Counter(d.nivel.value for d in provisions).items()))
     report.por_status = dict(sorted(Counter(d.status.value for d in provisions).items()))
-    in_force = [d.id for d in provisions if d.status is StatusDispositivo.VIGENTE]
+    in_force = [d.id for d in provisions if d.status is ProvisionStatus.IN_FORCE]
     report.revogados_com_filhos_vigentes = [
         d.id
         for d in provisions
-        if d.status is not StatusDispositivo.VIGENTE
+        if d.status is not ProvisionStatus.IN_FORCE
         and any(i.startswith(d.id + ".") for i in in_force)
     ]
     report.linhas_fora_de_dispositivo = dict(sorted(converter.outside.items()))
     numbers = {
         int(m.group(1))
         for d in provisions
-        if d.nivel is NivelDispositivo.ARTIGO and (m := re.search(r":art(\d+)", d.id))
+        if d.nivel is ProvisionLevel.ARTICLE and (m := re.search(r":art(\d+)", d.id))
     }
     # An article the page simply does not have (not even as repealed): it stays out of the base.
     report.artigos_ausentes = [i for i in range(1, max(numbers, default=0)) if i not in numbers]

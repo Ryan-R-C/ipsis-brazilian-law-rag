@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from ipsis.config import Config
-from ipsis.domain import EstadoCitacao
+from ipsis.domain import CitationState
 from ipsis.llm import Message
 from ipsis.rag.assistant import (
     Assistant,
@@ -26,7 +26,7 @@ from ipsis.validator.validador import Validador
 from tests.conftest import ConsultaFalsa
 from tests.test_validador import F_ART1, F_ART1_INC1, _repo
 
-C = EstadoCitacao
+C = CitationState
 CERTA = "Segundo o art. 1º do CC, vale a regra."
 ERRADA = "Segundo o art. 99 do CC, vale a regra."
 DUAS_ERRADAS = "O art. 98 do CC e o art. 99 do CC valem."

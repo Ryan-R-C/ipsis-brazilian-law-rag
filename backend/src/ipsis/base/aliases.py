@@ -1,12 +1,13 @@
-"""Dicionário fechado de apelidos de diplomas (RN-110).
+"""Closed dictionary of statute aliases (RN-110).
 
-A tabela abaixo transcreve a RN-110 (v1.1). Mudanças aqui exigem mudança na especificação antes.
+The table below transcribes RN-110 (v1.1). Changes here require a change in the specification
+first.
 """
 
 import re
 import unicodedata
 
-_TABELA: dict[str, tuple[str, ...]] = {
+_TABLE: dict[str, tuple[str, ...]] = {
     "CF": (
         "CF",
         "CF/88",
@@ -62,33 +63,33 @@ _TABELA: dict[str, tuple[str, ...]] = {
 }
 
 
-def normalizar_nome(nome: str) -> str:
-    """RN-110: ignora maiúsculas, acentos e espaços extras."""
-    sem_acento = "".join(
-        c for c in unicodedata.normalize("NFD", nome) if unicodedata.category(c) != "Mn"
+def normalize_name(name: str) -> str:
+    """RN-110: ignores case, accents and extra spaces."""
+    unaccented = "".join(
+        c for c in unicodedata.normalize("NFD", name) if unicodedata.category(c) != "Mn"
     )
-    return re.sub(r"\s+", " ", sem_acento).strip().casefold()
+    return re.sub(r"\s+", " ", unaccented).strip().casefold()
 
 
-def _montar() -> dict[str, str]:
-    apelidos: dict[str, str] = {}
-    for diploma_id, expressoes in _TABELA.items():
-        for expressao in expressoes:
-            chave = normalizar_nome(expressao)
-            anterior = apelidos.setdefault(chave, diploma_id)
-            if anterior != diploma_id:
-                raise ValueError(f"apelido ambíguo na RN-110: {expressao!r}")
-    return apelidos
+def _build() -> dict[str, str]:
+    aliases: dict[str, str] = {}
+    for statute_id, expressions in _TABLE.items():
+        for expression in expressions:
+            key = normalize_name(expression)
+            previous = aliases.setdefault(key, statute_id)
+            if previous != statute_id:
+                raise ValueError(f"apelido ambíguo na RN-110: {expression!r}")
+    return aliases
 
 
-APELIDOS: dict[str, str] = _montar()
+ALIASES: dict[str, str] = _build()
 
 
-def resolver_apelido(nome: str) -> str | None:
-    """RN-110: devolve o ID do diploma, ou None se o nome não está no dicionário (RN-301)."""
-    return APELIDOS.get(normalizar_nome(nome))
+def resolve_alias(name: str) -> str | None:
+    """RN-110: the statute's ID, or None if the name is not in the dictionary (RN-301)."""
+    return ALIASES.get(normalize_name(name))
 
 
-def expressoes_do_diploma(diploma_id: str) -> tuple[str, ...]:
-    """RN-110: expressões que resolvem para o diploma, na ordem da tabela."""
-    return _TABELA[diploma_id]
+def statute_expressions(statute_id: str) -> tuple[str, ...]:
+    """RN-110: the expressions that resolve to the statute, in the table's order."""
+    return _TABLE[statute_id]

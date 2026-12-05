@@ -11,7 +11,7 @@ from dataclasses import replace
 from typing import Any, Protocol
 
 from ipsis.config import Config
-from ipsis.domain import EstadoCitacao
+from ipsis.domain import CitationState
 from ipsis.privacy import log_failure
 from ipsis.validator.aplicacao import TextoVerificado
 from ipsis.validator.indice import IndiceBase
@@ -37,7 +37,7 @@ def aplicar_t8(
         return verificado
     results = []
     for r in verificado.resultados:
-        if r.estado is not EstadoCitacao.CONFERIDA or r.dispositivo_id is None:
+        if r.estado is not CitationState.CONFERIDA or r.dispositivo_id is None:
             results.append(r)
             continue
         claim = frase_da_afirmacao(texto, r.citacao).strip()

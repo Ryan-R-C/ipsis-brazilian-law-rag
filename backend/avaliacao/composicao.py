@@ -3,13 +3,13 @@
 from collections import Counter
 
 from avaliacao.modelo import INEXISTENTE, Caso
-from ipsis.domain import EstadoCitacao, TipoErro
+from ipsis.domain import CitationState, ErrorType
 
 # RN-802: tipos com mínimo de casos (T8 é rotulado só à mão e fica fora).
-TIPOS_EXIGIDOS = tuple(t for t in TipoErro if t is not TipoErro.T8)
+TIPOS_EXIGIDOS = tuple(t for t in ErrorType if t is not ErrorType.T8)
 
 
-def contar_por_tipo(casos: list[Caso]) -> Counter[TipoErro]:
+def contar_por_tipo(casos: list[Caso]) -> Counter[ErrorType]:
     """Citações com cada tipo de erro no rótulo-ouro."""
     return Counter(e for caso in casos for c in caso.citacoes for e in c.erros)
 
@@ -37,16 +37,16 @@ def problemas_de_rotulo(caso: Caso) -> list[str]:
     for c in caso.citacoes:
         if caso.texto[c.inicio : c.fim] != c.trecho:
             problemas.append(f"{caso.id}: posição não corresponde ao trecho")
-        if c.estado is EstadoCitacao.CONFERIDA and c.erros:
+        if c.estado is CitationState.CONFERIDA and c.erros:
             problemas.append(f"{caso.id}: CONFERIDA com erros")
-        if c.estado in (EstadoCitacao.CORRIGIDA, EstadoCitacao.DIVERGENTE) and not c.erros:
+        if c.estado in (CitationState.CORRIGIDA, CitationState.DIVERGENTE) and not c.erros:
             problemas.append(f"{caso.id}: {c.estado} sem tipo de erro")
-        if c.estado is EstadoCitacao.FORA_DA_BASE:
+        if c.estado is CitationState.FORA_DA_BASE:
             if c.erros or c.dispositivo_correto is not None:
                 problemas.append(f"{caso.id}: FORA_DA_BASE com erro ou dispositivo")
         elif not c.dispositivo_correto:
             problemas.append(f"{caso.id}: sem dispositivo correto")
-        if c.estado is EstadoCitacao.CORRIGIDA and c.dispositivo_correto == INEXISTENTE:
+        if c.estado is CitationState.CORRIGIDA and c.dispositivo_correto == INEXISTENTE:
             problemas.append(f"{caso.id}: CORRIGIDA para dispositivo inexistente")
         if c.texto_citado is not None and f"“{c.texto_citado}”" not in caso.texto:
             problemas.append(f"{caso.id}: texto citado fora do parágrafo")

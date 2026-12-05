@@ -1,6 +1,7 @@
-"""Repositório da base: interface injetável e implementação em SQLite (busca exata por ID, RN-303).
+"""The base's repository: an injectable interface and its SQLite implementation (exact lookup by
+ID, RN-303).
 
-O SQLite é gerado a partir do snapshot versionado em `dados/base/` e fica fora do git.
+The SQLite database is built from the versioned snapshot in `dados/base/` and stays outside git.
 """
 
 import json
@@ -11,45 +12,46 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Protocol
 
-from ipsis.base.arquivos import (
-    diploma_de_dict,
-    dispositivo_de_dict,
-    ler_blocos,
-    ler_diplomas,
-    ler_dispositivos,
-    ler_estrutura_fora_do_padrao,
-    para_json,
+from ipsis.base.files import (
+    provision_from_dict,
+    read_amendment_blocks,
+    read_nonstandard_structure,
+    read_provisions,
+    read_statutes,
+    statute_from_dict,
+    to_json,
 )
-from ipsis.base.ids import canonizar_id
-from ipsis.domain import BlocoAlteracao, Diploma, Dispositivo
+from ipsis.base.ids import canonical_id
+from ipsis.domain import AmendmentBlock, Provision, Statute
 
 
-def data_da_base(diplomas: Iterable[Diploma]) -> date | None:
-    """RN-109: a data da base é a menor `data_coleta` entre os diplomas."""
-    return min((d.data_coleta for d in diplomas), default=None)
+def date_of_base(statutes: Iterable[Statute]) -> date | None:
+    """RN-109: the base's date is the earliest `data_coleta` among the statutes."""
+    return min((d.data_coleta for d in statutes), default=None)
 
 
-class RepositorioBase(Protocol):
-    """Interface usada pelo validador (que não faz I/O direto)."""
+class BaseRepository(Protocol):
+    """Interface used by the validator (which does no direct I/O)."""
 
-    def listar_diplomas(self) -> list[Diploma]: ...
+    def list_statutes(self) -> list[Statute]: ...
 
-    def obter_diploma(self, diploma_id: str) -> Diploma | None: ...
+    def get_statute(self, statute_id: str) -> Statute | None: ...
 
-    def obter_dispositivo(self, dispositivo_id: str) -> Dispositivo | None: ...
+    def get_provision(self, provision_id: str) -> Provision | None: ...
 
-    def filhos(self, dispositivo_id: str) -> list[Dispositivo]: ...
+    def children(self, provision_id: str) -> list[Provision]: ...
 
-    def listar_dispositivos(self, diploma_id: str) -> list[Dispositivo]: ...
+    def list_provisions(self, statute_id: str) -> list[Provision]: ...
 
-    def data_base(self) -> date | None: ...
+    def base_date(self) -> date | None: ...
 
-    def blocos_alteracao(self) -> list[BlocoAlteracao]: ...
+    def amendment_blocks(self) -> list[AmendmentBlock]: ...
 
-    def estrutura_fora_do_padrao(self) -> dict[str, str]: ...
+    def nonstandard_structure(self) -> dict[str, str]: ...
 
 
-_ESQUEMA = """
+# Table names in Portuguese: the schema exists only in the generated database (never versioned).
+_SCHEMA = """
 CREATE TABLE IF NOT EXISTS diploma (id TEXT PRIMARY KEY, dados TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS dispositivo (
     id TEXT PRIMARY KEY,
@@ -71,93 +73,91 @@ CREATE TABLE IF NOT EXISTS estrutura_fora_do_padrao (id TEXT PRIMARY KEY, na_fon
 
 
 def _json(obj: Any) -> str:
-    return json.dumps(para_json(asdict(obj)), ensure_ascii=False, sort_keys=True)
+    return json.dumps(to_json(asdict(obj)), ensure_ascii=False, sort_keys=True)
 
 
-class SqliteRepositorio:
-    """RepositorioBase sobre SQLite."""
+class SqliteRepository:
+    """`BaseRepository` over SQLite."""
 
-    def __init__(self, conexao: sqlite3.Connection) -> None:
-        self._con = conexao
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._con = connection
 
     @classmethod
-    def construir(cls, dir_base: Path, caminho_db: Path | str = ":memory:") -> "SqliteRepositorio":
-        """Gera o SQLite a partir de `dados/base/` (substitui o arquivo, se existir)."""
-        if caminho_db != ":memory:":
-            Path(caminho_db).unlink(missing_ok=True)
-        con = sqlite3.connect(caminho_db)
-        con.executescript(_ESQUEMA)
+    def build(cls, base_dir: Path, db_path: Path | str = ":memory:") -> "SqliteRepository":
+        """Builds the SQLite database from `dados/base/` (replacing the file, if it exists)."""
+        if db_path != ":memory:":
+            Path(db_path).unlink(missing_ok=True)
+        con = sqlite3.connect(db_path)
+        con.executescript(_SCHEMA)
         with con:
-            for diploma in ler_diplomas(dir_base):
-                con.execute("INSERT INTO diploma VALUES (?, ?)", (diploma.id, _json(diploma)))
+            for statute in read_statutes(base_dir):
+                con.execute("INSERT INTO diploma VALUES (?, ?)", (statute.id, _json(statute)))
                 con.executemany(
                     "INSERT INTO dispositivo VALUES (?, ?, ?, ?, ?)",
                     (
                         (d.id, d.diploma_id, d.pai_id, d.ordem, _json(d))
-                        for d in ler_dispositivos(dir_base, diploma.id)
+                        for d in read_provisions(base_dir, statute.id)
                     ),
                 )
                 con.executemany(
                     "INSERT INTO bloco_alteracao VALUES (?, ?, ?)",
                     (
-                        (diploma.id, i, _json(b))
-                        for i, b in enumerate(ler_blocos(dir_base, diploma.id))
+                        (statute.id, i, _json(b))
+                        for i, b in enumerate(read_amendment_blocks(base_dir, statute.id))
                     ),
                 )
             con.executemany(
                 "INSERT INTO estrutura_fora_do_padrao VALUES (?, ?)",
-                ler_estrutura_fora_do_padrao(dir_base).items(),
+                read_nonstandard_structure(base_dir).items(),
             )
         return cls(con)
 
     @classmethod
-    def abrir(cls, caminho_db: Path) -> "SqliteRepositorio":
-        if not caminho_db.exists():
-            raise FileNotFoundError(caminho_db)
-        return cls(sqlite3.connect(caminho_db))
+    def open(cls, db_path: Path) -> "SqliteRepository":
+        if not db_path.exists():
+            raise FileNotFoundError(db_path)
+        return cls(sqlite3.connect(db_path))
 
-    def listar_diplomas(self) -> list[Diploma]:
-        linhas = self._con.execute("SELECT dados FROM diploma ORDER BY id")
-        return [diploma_de_dict(json.loads(dados)) for (dados,) in linhas]
+    def list_statutes(self) -> list[Statute]:
+        rows = self._con.execute("SELECT dados FROM diploma ORDER BY id")
+        return [statute_from_dict(json.loads(data)) for (data,) in rows]
 
-    def obter_diploma(self, diploma_id: str) -> Diploma | None:
-        linha = self._con.execute(
-            "SELECT dados FROM diploma WHERE id = ?", (diploma_id,)
+    def get_statute(self, statute_id: str) -> Statute | None:
+        row = self._con.execute("SELECT dados FROM diploma WHERE id = ?", (statute_id,)).fetchone()
+        return statute_from_dict(json.loads(row[0])) if row else None
+
+    def get_provision(self, provision_id: str) -> Provision | None:
+        """Exact lookup by the canonical ID (RN-303), accepting `.cpt` as the article's synonym."""
+        row = self._con.execute(
+            "SELECT dados FROM dispositivo WHERE id = ?", (canonical_id(provision_id),)
         ).fetchone()
-        return diploma_de_dict(json.loads(linha[0])) if linha else None
+        return provision_from_dict(json.loads(row[0])) if row else None
 
-    def obter_dispositivo(self, dispositivo_id: str) -> Dispositivo | None:
-        """Busca exata pelo ID canônico (RN-303), aceitando `.cpt` como sinônimo do artigo."""
-        linha = self._con.execute(
-            "SELECT dados FROM dispositivo WHERE id = ?", (canonizar_id(dispositivo_id),)
-        ).fetchone()
-        return dispositivo_de_dict(json.loads(linha[0])) if linha else None
-
-    def filhos(self, dispositivo_id: str) -> list[Dispositivo]:
-        linhas = self._con.execute(
+    def children(self, provision_id: str) -> list[Provision]:
+        rows = self._con.execute(
             "SELECT dados FROM dispositivo WHERE pai_id = ? ORDER BY ordem",
-            (canonizar_id(dispositivo_id),),
+            (canonical_id(provision_id),),
         )
-        return [dispositivo_de_dict(json.loads(dados)) for (dados,) in linhas]
+        return [provision_from_dict(json.loads(data)) for (data,) in rows]
 
-    def listar_dispositivos(self, diploma_id: str) -> list[Dispositivo]:
-        linhas = self._con.execute(
-            "SELECT dados FROM dispositivo WHERE diploma_id = ? ORDER BY ordem", (diploma_id,)
+    def list_provisions(self, statute_id: str) -> list[Provision]:
+        rows = self._con.execute(
+            "SELECT dados FROM dispositivo WHERE diploma_id = ? ORDER BY ordem", (statute_id,)
         )
-        return [dispositivo_de_dict(json.loads(dados)) for (dados,) in linhas]
+        return [provision_from_dict(json.loads(data)) for (data,) in rows]
 
-    def data_base(self) -> date | None:
+    def base_date(self) -> date | None:
         """RN-109."""
-        linhas = self._con.execute("SELECT dados FROM diploma")
-        return data_da_base(diploma_de_dict(json.loads(dados)) for (dados,) in linhas)
+        rows = self._con.execute("SELECT dados FROM diploma")
+        return date_of_base(statute_from_dict(json.loads(data)) for (data,) in rows)
 
-    def blocos_alteracao(self) -> list[BlocoAlteracao]:
-        """RN-105 v1.4: textos de outras normas reproduzidos em dispositivos da base."""
-        linhas = self._con.execute("SELECT dados FROM bloco_alteracao ORDER BY diploma_id, ordem")
-        return [BlocoAlteracao(**json.loads(dados)) for (dados,) in linhas]
+    def amendment_blocks(self) -> list[AmendmentBlock]:
+        """RN-105 v1.4: texts of other norms reproduced in provisions of the base."""
+        rows = self._con.execute("SELECT dados FROM bloco_alteracao ORDER BY diploma_id, ordem")
+        return [AmendmentBlock(**json.loads(data)) for (data,) in rows]
 
-    def estrutura_fora_do_padrao(self) -> dict[str, str]:
-        """RN-105 v1.7: dispositivos que a fonte põe numa hierarquia fora da RN-303 (ID na base
-        → posição na fonte)."""
-        linhas = self._con.execute("SELECT id, na_fonte FROM estrutura_fora_do_padrao")
-        return dict(linhas.fetchall())
+    def nonstandard_structure(self) -> dict[str, str]:
+        """RN-105 v1.7: provisions that the source puts in a hierarchy outside RN-303 (ID in the
+        base → position in the source)."""
+        rows = self._con.execute("SELECT id, na_fonte FROM estrutura_fora_do_padrao")
+        return dict(rows.fetchall())

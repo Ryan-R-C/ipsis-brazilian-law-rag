@@ -6,7 +6,7 @@ O gerador escreve as citações nas formas que a extração por regra precisa re
 import re
 from enum import StrEnum
 
-from ipsis.base.apelidos import normalizar_nome
+from ipsis.base.aliases import normalize_name
 
 _SEGMENTO = re.compile(
     r"^(?:art(?P<art>\d+)(?P<art_l>[A-Z]*)"
@@ -117,7 +117,7 @@ def escrever_dispositivo(
 
 def genero_do_apelido(apelido: str) -> str:
     """Gênero gramatical do apelido (RN-110), para "do CC" / "da CF"."""
-    n = normalizar_nome(apelido)
+    n = normalize_name(apelido)
     return (
         "f"
         if any(n == p or n.startswith(p + " ") or n.startswith(p + "/") for p in _FEMININOS)

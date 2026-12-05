@@ -4,10 +4,10 @@ from datetime import date
 
 import pytest
 
-from ipsis.base.arquivos import ler_diplomas
-from ipsis.base.diplomas_rn import DIPLOMAS_RN
+from ipsis.base.files import read_statutes
+from ipsis.base.rn_statutes import RN_STATUTES
 from ipsis.citations.normalizacao import CitacaoNormalizada, NormaEscrita, normalizar
-from ipsis.domain import Citacao, MetodoExtracao, TipoCitacao, TipoDiploma
+from ipsis.domain import Citation, CitationType, ExtractionMethod, StatuteType
 
 from .conftest import DIR_BASE
 
@@ -15,15 +15,15 @@ HOJE = date(2026, 12, 1)
 
 
 def norm(diploma: str | None, dispositivo: str | None = "art. 1º") -> CitacaoNormalizada:
-    tipo = TipoCitacao.ESPECIFICA if dispositivo else TipoCitacao.GENERICA
-    c = Citacao(0, 1, "x", tipo, diploma, dispositivo, None, MetodoExtracao.REGRA)
+    tipo = CitationType.SPECIFIC if dispositivo else CitationType.GENERIC
+    c = Citation(0, 1, "x", tipo, diploma, dispositivo, None, ExtractionMethod.RULE)
     return normalizar(c, hoje=HOJE)
 
 
 def test_rn301_diplomas_rn_conferem_com_a_base() -> None:
-    rn = {d.id: d for d in DIPLOMAS_RN}
-    for d in ler_diplomas(DIR_BASE):
-        assert (rn[d.id].tipo, rn[d.id].numero, rn[d.id].ano) == (d.tipo, d.numero, d.data.year)
+    rn = {d.id: d for d in RN_STATUTES}
+    for d in read_statutes(DIR_BASE):
+        assert (rn[d.id].type, rn[d.id].number, rn[d.id].year) == (d.tipo, d.numero, d.data.year)
 
 
 @pytest.mark.parametrize(
@@ -52,9 +52,9 @@ def test_rn301_resolve_por_tipo_numero_e_ano(escrito: str, esperado: str) -> Non
 def test_rn301_norma_fora_das_rn_fica_por_numero() -> None:
     n = norm("Lei nº 10.406/2003")
     assert n.diploma_id is None
-    assert n.norma == NormaEscrita(TipoDiploma.LEI, 10406, 2003)
+    assert n.norma == NormaEscrita(StatuteType.LAW, 10406, 2003)
     n = norm("Lei Complementar nº 95/98")
-    assert n.norma == NormaEscrita(TipoDiploma.LEI_COMPLEMENTAR, 95, 1998)
+    assert n.norma == NormaEscrita(StatuteType.COMPLEMENTARY_LAW, 95, 1998)
 
 
 def test_rn301_lei_sem_ano_resolve_se_unica_nas_rn() -> None:
@@ -62,7 +62,7 @@ def test_rn301_lei_sem_ano_resolve_se_unica_nas_rn() -> None:
     n = norm("Lei 9.999")
     assert (n.diploma_id, n.norma, n.diplomas_possiveis) == (
         None,
-        NormaEscrita(TipoDiploma.LEI, 9999, None),
+        NormaEscrita(StatuteType.LAW, 9999, None),
         (),
     )
     assert norm("Decreto-Lei 10.406").diploma_id is None  # tipo diferente

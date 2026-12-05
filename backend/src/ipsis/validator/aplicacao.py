@@ -3,7 +3,7 @@ kept in the result)."""
 
 from dataclasses import dataclass
 
-from ipsis.domain import EstadoCitacao, ResultadoValidacao, TipoErro
+from ipsis.domain import CitationState, ErrorType, ValidationResult
 from ipsis.validator.explicacoes import Motivo
 from ipsis.validator.outcomes import demote_correction
 
@@ -12,23 +12,23 @@ from ipsis.validator.outcomes import demote_correction
 class TextoVerificado:
     """Result of the Verificar texto mode (RN-505)."""
 
-    resultados: tuple[ResultadoValidacao, ...]
+    resultados: tuple[ValidationResult, ...]
     texto_corrigido: str
 
 
-def count_by_state(results: tuple[ResultadoValidacao, ...]) -> dict[EstadoCitacao, int]:
+def count_by_state(results: tuple[ValidationResult, ...]) -> dict[CitationState, int]:
     """RN-607: citations per state, every state present (zero when absent)."""
-    counts = dict.fromkeys(EstadoCitacao, 0)
+    counts = dict.fromkeys(CitationState, 0)
     for r in results:
         counts[r.estado] += 1
     return counts
 
 
-def _span(r: ResultadoValidacao) -> tuple[int, int] | None:
+def _span(r: ValidationResult) -> tuple[int, int] | None:
     """Where the correction goes: the quoted text for T5; the citation span for T3, T4 and T7."""
     c, correction = r.citacao, r.correcao
     assert correction is not None
-    if correction.motivo is TipoErro.T5:
+    if correction.motivo is ErrorType.T5:
         if c.inicio_texto_citado is None or c.fim_texto_citado is None:
             return None
         return c.inicio_texto_citado, c.fim_texto_citado
@@ -36,15 +36,15 @@ def _span(r: ResultadoValidacao) -> tuple[int, int] | None:
 
 
 def aplicar_correcoes(
-    texto: str, resultados: list[ResultadoValidacao], *, max_candidatos: int
-) -> tuple[list[ResultadoValidacao], str]:
+    texto: str, resultados: list[ValidationResult], *, max_candidatos: int
+) -> tuple[list[ValidationResult], str]:
     """RN-505. Each correction replaces only its own span; the rest of the text stays the same.
     A correction whose original is not where expected, or that overlaps another, becomes
     DIVERGENTE (RN-503)."""
     spans: dict[int, tuple[int, int]] = {}
     unsafe: set[int] = set()
     for i, r in enumerate(resultados):
-        if r.estado is not EstadoCitacao.CORRIGIDA or r.correcao is None:
+        if r.estado is not CitationState.CORRIGIDA or r.correcao is None:
             continue
         span = _span(r)
         if span is None or texto[span[0] : span[1]] != r.correcao.original:

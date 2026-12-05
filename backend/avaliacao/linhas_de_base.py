@@ -25,7 +25,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from ipsis.domain import EstadoCitacao, ResultadoValidacao
+from ipsis.domain import CitationState, ValidationResult
 from ipsis.llm import Message, Prices, Usage
 from ipsis.rag.assistant import Assistant, Final
 from ipsis.validator.indice import IndiceBase
@@ -35,7 +35,7 @@ DIR_AVALIACAO = Path(__file__).resolve().parent
 PERGUNTAS = DIR_AVALIACAO / "dados" / "perguntas.jsonl"
 DIR_RELATORIOS = DIR_AVALIACAO / "relatorios"
 
-E = EstadoCitacao
+E = CitationState
 PROBLEMAS = (E.DIVERGENTE, E.CORRIGIDA)  # no texto exibido, CORRIGIDA = citação errada
 
 SISTEMA_SOZINHO = """\
@@ -90,7 +90,7 @@ class Medida:
     versao: Versao
     pergunta_id: str
     texto_exibido: str = ""
-    resultados: tuple[ResultadoValidacao, ...] = ()
+    resultados: tuple[ValidationResult, ...] = ()
     estados: Counter[str] = field(default_factory=Counter)
     problemas: int = 0
     sem_aviso: int = 0
@@ -291,7 +291,7 @@ def _montar(medidor: MedidorDeRodada) -> Assistant:  # pragma: no cover - usa o 
     """Falta de preço para um modelo usado levanta erro: o teto da rodada não mediria o gasto."""
     from avaliacao.rodar import CONSULTAS, DIR_BASE
     from ipsis.assembly import build_assistant, build_index, build_search, build_validator
-    from ipsis.base.lexml import ConsultaGuardada, ConsultaNormasLexml, ResolverLexml
+    from ipsis.base.lexml import LexmlNormLookup, LexmlResolver, StoredLookup
     from ipsis.environment import load_environment, prices_by_model
 
     ambiente = load_environment()
@@ -301,7 +301,7 @@ def _montar(medidor: MedidorDeRodada) -> Assistant:  # pragma: no cover - usa o 
         raise RuntimeError(f"sem preço para {sorted(faltam)}: defina IPSIS_LLM_PRECO_*_USD_MTOK")
     indice = build_index(DIR_BASE)
     busca = build_search(indice, ambiente)
-    consulta = ConsultaNormasLexml(ConsultaGuardada(CONSULTAS, ResolverLexml()))
+    consulta = LexmlNormLookup(StoredLookup(CONSULTAS, LexmlResolver()))
     validador = build_validator(indice, consulta, search=busca)
     return build_assistant(ambiente, validador, busca, medidor.registrar)
 

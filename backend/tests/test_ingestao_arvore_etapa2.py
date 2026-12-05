@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from ipsis.domain import BlocoAlteracao, Dispositivo, StatusDispositivo
+from ipsis.domain import AmendmentBlock, Provision, ProvisionStatus
 from ipsis.ingestion.arvore_normas import conferir_metadados, converter_arvore, limpar_texto
 from ipsis.ingestion.catalogo import CATALOGO
 from ipsis.ingestion.common import ResultadoConversao
@@ -46,7 +46,7 @@ def resultados(recortes: dict[str, dict[str, Any]]) -> dict[str, ResultadoConver
 
 
 @pytest.fixture(scope="module")
-def por_id(resultados: dict[str, ResultadoConversao]) -> dict[str, Dispositivo]:
+def por_id(resultados: dict[str, ResultadoConversao]) -> dict[str, Provision]:
     return {d.id: d for r in resultados.values() for d in r.dispositivos}
 
 
@@ -118,30 +118,30 @@ def test_rn107_historico_com_versao_que_nao_da_redacao_vira_erro() -> None:
 def test_rn106_supressao_por_emenda_e_revogado_com_a_norma(
     recortes: dict[str, dict[str, Any]],
     resultados: dict[str, ResultadoConversao],
-    por_id: dict[str, Dispositivo],
+    por_id: dict[str, Provision],
 ) -> None:
     d = por_id["CF:art40.inc1"]
     supressao = _versao_do_tipo(recortes["CF"], "art40_cpt_inc1", "Suppression_Version")
-    assert d.status is StatusDispositivo.REVOGADO
+    assert d.status is ProvisionStatus.REPEALED
     assert d.revogado_por == supressao["legislationConsolidates"]["name"]
     assert "art40_cpt_inc1" in resultados["CF"].relatorio.supressoes_fora_de_mp
 
 
 def test_rn106_supressao_por_lei_e_revogado_com_a_norma(
-    recortes: dict[str, dict[str, Any]], por_id: dict[str, Dispositivo]
+    recortes: dict[str, dict[str, Any]], por_id: dict[str, Provision]
 ) -> None:
     d = por_id["CPC:art1042.par1.inc2.alia"]
     supressao = _versao_do_tipo(recortes["CPC"], d.id_fonte, "Suppression_Version")
-    assert d.status is StatusDispositivo.REVOGADO
+    assert d.status is ProvisionStatus.REPEALED
     assert d.revogado_por == supressao["legislationConsolidates"]["name"]
 
 
 def test_rn106_supressao_de_aplicabilidade_mantem_vigente(
-    recortes: dict[str, dict[str, Any]], por_id: dict[str, Dispositivo]
+    recortes: dict[str, dict[str, Any]], por_id: dict[str, Provision]
 ) -> None:
     d = por_id["CPC:art833.inc10"]
     vigente = _versao_do_tipo(recortes["CPC"], d.id_fonte, "Applicability_Suppression_Version")
-    assert d.status is StatusDispositivo.VIGENTE
+    assert d.status is ProvisionStatus.IN_FORCE
     assert d.texto == limpar_texto(vigente["text"])
     assert d.alterado_por is None  # a supressão de aplicabilidade não dá redação
 
@@ -150,7 +150,7 @@ def test_rn106_supressao_de_aplicabilidade_mantem_vigente(
 
 
 def test_rn106_deslocado_fica_so_na_posicao_nova_e_e_contado(
-    resultados: dict[str, ResultadoConversao], por_id: dict[str, Dispositivo]
+    resultados: dict[str, ResultadoConversao], por_id: dict[str, Provision]
 ) -> None:
     rel = resultados["CF"].relatorio
     assert por_id["CF:art134"].id_fonte == "art134,emc-80-2014-06-04"
@@ -162,7 +162,7 @@ def test_rn106_deslocado_fica_so_na_posicao_nova_e_e_contado(
 
 
 def test_rn107_deslocamento_nao_conta_como_alteracao_e_mantem_historico(
-    recortes: dict[str, dict[str, Any]], por_id: dict[str, Dispositivo]
+    recortes: dict[str, dict[str, Any]], por_id: dict[str, Provision]
 ) -> None:
     cf = recortes["CF"]
     # § 2º foi incluído por emenda anterior ao deslocamento: vale a inclusão, não o deslocamento.
@@ -258,7 +258,7 @@ def test_rn106_posicao_antiga_com_descendente_nao_deslocado_vira_erro() -> None:
 def test_rn106_mp_repetida_pela_lei_de_conversao_fica_uma_vez(
     recortes: dict[str, dict[str, Any]],
     resultados: dict[str, ResultadoConversao],
-    por_id: dict[str, Dispositivo],
+    por_id: dict[str, Provision],
 ) -> None:
     d = por_id["LGPD:art55C.inc5B"]
     assert ",lei-" in d.id_fonte
@@ -314,7 +314,7 @@ def test_rn106_mp_repetida_com_texto_diferente_vira_erro() -> None:
 
 
 def test_rn107_veto_rejeitado_vale_a_lei_vetada(
-    recortes: dict[str, dict[str, Any]], por_id: dict[str, Dispositivo]
+    recortes: dict[str, dict[str, Any]], por_id: dict[str, Provision]
 ) -> None:
     lgpd = recortes["LGPD"]
     id_inc10 = "art52_cpt_inc10,lei-13853-2019-07-08"
@@ -322,7 +322,7 @@ def test_rn107_veto_rejeitado_vale_a_lei_vetada(
     rejeitado = _versao_do_tipo(lgpd, id_inc10, "Rejected_Veto_Version")
     for id_ in ("LGPD:art52.inc10", "LGPD:art52.par3"):
         d = por_id[id_]
-        assert d.status is StatusDispositivo.VIGENTE, id_
+        assert d.status is ProvisionStatus.IN_FORCE, id_
         assert (d.alterado_por, d.data_ultima_alteracao) == (norma, data), id_
     assert por_id["LGPD:art52.inc10"].texto == limpar_texto(rejeitado["text"])
 
@@ -340,7 +340,7 @@ def test_rn107_veto_rejeitado_sem_lei_identificavel_vira_erro() -> None:
 
 
 def test_rn107_retificacao_vale_a_norma_retificada(
-    recortes: dict[str, dict[str, Any]], por_id: dict[str, Dispositivo]
+    recortes: dict[str, dict[str, Any]], por_id: dict[str, Provision]
 ) -> None:
     cf = recortes["CF"]
     norma, data = _norma_e_data(_versao_do_tipo(cf, "art7_cpt_inc29", "Text_Change_Version"))
@@ -405,7 +405,7 @@ def test_rn105_bloco_de_alteracao_fica_fora_e_guardado_a_parte() -> None:
     ]
     assert r.relatorio.erros == []
     assert r.blocos == [
-        BlocoAlteracao(
+        AmendmentBlock(
             diploma_id="CC",
             dispositivo_id="CC:art2",
             id_fonte="art2_cpt_alt1",

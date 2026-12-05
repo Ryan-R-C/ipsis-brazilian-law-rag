@@ -9,12 +9,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from ipsis.base.lexml import DatasGuardadas, ResolverLexml, data_no_titulo, urn_norma
+from ipsis.base.lexml import LexmlResolver, StoredDates, date_in_title, norm_urn
 
 
 def test_rn107_urn_da_norma_alteradora() -> None:
-    assert urn_norma("lei", "3333", 2020) == "urn:lex:br:federal:lei:2020;3333"
-    assert urn_norma("medida.provisoria", "2180-35", 2001) == (
+    assert norm_urn("lei", "3333", 2020) == "urn:lex:br:federal:lei:2020;3333"
+    assert norm_urn("medida.provisoria", "2180-35", 2001) == (
         "urn:lex:br:federal:medida.provisoria:2001;2180-35"
     )
 
@@ -28,7 +28,7 @@ def test_rn107_urn_da_norma_alteradora() -> None:
     ],
 )
 def test_rn107_data_no_titulo_do_lexml(titulo: str, esperada: date) -> None:
-    assert data_no_titulo(titulo, "lei", "3333", 2020) == esperada
+    assert date_in_title(titulo, "lei", "3333", 2020) == esperada
 
 
 @pytest.mark.parametrize(
@@ -47,7 +47,7 @@ def test_rn107_data_no_titulo_do_lexml(titulo: str, esperada: date) -> None:
 def test_rn107_titulo_que_nao_confirma_a_norma_nao_da_data(
     titulo: str, tipo: str, numero: str, ano: int
 ) -> None:
-    assert data_no_titulo(titulo, tipo, numero, ano) is None
+    assert date_in_title(titulo, tipo, numero, ano) is None
 
 
 @pytest.mark.parametrize(
@@ -63,10 +63,10 @@ def test_rn107_titulo_que_nao_confirma_a_norma_nao_da_data(
     ],
 )
 def test_rn107_data_no_titulo_dos_outros_tipos(titulo: str, tipo: str, numero: str) -> None:
-    assert data_no_titulo(titulo, tipo, numero, 2020) == date(2020, 3, 4)
+    assert date_in_title(titulo, tipo, numero, 2020) == date(2020, 3, 4)
 
 
-def _resolver(respostas: list[tuple[int, str]]) -> tuple[ResolverLexml, list[str]]:
+def _resolver(respostas: list[tuple[int, str]]) -> tuple[LexmlResolver, list[str]]:
     pedidos: list[str] = []
     fila = list(respostas)
 
@@ -76,18 +76,18 @@ def _resolver(respostas: list[tuple[int, str]]) -> tuple[ResolverLexml, list[str
         return httpx.Response(status, text=f"<html><title>{titulo}</title></html>")
 
     cliente = httpx.Client(transport=httpx.MockTransport(tratar))
-    return ResolverLexml(cliente, esperas=(0, 0)), pedidos
+    return LexmlResolver(cliente, waits=(0, 0)), pedidos
 
 
 def test_rn107_datas_guardadas_consultam_uma_vez_e_reproduzem_sem_rede(tmp_path: Path) -> None:
     caminho = tmp_path / "datas.json"
     rede, pedidos = _resolver([(503, ""), (200, "Lei nº 3.333 de 04/03/2020 - x")])
-    datas = DatasGuardadas(caminho, rede)
+    datas = StoredDates(caminho, rede)
     assert datas("lei", "3333", 2020) == date(2020, 3, 4)
     assert datas("lei", "3333", 2020) == date(2020, 3, 4)
     assert len(pedidos) == 2  # um 503 e a nova tentativa; a segunda chamada não vai à rede
-    datas.gravar()
-    sem_rede = DatasGuardadas(caminho, None)
+    datas.save()
+    sem_rede = StoredDates(caminho, None)
     assert sem_rede("lei", "3333", 2020) == date(2020, 3, 4)
     assert sem_rede("lei", "4444", 2020) is None  # sem rede e sem resposta guardada
 
@@ -95,11 +95,11 @@ def test_rn107_datas_guardadas_consultam_uma_vez_e_reproduzem_sem_rede(tmp_path:
 def test_rn107_datas_lexml_indisponivel_nao_guarda_nada(tmp_path: Path) -> None:
     caminho = tmp_path / "datas.json"
     rede, _ = _resolver([(503, ""), (503, ""), (503, "")])
-    datas = DatasGuardadas(caminho, rede)
+    datas = StoredDates(caminho, rede)
     assert datas("lei", "3333", 2020) is None
-    assert datas.falhas == 1
-    datas.gravar()
-    assert DatasGuardadas(caminho, None).respostas == {}
+    assert datas.failures == 1
+    datas.save()
+    assert StoredDates(caminho, None).answers == {}
 
 
 def test_rn107_resposta_que_nao_confirma_a_norma_nao_e_guardada(tmp_path: Path) -> None:
@@ -107,17 +107,17 @@ def test_rn107_resposta_que_nao_confirma_a_norma_nao_e_guardada(tmp_path: Path) 
     próxima ingestão com rede consulta de novo (RN-109), por exemplo uma lei recém-indexada."""
     caminho = tmp_path / "datas.json"
     rede, pedidos = _resolver([(200, "Resolver de URN :: urn não encontrada")])
-    datas = DatasGuardadas(caminho, rede)
+    datas = StoredDates(caminho, rede)
     assert datas("lei", "3333", 2020) is None
     assert datas("lei", "3333", 2020) is None
-    assert len(pedidos) == 1 and datas.inconclusivas == 1
-    datas.gravar()
-    assert DatasGuardadas(caminho, None).respostas == {}
+    assert len(pedidos) == 1 and datas.inconclusive == 1
+    datas.save()
+    assert StoredDates(caminho, None).answers == {}
     rede2, _ = _resolver([(200, "Lei nº 3.333 de 04/03/2020 - x")])
-    assert DatasGuardadas(caminho, rede2)("lei", "3333", 2020) == date(2020, 3, 4)
+    assert StoredDates(caminho, rede2)("lei", "3333", 2020) == date(2020, 3, 4)
 
 
 def test_rn107_limite_de_requisicoes_tenta_de_novo(tmp_path: Path) -> None:
     rede, pedidos = _resolver([(429, ""), (200, "Lei nº 3.333 de 04/03/2020 - x")])
-    assert DatasGuardadas(tmp_path / "d.json", rede)("lei", "3333", 2020) == date(2020, 3, 4)
+    assert StoredDates(tmp_path / "d.json", rede)("lei", "3333", 2020) == date(2020, 3, 4)
     assert len(pedidos) == 2
