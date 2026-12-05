@@ -8,8 +8,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from ipsis.llm import Precos
-from ipsis.llm.provedores import provedor as llm_provider
+from ipsis.llm import Prices
+from ipsis.llm.providers import provider as llm_provider
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -24,7 +24,7 @@ DEFAULT_EMBEDDINGS = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v
 
 @dataclass(frozen=True, slots=True)
 class Environment:
-    llm_provider: str  # RN-702: name shown in the notice; picks the client (`llm.provedores`)
+    llm_provider: str  # RN-702: name shown in the notice; picks the client (`llm.providers`)
     llm_model: str = DEFAULT_MODEL
     llm_effort: str = "medium"
     llm_extraction_model: str = DEFAULT_MODEL
@@ -47,18 +47,18 @@ class Environment:
     llm_base_url: str | None = None  # another address for an OpenAI-compatible API
 
 
-def prices_by_model(env: Environment) -> dict[str, Precos]:
+def prices_by_model(env: Environment) -> dict[str, Prices]:
     """RN-706. Extraction uses the generation prices when the model is the same; another model
     needs its own, or using it turns the LLM off (unmeasured spending)."""
-    prices: dict[str, Precos] = {}
+    prices: dict[str, Prices] = {}
     if env.input_price_usd_mtok is not None and env.output_price_usd_mtok is not None:
-        prices[env.llm_model] = Precos(env.input_price_usd_mtok, env.output_price_usd_mtok)
+        prices[env.llm_model] = Prices(env.input_price_usd_mtok, env.output_price_usd_mtok)
     if (
         env.llm_extraction_model != env.llm_model
         and env.extraction_input_price_usd_mtok is not None
         and env.extraction_output_price_usd_mtok is not None
     ):
-        prices[env.llm_extraction_model] = Precos(
+        prices[env.llm_extraction_model] = Prices(
             env.extraction_input_price_usd_mtok, env.extraction_output_price_usd_mtok
         )
     return prices
@@ -66,7 +66,7 @@ def prices_by_model(env: Environment) -> dict[str, Precos]:
 
 def provider_key_env(env: Environment) -> str:
     """Name of the variable holding the provider's API key (kept only in .env)."""
-    return llm_provider(env.llm_provider).chave_env
+    return llm_provider(env.llm_provider).key_env
 
 
 def _flag(value: str | None, default: bool) -> bool:
@@ -104,23 +104,23 @@ def load_environment(env: Mapping[str, str] | None = None) -> Environment:
         p = llm_provider(name)
     except KeyError as exc:
         raise InvalidConfiguration(str(exc.args[0])) from exc
-    default = Environment(p.nome)
+    default = Environment(p.name)
     model = _text(e, "IPSIS_LLM_MODELO")
-    if not model and p.compativel_openai:
+    if not model and p.openai_compatible:
         # The default model is Anthropic's; other providers must choose one.
-        raise InvalidConfiguration(f"defina IPSIS_LLM_MODELO (provedor {p.nome})")
+        raise InvalidConfiguration(f"defina IPSIS_LLM_MODELO (provedor {p.name})")
     model = model or default.llm_model
     # Effort: Anthropic has defaults for generation and extraction; others only if set.
     default_effort = (
         ("", "")
-        if p.compativel_openai
+        if p.openai_compatible
         else (
             default.llm_effort,
             default.llm_extraction_effort,
         )
     )
     return Environment(
-        p.nome,
+        p.name,
         llm_model=model,
         llm_effort=_text(e, "IPSIS_LLM_ESFORCO") or default_effort[0],
         llm_extraction_model=_text(e, "IPSIS_LLM_MODELO_EXTRACAO") or model,

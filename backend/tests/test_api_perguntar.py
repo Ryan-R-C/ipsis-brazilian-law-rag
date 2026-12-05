@@ -20,9 +20,9 @@ from ipsis.api.reportes import Reportes
 from ipsis.citations.extracao import CitacaoLLM
 from ipsis.config import Config
 from ipsis.environment import Environment
-from ipsis.llm import Precos, Uso
-from ipsis.rag.assistente import Assistente
-from ipsis.rag.busca import BuscaHibrida
+from ipsis.llm import Prices, Usage
+from ipsis.rag.assistant import Assistant
+from ipsis.rag.search import HybridSearch
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
 from tests.conftest import ConsultaFalsa
@@ -32,7 +32,7 @@ from tests.test_validador_busca import ExtratorFalso
 
 DIA = date(2026, 12, 2)
 SENTINELA = "frase sentinela que nao pode aparecer em log"
-PRECOS = {"m": Precos(entrada_usd_mtok=4.0, saida_usd_mtok=20.0)}
+PRECOS = {"m": Prices(input_usd_mtok=4.0, output_usd_mtok=20.0)}
 
 
 def _contexto(
@@ -56,8 +56,8 @@ def _contexto(
         LimitePorIP(cfg.limite_requisicoes_por_ip_dia, lambda: DIA),
         Reportes(ambiente.reports_path),
         lambda: DIA,
-        assistente=Assistente(
-            validador, BuscaHibrida(indice), modelo, extrator, llm_disponivel=custo.disponivel
+        assistente=Assistant(
+            validador, HybridSearch(indice), modelo, extrator, llm_available=custo.disponivel
         ),
         custo=custo,
         extrator=extrator,
@@ -128,7 +128,7 @@ def test_rn706_teto_atingido_desliga_e_verificar_fica_so_com_regras(tmp_path: Pa
     v = cliente.post("/api/verificar", json={"texto": texto}).json()
     assert [c["metodo_extracao"] for c in v["citacoes"]] == ["LLM"]
     assert ctx.custo is not None
-    ctx.custo.registrar("m", Uso(10_000_000, 0))  # 40 dólares: passa do teto
+    ctx.custo.registrar("m", Usage(10_000_000, 0))  # 40 dólares: passa do teto
     v = cliente.post("/api/verificar", json={"texto": texto}).json()
     assert [c["estado"] for c in v["citacoes"]] == ["REFERENCIA_GENERICA"]  # só regras
     assert len(extrator.trechos) == 1

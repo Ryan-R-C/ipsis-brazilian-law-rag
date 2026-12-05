@@ -9,7 +9,7 @@ from ipsis.base.diplomas_rn import DIPLOMAS_REVOGADOS, RN_101_ORDER
 from ipsis.base.lexml import MemoizedNormLookup, NoNormLookup
 from ipsis.domain import EstadoCitacao, TipoDiploma
 from ipsis.environment import Environment, load_environment, prices_by_model
-from ipsis.llm import ClienteAnthropic
+from ipsis.llm import AnthropicClient
 from ipsis.validator.aplicacao import count_by_state
 from ipsis.validator.indice import IndiceBase
 
@@ -54,7 +54,7 @@ def test_assembly_builds_the_validator_and_the_provider_client(indice_base: Indi
     validator = build_validator(indice_base, NoNormLookup())
     assert validator.indice.diplomas
     client = create_llm_client(Environment("Anthropic"), extraction=True, meter=lambda m, u: None)
-    assert isinstance(client, ClienteAnthropic)
+    assert isinstance(client, AnthropicClient)
 
 
 def test_rn706_build_api_wires_one_meter_and_the_ceiling(tmp_path: Path, monkeypatch: Any) -> None:
@@ -77,11 +77,11 @@ def test_rn706_build_api_wires_one_meter_and_the_ceiling(tmp_path: Path, monkeyp
     build_api(env)
     (ctx,) = captured
     assistant = ctx.assistente
-    assert ctx.extrator is assistant.extrator
-    assert assistant.llm_disponivel == ctx.custo.disponivel
-    assert assistant.modelo._medidor == ctx.custo.registrar
-    assert assistant.extrator.modelo._medidor == ctx.custo.registrar
-    assert ctx.validador.busca is assistant.recuperador
+    assert ctx.extrator is assistant.extractor
+    assert assistant.llm_available == ctx.custo.disponivel
+    assert assistant.model._meter == ctx.custo.registrar
+    assert assistant.extractor.model._meter == ctx.custo.registrar
+    assert ctx.validador.busca is assistant.retriever
     assert isinstance(ctx.validador.consulta, NoNormLookup)
     assert ctx.hoje is today_in_brazil
 

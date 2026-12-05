@@ -11,7 +11,7 @@ import pytest
 from ipsis.api.esquemas import CitacaoSaida
 from ipsis.config import Config
 from ipsis.domain import EstadoCitacao
-from ipsis.llm.juiz import ESQUEMA, JuizPorLLM
+from ipsis.llm.judge import SCHEMA, LLMJudge
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.t8 import aplicar_t8
 from ipsis.validator.validador import Validador
@@ -101,21 +101,21 @@ class _ModeloJson:
         self.resposta = resposta
         self.pedidos: list[tuple[str, str, dict[str, Any]]] = []
 
-    def gerar(self, *_: Any) -> Any:
+    def generate(self, *_: Any) -> Any:
         raise AssertionError("não usado")
 
-    def gerar_json(self, sistema: str, texto: str, esquema: dict[str, Any]) -> Any:
+    def generate_json(self, sistema: str, texto: str, esquema: dict[str, Any]) -> Any:
         self.pedidos.append((sistema, texto, esquema))
         return self.resposta
 
 
 def test_rn408_juiz_por_llm_devolve_veredito() -> None:
     modelo = _ModeloJson({"veredito": "SUSTENTA", "justificativa": "ok"})
-    saida = JuizPorLLM(modelo).julgar("afirmação", "CC:art1", "texto oficial")
+    saida = LLMJudge(modelo).julgar("afirmação", "CC:art1", "texto oficial")
     assert saida == {"veredito": "SUSTENTA", "justificativa": "ok"}
     [(_, texto, esquema)] = modelo.pedidos
     assert "afirmação" in texto and "texto oficial" in texto and "art. 1º do CC" in texto
-    assert esquema is ESQUEMA
+    assert esquema is SCHEMA
 
 
 @pytest.mark.parametrize(
@@ -124,7 +124,7 @@ def test_rn408_juiz_por_llm_devolve_veredito() -> None:
 )
 def test_rn408_juiz_por_llm_recusa_formato_invalido(resposta: Any) -> None:
     with pytest.raises(ValueError):
-        JuizPorLLM(_ModeloJson(resposta)).julgar("a", "CC:art1", "t")
+        LLMJudge(_ModeloJson(resposta)).julgar("a", "CC:art1", "t")
 
 
 def test_rn408_sem_afirmacao_nao_chama_juiz(indice: IndiceBase) -> None:

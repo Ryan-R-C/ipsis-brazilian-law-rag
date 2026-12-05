@@ -9,11 +9,11 @@ from typing import Any
 import pytest
 
 from ipsis.environment import InvalidConfiguration, load_environment
-from ipsis.llm import RecusaDoModelo, RespostaIncompleta, Uso
-from ipsis.llm.compativel_openai import ClienteCompativelOpenAI
-from ipsis.llm.provedores import PROVEDORES, criar_cliente, provedor
+from ipsis.llm import IncompleteResponse, ModelRefusal, Usage
+from ipsis.llm.openai_compatible import OpenAICompatibleClient
+from ipsis.llm.providers import PROVIDERS, create_client, provider
 
-ESQUEMA = {
+SCHEMA = {
     "type": "object",
     "properties": {"x": {"type": "string"}},
     "required": ["x"],
@@ -43,14 +43,14 @@ class _SdkFalso:
 
 def _cliente(
     resposta: Any, id_provedor: str = "openai", esforco: str = ""
-) -> tuple[ClienteCompativelOpenAI, _SdkFalso, list[tuple[str, Uso]]]:
+) -> tuple[OpenAICompatibleClient, _SdkFalso, list[tuple[str, Usage]]]:
     sdk = _SdkFalso(resposta)
-    medidas: list[tuple[str, Uso]] = []
-    c = ClienteCompativelOpenAI(
-        PROVEDORES[id_provedor],
-        modelo="modelo-x",
-        esforco=esforco,
-        medidor=lambda m, u: medidas.append((m, u)),
+    medidas: list[tuple[str, Usage]] = []
+    c = OpenAICompatibleClient(
+        PROVIDERS[id_provedor],
+        model="modelo-x",
+        effort=esforco,
+        meter=lambda m, u: medidas.append((m, u)),
         sdk=sdk,
     )
     return c, sdk, medidas
@@ -66,8 +66,8 @@ def test_rn706_openai_streaming_devolve_o_texto_e_mede_o_uso() -> None:
     c, sdk, medidas = _cliente(
         _fluxo(_pedaco("Olá"), _pedaco(", mundo"), _pedaco(fim="stop"), uso=_uso(10, 4))
     )
-    assert "".join(c.gerar("sistema", [("user", "pergunta")])) == "Olá, mundo"
-    assert medidas == [("modelo-x", Uso(10, 4))]
+    assert "".join(c.generate("sistema", [("user", "pergunta")])) == "Olá, mundo"
+    assert medidas == [("modelo-x", Usage(10, 4))]
     pedido = sdk.pedidos[0]
     assert pedido["stream"] is True and pedido["stream_options"] == {"include_usage": True}
     assert pedido["messages"][0] == {"role": "system", "content": "sistema"}
@@ -76,43 +76,43 @@ def test_rn706_openai_streaming_devolve_o_texto_e_mede_o_uso() -> None:
 
 def test_openai_esforco_vai_so_quando_configurado() -> None:
     c, sdk, _ = _cliente(_fluxo(_pedaco("a", fim="stop"), uso=_uso(1, 1)), esforco="low")
-    list(c.gerar("s", [("user", "p")]))
+    list(c.generate("s", [("user", "p")]))
     assert sdk.pedidos[0]["reasoning_effort"] == "low"
 
 
 def test_kimi_usa_o_endereco_e_o_limite_da_moonshot() -> None:
-    kimi = PROVEDORES["kimi"]
+    kimi = PROVIDERS["kimi"]
     assert kimi.base_url and "moonshot" in kimi.base_url
     c, sdk, _ = _cliente(_fluxo(_pedaco("a", fim="stop"), uso=_uso(1, 1)), "kimi", esforco="low")
-    list(c.gerar("s", [("user", "p")]))
+    list(c.generate("s", [("user", "p")]))
     assert "max_tokens" in sdk.pedidos[0] and "reasoning_effort" not in sdk.pedidos[0]
 
 
 @pytest.mark.parametrize(
     ("pedacos", "erro"),
     [
-        ((_pedaco(recusa="não posso"),), RecusaDoModelo),
-        ((_pedaco("a"), _pedaco(fim="content_filter")), RecusaDoModelo),
-        ((_pedaco("a"), _pedaco(fim="length")), RespostaIncompleta),
+        ((_pedaco(recusa="não posso"),), ModelRefusal),
+        ((_pedaco("a"), _pedaco(fim="content_filter")), ModelRefusal),
+        ((_pedaco("a"), _pedaco(fim="length")), IncompleteResponse),
     ],
 )
 def test_recusa_e_corte_viram_os_erros_do_cliente(pedacos: tuple[NS, ...], erro: type) -> None:
     c, _, medidas = _cliente(_fluxo(*pedacos, uso=_uso(5, 5)))
     with pytest.raises(erro):
-        list(c.gerar("s", [("user", "p")]))
-    assert medidas == [("modelo-x", Uso(5, 5))]  # o uso é medido mesmo com erro
+        list(c.generate("s", [("user", "p")]))
+    assert medidas == [("modelo-x", Usage(5, 5))]  # o uso é medido mesmo com erro
 
 
 def test_rn706_fluxo_interrompido_conta_o_pior_caso() -> None:
     """Sem o uso final (o usuário fechou a página), conta a entrada estimada para cima (um token
     por caractere) e a saída máxima."""
     c, _, medidas = _cliente(_fluxo(_pedaco("a"), _pedaco("b")))
-    g = c.gerar("sis", [("user", "pergunta")])
+    g = c.generate("sis", [("user", "pergunta")])
     next(g)
     g.close()
     ((modelo, uso),) = medidas
-    assert modelo == "modelo-x" and uso.entrada >= len("sis") + len("pergunta")
-    assert uso.saida == c.max_tokens_geracao
+    assert modelo == "modelo-x" and uso.input >= len("sis") + len("pergunta")
+    assert uso.output == c.max_generation_tokens
 
 
 def _completo(texto: str | None, fim: str = "stop", recusa: str | None = None) -> NS:
@@ -122,28 +122,28 @@ def _completo(texto: str | None, fim: str = "stop", recusa: str | None = None) -
 
 def test_openai_json_com_esquema_estrito() -> None:
     c, sdk, medidas = _cliente(_completo('{"x": "y"}'))
-    assert c.gerar_json("s", "t", ESQUEMA) == {"x": "y"}
+    assert c.generate_json("s", "t", SCHEMA) == {"x": "y"}
     formato = sdk.pedidos[0]["response_format"]
     assert formato["type"] == "json_schema" and formato["json_schema"]["strict"] is True
-    assert formato["json_schema"]["schema"] == ESQUEMA
-    assert medidas == [("modelo-x", Uso(7, 3))]
+    assert formato["json_schema"]["schema"] == SCHEMA
+    assert medidas == [("modelo-x", Usage(7, 3))]
 
 
 def test_kimi_json_em_modo_objeto_com_o_esquema_no_sistema() -> None:
     """O modo JSON simples não garante o esquema: quem chama valida a resposta (extrator e juiz
     usam pydantic estrito; fora do formato, o trecho é ignorado, RN-208)."""
     c, sdk, _ = _cliente(_completo('{"x": "y"}'), "kimi")
-    assert c.gerar_json("s", "t", ESQUEMA) == {"x": "y"}
+    assert c.generate_json("s", "t", SCHEMA) == {"x": "y"}
     pedido = sdk.pedidos[0]
     assert pedido["response_format"] == {"type": "json_object"}
     assert '"required": ["x"]' in pedido["messages"][0]["content"]
 
 
 def test_json_recusado_ou_cortado() -> None:
-    with pytest.raises(RecusaDoModelo):
-        _cliente(_completo(None, recusa="não"))[0].gerar_json("s", "t", ESQUEMA)
-    with pytest.raises(RespostaIncompleta):
-        _cliente(_completo('{"x"', fim="length"))[0].gerar_json("s", "t", ESQUEMA)
+    with pytest.raises(ModelRefusal):
+        _cliente(_completo(None, recusa="não"))[0].generate_json("s", "t", SCHEMA)
+    with pytest.raises(IncompleteResponse):
+        _cliente(_completo('{"x"', fim="length"))[0].generate_json("s", "t", SCHEMA)
 
 
 @pytest.mark.parametrize(
@@ -151,7 +151,7 @@ def test_json_recusado_ou_cortado() -> None:
     [("Anthropic", "anthropic"), ("OpenAI", "openai"), ("kimi", "kimi"), ("Moonshot AI", "kimi")],
 )
 def test_provedor_pelo_nome_do_ambiente(nome: str, id_: str) -> None:
-    assert provedor(nome).id == id_
+    assert provider(nome).id == id_
 
 
 def test_provedor_desconhecido_nao_sobe() -> None:
@@ -169,11 +169,11 @@ def test_fora_da_anthropic_o_modelo_e_obrigatorio_e_o_esforco_opcional() -> None
 
 
 def test_criar_cliente_escolhe_a_classe_do_provedor() -> None:
-    from ipsis.llm import ClienteAnthropic
+    from ipsis.llm import AnthropicClient
 
-    def medidor(m: str, u: Uso) -> None:
+    def medidor(m: str, u: Usage) -> None:
         return None
 
-    assert isinstance(criar_cliente("Anthropic", "m", "low", medidor), ClienteAnthropic)
-    c = criar_cliente("OpenAI", "m", "", medidor)
-    assert isinstance(c, ClienteCompativelOpenAI) and c.provedor.id == "openai"
+    assert isinstance(create_client("Anthropic", "m", "low", medidor), AnthropicClient)
+    c = create_client("OpenAI", "m", "", medidor)
+    assert isinstance(c, OpenAICompatibleClient) and c.provider.id == "openai"

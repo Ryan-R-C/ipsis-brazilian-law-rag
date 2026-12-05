@@ -27,9 +27,9 @@ from avaliacao.linhas_de_base import (
 )
 from avaliacao.t8 import avaliar_t8
 from ipsis.config import Config
-from ipsis.llm import Mensagem, Precos, Uso
-from ipsis.rag.assistente import Assistente
-from ipsis.rag.busca import BuscaHibrida
+from ipsis.llm import Message, Prices, Usage
+from ipsis.rag.assistant import Assistant
+from ipsis.rag.search import HybridSearch
 from ipsis.validator.indice import IndiceBase
 from ipsis.validator.validador import Validador
 from tests.conftest import ConsultaFalsa
@@ -52,11 +52,11 @@ class ModeloFalso:
         self.medidor = medidor
         self.rag = rag
         self.falhar_em = falhar_em
-        self.chamadas: list[tuple[str, list[Mensagem]]] = []
+        self.chamadas: list[tuple[str, list[Message]]] = []
 
-    def gerar(self, sistema: str, mensagens: Sequence[Mensagem]) -> Iterator[str]:
+    def generate(self, sistema: str, mensagens: Sequence[Message]) -> Iterator[str]:
         self.chamadas.append((sistema, list(mensagens)))
-        self.medidor.registrar("m", Uso(1_000_000, 0))
+        self.medidor.registrar("m", Usage(1_000_000, 0))
         if self.falhar_em is not None and self.falhar_em in mensagens[0][1]:
             raise RuntimeError("falhou")
         if sistema == SISTEMA_SOZINHO:
@@ -64,7 +64,7 @@ class ModeloFalso:
         else:
             yield self.rag[0] if len(mensagens) == 1 else self.rag[1]
 
-    def gerar_json(self, sistema: str, texto: str, esquema: dict[str, Any]) -> Any:
+    def generate_json(self, sistema: str, texto: str, esquema: dict[str, Any]) -> Any:
         raise AssertionError("não usado")
 
 
@@ -74,10 +74,10 @@ def indice() -> IndiceBase:
 
 
 def _rodada(indice: IndiceBase, **kw: Any) -> tuple[Rodada, ModeloFalso]:
-    medidor = MedidorDeRodada({"m": Precos(2.0, 0.0)})
+    medidor = MedidorDeRodada({"m": Prices(2.0, 0.0)})
     modelo = ModeloFalso(medidor, **kw)
     validador = Validador(indice, ConsultaFalsa(None), Config())
-    assistente = Assistente(validador, BuscaHibrida(indice), modelo)
+    assistente = Assistant(validador, HybridSearch(indice), modelo)
     tempos = iter(float(i) for i in range(1000))
     return Rodada(assistente, medidor, relogio=lambda: next(tempos)), modelo
 

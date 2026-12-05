@@ -13,7 +13,7 @@ from ipsis.api.request_limits import refuse_over_limit
 from ipsis.api.serialization import VerificationSerializer
 from ipsis.api.textos import ERRO_PERGUNTAR, PERGUNTAR_DESLIGADO
 from ipsis.privacy import log_failure
-from ipsis.rag.assistente import Conferindo, Evento, Final, Regenerando, Resultado, Texto
+from ipsis.rag.assistant import Checking, Event, Final, Regenerating, Result, TextDelta
 from ipsis.validator.indice import IndiceBase
 
 log = logging.getLogger(__name__)
@@ -23,20 +23,20 @@ def _sse(kind: str, data: object) -> str:
     return f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-def _sse_event(ev: Evento, index: IndiceBase) -> str:
+def _sse_event(ev: Event, index: IndiceBase) -> str:
     """RN-606: one assistant event as an SSE message."""
-    if isinstance(ev, Texto):
-        return _sse("texto", {"versao": ev.versao, "delta": ev.delta})
-    if isinstance(ev, Conferindo):
-        return _sse("conferindo", {"versao": ev.versao, "trechos": ev.trechos})
-    if isinstance(ev, Resultado):
-        response = VerificationSerializer(index).response(ev.verificado).model_dump(mode="json")
-        data = {"versao": ev.versao, "texto": ev.texto, "resposta": response}
+    if isinstance(ev, TextDelta):
+        return _sse("texto", {"versao": ev.version, "delta": ev.delta})
+    if isinstance(ev, Checking):
+        return _sse("conferindo", {"versao": ev.version, "trechos": ev.spans})
+    if isinstance(ev, Result):
+        response = VerificationSerializer(index).response(ev.checked).model_dump(mode="json")
+        data = {"versao": ev.version, "texto": ev.text, "resposta": response}
         return _sse("resultado", data)
-    if isinstance(ev, Regenerando):
-        return _sse("regenerando", {"versao": ev.versao})
+    if isinstance(ev, Regenerating):
+        return _sse("regenerando", {"versao": ev.version})
     assert isinstance(ev, Final)
-    return _sse("final", {"versao": ev.versao})
+    return _sse("final", {"versao": ev.version})
 
 
 def build_router(ctx: Contexto) -> APIRouter:
@@ -56,7 +56,7 @@ def build_router(ctx: Contexto) -> APIRouter:
 
         def stream() -> Iterator[str]:
             try:
-                for ev in assistant.responder(pedido.pergunta):
+                for ev in assistant.answer(pedido.pergunta):
                     yield _sse_event(ev, ctx.validador.indice)
             except Exception as exc:
                 log_failure(log, "erro no Perguntar", exc, level=logging.ERROR)  # RN-701

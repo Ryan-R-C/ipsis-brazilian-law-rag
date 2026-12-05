@@ -107,3 +107,20 @@ Left as is: `avaliacao/rodar.py` now imports `ipsis.assembly`, which pulls `fast
 - Review (revisor-rn): nothing blocking. Applied: the scan also requires a constant `what` in `log_failure`, catches any logger name (`_log`, `self.logger`, `getLogger(...)`), `.log(...)`, `stack_info`, and `info`/`debug` with non-constant arguments, with a test that each pattern is flagged; `indice_base` checks at teardown that no test changed it; the `indice_real` alias was removed.
 - Not covered by the scan: `print`, `warnings.warn` and exception messages. Today no log records a message and the API answers with fixed texts.
 - Left for phase 8: the fake repository `_repo` and the `F_*` constants still live in `test_validador.py` and are imported by other test files.
+
+## Phase 8a: `llm/` and `rag/` in English (05/12/2026)
+
+Phase 8 is split into one PR per package group, in order: rag+llm, domain+base, citations, validator, ingestion, api, avaliacao, tests, frontend (user decision). Scope: names, not fields. Classes, functions, modules and variables become English; dataclass fields that are JSON keys in `dados/`, API JSON fields and `resumo.json` keys stay.
+
+- Modules: `llm/cliente.py` → `client.py`, `provedores.py` → `providers.py`, `compativel_openai.py` → `openai_compatible.py`, `extrator.py` → `extractor.py`, `juiz.py` → `judge.py`; `rag/assistente.py` → `assistant.py`, `busca.py` → `search.py`.
+- Names: `ModeloDeTexto` → `TextModel` (`generate`, `generate_json`), `ClienteAnthropic` → `AnthropicClient`, `ClienteCompativelOpenAI` → `OpenAICompatibleClient`, `Precos`/`Uso`/`Medidor` → `Prices`/`Usage`/`Meter`, `ExtratorPorLLM` → `LLMExtractor`, `JuizPorLLM` → `LLMJudge`, `Assistente` → `Assistant` (`answer`, `draft`), `BuscaHibrida` → `HybridSearch` (`retrieve`), events `TextDelta`, `Checking`, `Result`, `Regenerating`, `Final`.
+- Kept on purpose:
+  - every prompt sent to the LLM, the JSON schema keys and the `json_schema` name;
+  - the SSE event names and JSON keys (`versao`, `delta`, `trechos`, `texto`, `resposta`); `api/routes/ask.py` maps the English fields to them explicitly;
+  - protocol methods owned by untranslated packages: `extrair` (`ExtratorLLM`, citations), `julgar` (`JuizT8`, validator), `buscar` (`BuscaAfirmacao`, validator). They change with their owners in 8c and 8d;
+  - the judge's result keys `veredito` and `justificativa` (read by the T8 evaluation);
+  - the embeddings cache file name and hash inputs, so existing caches stay valid;
+  - log messages (RN-701 constants) and the provider error text, which can reach the user.
+- Tests keep their Portuguese names until phase 8h; only the imported names and attributes changed.
+- Safety net: 832 tests, ruff, mypy; evaluation 440/440, 75 corrections, 0 wrongful, `resumo.json` unchanged; OpenAPI unchanged (`check:api`); API smoke test with `/api/base`, `/api/verificar` and `/api/perguntar` (503 without ceiling).
+
