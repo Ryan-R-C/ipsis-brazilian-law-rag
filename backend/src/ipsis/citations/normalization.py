@@ -1,35 +1,36 @@
-"""Normalização de citações (RN-301 a RN-305)."""
+"""Citation normalization (RN-301 to RN-305)."""
 
 from dataclasses import dataclass, replace
 from datetime import date
 
-from ipsis.citations.diplomas import NormaEscrita, resolver_diploma
-from ipsis.citations.dispositivos import LeitorDeDispositivo, segmentos
-from ipsis.citations.texto import dobrar
+from ipsis.citations.provisions import ProvisionReader, segments
+from ipsis.citations.statutes import WrittenNorm, resolve_statute
+from ipsis.citations.text import fold
 from ipsis.clock import today_in_brazil
 from ipsis.domain import Citation, CitationType
 
-__all__ = ["CitacaoNormalizada", "NormaEscrita", "ler_dispositivo", "normalizar"]
+__all__ = ["NormalizedCitation", "WrittenNorm", "normalize_citation", "read_provision"]
 
 
 @dataclass(frozen=True, slots=True)
-class CitacaoNormalizada:
-    """Citação com diploma resolvido e ID canônico. Tipo extra (a seção 4 é contrato mínimo):
-    traz o que o validador precisa para os passos 1, 3a e o T2 de romano inválido (RN-402)."""
+class NormalizedCitation:
+    """A citation with its statute resolved and its canonical ID. An extra type (section 4 is a
+    minimum contract): it carries what the validator needs for steps 1 and 3a and for the T2 of
+    an invalid Roman numeral (RN-402)."""
 
     citacao: Citation
-    diploma_id: str | None = None  # RN-301: resolvido pelo dicionário ou por tipo+número+ano
-    norma: NormaEscrita | None = None  # escrita por número, sem diploma das RN-101/102
-    apelido_desconhecido: bool = False  # RN-402, passo 1d
-    diplomas_possiveis: tuple[str, ...] = ()  # RN-402, passo 1e
-    caminho: str | None = None  # ID canônico sem o diploma (RN-303)
-    caminho_alternativo: str | None = None  # leitura no nível correto (RN-305)
+    diploma_id: str | None = None  # RN-301: resolved by the dictionary or by type+number+year
+    norma: WrittenNorm | None = None  # written by number, without an RN-101/102 statute
+    apelido_desconhecido: bool = False  # RN-402, step 1d
+    diplomas_possiveis: tuple[str, ...] = ()  # RN-402, step 1e
+    caminho: str | None = None  # canonical ID without the statute (RN-303)
+    caminho_alternativo: str | None = None  # reading at the correct level (RN-305)
     hierarquia_impossivel: bool = False  # RN-305
-    romano_invalido: bool = False  # RN-304: a citação recebe T2
-    # Dispositivo escrito que não se lê como um dispositivo (ex.: vindo do LLM): na dúvida,
-    # DIVERGENTE (RN-503). A extração por regra não produz esse caso.
+    romano_invalido: bool = False  # RN-304: the citation gets T2
+    # Written provision that does not read as a provision (e.g. from the LLM): in doubt,
+    # DIVERGENTE (RN-503). The rule extraction does not produce this case.
     dispositivo_ilegivel: bool = False
-    # RN-302 v1.6: sufixo encadeado ("art. 359-M-A"), sem ID na RN-303 (RN-402: FORA_DA_BASE).
+    # RN-302 v1.6: chained suffix ("art. 359-M-A"), with no RN-303 ID (RN-402: FORA_DA_BASE).
     sufixo_encadeado: bool = False
 
     @property
@@ -45,43 +46,43 @@ class CitacaoNormalizada:
         return f"{self.diploma_id}:{self.caminho_alternativo}"
 
 
-def ler_dispositivo(escrito: str) -> tuple[str | None, str | None, bool, bool, bool] | None:
-    """Lê um `dispositivo_escrito` de um só dispositivo. Devolve (caminho, alternativo,
-    hierarquia impossível, romano inválido, sufixo encadeado), ou None se não for um
-    dispositivo reconhecível."""
-    texto = escrito.strip()
-    leitor = LeitorDeDispositivo(dobrar(texto), texto)
-    cadeia = leitor.cadeia(0, len(texto))
-    if cadeia is None or cadeia.fim != len(texto):
+def read_provision(written: str) -> tuple[str | None, str | None, bool, bool, bool] | None:
+    """Reads a `dispositivo_escrito` of a single provision. Returns (path, alternative,
+    impossible hierarchy, invalid Roman numeral, chained suffix), or None if it is not a
+    recognizable provision."""
+    text = written.strip()
+    reader = ProvisionReader(fold(text), text)
+    chain = reader.chain(0, len(text))
+    if chain is None or chain.fim != len(text):
         return None
-    caminhos = cadeia.caminhos(max_intervalo=1)
-    if len(caminhos) != 1:
+    paths = chain.paths(max_intervalo=1)
+    if len(paths) != 1:
         return None
-    s = segmentos(caminhos[0])
+    s = segments(paths[0])
     return s.caminho, s.alternativo, s.hierarquia_impossivel, s.romano_invalido, s.sufixo_encadeado
 
 
-def normalizar(citacao: Citation, *, hoje: date | None = None) -> CitacaoNormalizada:
-    """RN-301 a RN-305."""
-    d = resolver_diploma(citacao.diploma_escrito, hoje or today_in_brazil())
-    base = CitacaoNormalizada(
-        citacao,
+def normalize_citation(citation: Citation, *, today: date | None = None) -> NormalizedCitation:
+    """RN-301 to RN-305."""
+    d = resolve_statute(citation.diploma_escrito, today or today_in_brazil())
+    base = NormalizedCitation(
+        citation,
         diploma_id=d.diploma_id,
         norma=d.norma,
         apelido_desconhecido=d.apelido_desconhecido,
         diplomas_possiveis=d.diplomas_possiveis,
     )
-    if citacao.tipo is CitationType.GENERIC or citacao.dispositivo_escrito is None:
+    if citation.tipo is CitationType.GENERIC or citation.dispositivo_escrito is None:
         return base
-    lido = ler_dispositivo(citacao.dispositivo_escrito)
-    if lido is None:
+    parsed = read_provision(citation.dispositivo_escrito)
+    if parsed is None:
         return replace(base, dispositivo_ilegivel=True)
-    caminho, alternativo, impossivel, invalido, encadeado = lido
+    path, alternative, impossible, invalid, chained = parsed
     return replace(
         base,
-        caminho=caminho,
-        caminho_alternativo=alternativo,
-        hierarquia_impossivel=impossivel,
-        romano_invalido=invalido,
-        sufixo_encadeado=encadeado,
+        caminho=path,
+        caminho_alternativo=alternative,
+        hierarquia_impossivel=impossible,
+        romano_invalido=invalid,
+        sufixo_encadeado=chained,
     )

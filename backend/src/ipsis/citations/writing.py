@@ -1,49 +1,47 @@
-"""Do ID canônico (RN-303) à citação escrita, para o `novo` das correções (RN-502).
+"""From the canonical ID (RN-303) to the written citation, for the `novo` of corrections (RN-502).
 
-Forma descendente ("inciso LXXVIII do art. 5º da CF"), que a extração lê de volta ao mesmo ID.
+Descending form ("inciso LXXVIII do art. 5º da CF"), which the extraction reads back to the same ID.
 """
 
 import re
 
-from ipsis.citations.numeros import para_romano
+from ipsis.citations.numerals import to_roman
 
-_SEGMENTO = re.compile(r"(art|par|inc|ali|item)(\d+|unico|[a-z])([A-Z]?)$")
-_FEMININOS = {"CF", "CLT", "LGPD"}
-# O ID dos diplomas da RN-102 não é apelido da RN-110; a forma escrita usa um que é.
-_ESCRITA = {"CC_1916": "CC/1916", "CPC_1973": "CPC/1973"}
+_SEGMENT = re.compile(r"(art|par|inc|ali|item)(\d+|unico|[a-z])([A-Z]?)$")
+_FEMININE = {"CF", "CLT", "LGPD"}
+# The ID of the RN-102 statutes is not an RN-110 alias; the written form uses one that is.
+_WRITTEN_FORM = {"CC_1916": "CC/1916", "CPC_1973": "CPC/1973"}
 
 
-def _numero(n: int) -> str:
-    """RN-302: ordinal até o nono, cardinal com ponto de milhar depois."""
+def _number(n: int) -> str:
+    """RN-302: ordinal up to the ninth, cardinal with a thousands dot after that."""
     return f"{n}º" if n < 10 else f"{n:,}".replace(",", ".")
 
 
-def escrever_id(dispositivo_id: str) -> str:
-    """RN-303 → forma escrita: "§ 4º do art. 745 do CPC"."""
-    diploma, caminho = dispositivo_id.split(":", 1)
-    partes: list[str] = []
-    segmentos = caminho.split(".")
-    for i, seg in enumerate(segmentos):
+def write_id(provision_id: str) -> str:
+    """RN-303 → written form: "§ 4º do art. 745 do CPC"."""
+    statute, path = provision_id.split(":", 1)
+    parts: list[str] = []
+    segments = path.split(".")
+    for i, seg in enumerate(segments):
         if seg == "cpt":
-            if i == len(segmentos) - 1:
-                partes.append("caput")
+            if i == len(segments) - 1:
+                parts.append("caput")
             continue
-        m = _SEGMENTO.match(seg)
+        m = _SEGMENT.match(seg)
         if m is None:
-            raise ValueError(dispositivo_id)
-        nivel, valor, letra = m[1], m[2], m[3]
-        suf = f"-{letra}" if letra else ""
-        if nivel == "art":
-            partes.append(f"art. {_numero(int(valor))}{suf}")
-        elif nivel == "par":
-            partes.append(
-                "parágrafo único" if valor == "unico" else f"§ {_numero(int(valor))}{suf}"
-            )
-        elif nivel == "inc":
-            partes.append(f"inciso {para_romano(int(valor))}{suf}")
-        elif nivel == "ali":
-            partes.append(f"alínea {valor}")
+            raise ValueError(provision_id)
+        level, value, letter = m[1], m[2], m[3]
+        suf = f"-{letter}" if letter else ""
+        if level == "art":
+            parts.append(f"art. {_number(int(value))}{suf}")
+        elif level == "par":
+            parts.append("parágrafo único" if value == "unico" else f"§ {_number(int(value))}{suf}")
+        elif level == "inc":
+            parts.append(f"inciso {to_roman(int(value))}{suf}")
+        elif level == "ali":
+            parts.append(f"alínea {value}")
         else:
-            partes.append(f"item {int(valor)}")
-    preposicao = "da" if diploma in _FEMININOS else "do"
-    return " do ".join(reversed(partes)) + f" {preposicao} {_ESCRITA.get(diploma, diploma)}"
+            parts.append(f"item {int(value)}")
+    preposition = "da" if statute in _FEMININE else "do"
+    return " do ".join(reversed(parts)) + f" {preposition} {_WRITTEN_FORM.get(statute, statute)}"

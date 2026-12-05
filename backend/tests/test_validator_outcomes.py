@@ -3,7 +3,7 @@
 Synthetic citation (no law text, RN-806); the provision IDs are placeholders.
 """
 
-from ipsis.citations.escrita import escrever_id
+from ipsis.citations.writing import write_id
 from ipsis.domain import (
     Citation,
     CitationState,
@@ -53,7 +53,7 @@ def test_rn503_demoted_correction_keeps_errors_and_targets_the_candidate() -> No
     assert r.avisos == (
         ValidationWarning.REDACAO_ALTERADA,
     )  # ALTERACAO_RECENTE only on CONFERIDA/CORRIGIDA
-    assert r.explicacao == explicar(Motivo.CORRECAO_NAO_APLICAVEL, novo=escrever_id(TARGET))
+    assert r.explicacao == explicar(Motivo.CORRECAO_NAO_APLICAVEL, novo=write_id(TARGET))
 
 
 def test_rn503_demoted_correction_uses_the_given_new_text_and_candidate_limit() -> None:

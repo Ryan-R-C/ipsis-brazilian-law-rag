@@ -1,11 +1,11 @@
-"""Números de dispositivos e anos (RN-205, RN-302, RN-304)."""
+"""Numbers of provisions and years (RN-205, RN-302, RN-304)."""
 
 import re
 from datetime import date
 
-_ROMANO_VALIDO = re.compile(r"^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
-_VALORES = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
-_SIMBOLOS = (
+_VALID_ROMAN = re.compile(r"^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
+_VALUES = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+_SYMBOLS = (
     (1000, "M"),
     (900, "CM"),
     (500, "D"),
@@ -22,45 +22,45 @@ _SIMBOLOS = (
 )
 
 
-def numero_legal(escrito: str) -> int:
-    """RN-302: "1º" a "9º" valem 1 a 9; o ponto de milhar é removido ("1.015" → 1015)."""
-    return int(re.sub(r"[^\d]", "", escrito))
+def legal_number(written: str) -> int:
+    """RN-302: "1º" to "9º" are 1 to 9; the thousands dot is removed ("1.015" → 1015)."""
+    return int(re.sub(r"[^\d]", "", written))
 
 
-def de_romano(escrito: str) -> int | None:
-    """RN-304: converte o romano para arábico; None se o romano for inválido."""
-    r = escrito.upper()
-    if not r or not _ROMANO_VALIDO.match(r):
+def from_roman(written: str) -> int | None:
+    """RN-304: converts the Roman numeral to Arabic; None if the numeral is invalid."""
+    r = written.upper()
+    if not r or not _VALID_ROMAN.match(r):
         return None
     total = 0
     for i, c in enumerate(r):
-        v = _VALORES[c]
-        total += -v if i + 1 < len(r) and _VALORES[r[i + 1]] > v else v
+        v = _VALUES[c]
+        total += -v if i + 1 < len(r) and _VALUES[r[i + 1]] > v else v
     return total
 
 
-def para_romano(n: int) -> str:
-    """Inverso de `de_romano` (para escrever itens expandidos de intervalo, RN-203)."""
+def to_roman(n: int) -> str:
+    """Inverse of `from_roman` (to write the expanded items of a range, RN-203)."""
     if n <= 0:
         raise ValueError(n)
-    partes = []
-    for valor, simbolo in _SIMBOLOS:
-        q, n = divmod(n, valor)
-        partes.append(simbolo * q)
-    return "".join(partes)
+    parts = []
+    for value, symbol in _SYMBOLS:
+        q, n = divmod(n, value)
+        parts.append(symbol * q)
+    return "".join(parts)
 
 
-def ano_completo(escrito: str, hoje: date) -> int:
-    """RN-205: "aa" vira 20aa quando aa ≤ (ano atual mod 100); caso contrário, 19aa."""
-    if len(escrito) != 2:
-        return int(escrito)
-    aa = int(escrito)
-    return 2000 + aa if aa <= hoje.year % 100 else 1900 + aa
+def full_year(written: str, today: date) -> int:
+    """RN-205: "aa" becomes 20aa when aa ≤ (current year mod 100); otherwise, 19aa."""
+    if len(written) != 2:
+        return int(written)
+    aa = int(written)
+    return 2000 + aa if aa <= today.year % 100 else 1900 + aa
 
 
-# --- Números escritos num trecho (trava da extração por LLM, RN-208) ---------------------------
+# --- Numbers written in a span (guard of the LLM extraction, RN-208) ----------------------------
 
-_EXTENSO = {
+_SPELLED_OUT = {
     "um": 1, "uma": 1, "primeiro": 1, "primeira": 1,
     "dois": 2, "duas": 2, "segundo": 2, "segunda": 2,
     "tres": 3, "terceiro": 3, "terceira": 3,
@@ -87,37 +87,37 @@ _EXTENSO = {
     "seiscentos": 600, "sexcentesimo": 600, "setecentos": 700, "septingentesimo": 700,
     "oitocentos": 800, "octingentesimo": 800, "novecentos": 900, "nongentesimo": 900,
 }  # fmt: skip
-_MIL = {"mil", "milesimo", "milesima"}
-_PALAVRA = re.compile(r"\w+")
+_THOUSAND = {"mil", "milesimo", "milesima"}
+_WORD = re.compile(r"\w+")
 
 
-def numeros_escritos(original: str, dobrado: str) -> set[int]:
-    """Números que aparecem num trecho: em algarismos (com ponto de milhar), em romanos
-    maiúsculos e por extenso, cardinais ou ordinais ("mil e quinze", "vigésimo primeiro").
-    `dobrado` é o trecho em minúsculas e sem acentos."""
-    saida = {numero_legal(m[0]) for m in re.finditer(r"\d{1,3}(?:\.\d{3})+|\d+", dobrado)}
+def written_numbers(original: str, folded: str) -> set[int]:
+    """Numbers that appear in a span: in digits (with a thousands dot), in uppercase Roman
+    numerals and spelled out, cardinal or ordinal ("mil e quinze", "vigésimo primeiro").
+    `folded` is the span in lowercase and without accents."""
+    out = {legal_number(m[0]) for m in re.finditer(r"\d{1,3}(?:\.\d{3})+|\d+", folded)}
     for m in re.finditer(r"\b[IVXLCDM]+\b", original):
-        n = de_romano(m[0])
+        n = from_roman(m[0])
         if n is not None:
-            saida.add(n)
-    total = atual = 0
-    em_numero = False
-    for m in _PALAVRA.finditer(dobrado):
+            out.add(n)
+    total = current = 0
+    as_number = False
+    for m in _WORD.finditer(folded):
         w = m[0]
-        if w in _EXTENSO:
-            atual += _EXTENSO[w]
-            em_numero = True
-        elif w in _MIL:
-            total += (atual or 1) * 1000
-            atual = 0
-            em_numero = True
-        elif w == "e" and em_numero:
+        if w in _SPELLED_OUT:
+            current += _SPELLED_OUT[w]
+            as_number = True
+        elif w in _THOUSAND:
+            total += (current or 1) * 1000
+            current = 0
+            as_number = True
+        elif w == "e" and as_number:
             continue
         else:
-            if em_numero:
-                saida.add(total + atual)
-            total = atual = 0
-            em_numero = False
-    if em_numero:
-        saida.add(total + atual)
-    return saida
+            if as_number:
+                out.add(total + current)
+            total = current = 0
+            as_number = False
+    if as_number:
+        out.add(total + current)
+    return out

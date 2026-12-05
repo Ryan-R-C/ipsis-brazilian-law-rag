@@ -1,10 +1,11 @@
-"""Menções a diploma no texto (RN-202, RN-207) e resolução do diploma (RN-110, RN-205, RN-301).
+"""Statute mentions in the text (RN-202, RN-207) and statute resolution (RN-110, RN-205, RN-301).
 
-Três formas de menção:
-- apelido do dicionário fechado (RN-110), comparado sem caixa e sem acentos;
-- norma por tipo + número (+ ano): "Lei 8.078/90", "DL 5.452/43", "Lei Complementar nº 95/98";
-- diploma fora do dicionário: nome de norma com maiúscula ("Decreto nº 9.580/2018", "Estatuto do
-  Idoso") ou, junto de um dispositivo, uma sigla ("LINDB"). Não é resolvido (RN-402, passo 1d).
+Three forms of mention:
+- an alias from the closed dictionary (RN-110), compared ignoring case and accents;
+- a norm by type + number (+ year): "Lei 8.078/90", "DL 5.452/43", "Lei Complementar nº 95/98";
+- a statute outside the dictionary: a norm name with a capital letter ("Decreto nº 9.580/2018",
+  "Estatuto do Idoso") or, next to a provision, an acronym ("LINDB"). It is not resolved (RN-402,
+  step 1d).
 """
 
 import re
@@ -14,35 +15,37 @@ from enum import StrEnum
 
 from ipsis.base.aliases import ALIASES, normalize_name, resolve_alias, statute_expressions
 from ipsis.base.rn_statutes import statutes_by_number
-from ipsis.citations.numeros import ano_completo
-from ipsis.citations.texto import dobrar
+from ipsis.citations.numerals import full_year
+from ipsis.citations.text import fold
 from ipsis.domain import StatuteType
 
 
-class TipoMencao(StrEnum):
-    APELIDO = "APELIDO"
-    NUMERO = "NUMERO"
-    DESCONHECIDO = "DESCONHECIDO"
+class MentionType(StrEnum):
+    """How the statute is written. The values are internal."""
+
+    ALIAS = "APELIDO"
+    NUMBER = "NUMERO"
+    UNKNOWN = "DESCONHECIDO"
 
 
 @dataclass(frozen=True, slots=True)
-class Mencao:
+class Mention:
     inicio: int
     fim: int
-    tipo: TipoMencao
+    tipo: MentionType
 
 
-# --- Norma por número (sobre o texto dobrado) ---------------------------------------------------
+# --- Norm by number (over the folded text) -------------------------------------------------------
 
-_MESES = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro"
-_NORMA = re.compile(
+_MONTHS = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro"
+_NORM = re.compile(
     r"(?<![a-z0-9])(?P<tipo>lei\s+complementar|lc|decreto[\s-]+lei|del|dl|lei)\.?\s*"
     r"(?:n(?:[º°o]|\.\s*[º°o]?|ro\.?|umero)?\s*\.?\s*)?"
     r"(?P<num>\d{1,3}(?:\.\d{3})+|\d+)(?![\d.]\d)"
     r"(?:\s*/\s*(?P<aa>\d{4}|\d{2})(?!\d)"
-    rf"|,?\s+de\s+(?:\d{{1,2}}\s?[º°o]?\s+de\s+(?:{_MESES})\s+de\s+)?(?P<ano>\d{{4}})(?!\d))?"
+    rf"|,?\s+de\s+(?:\d{{1,2}}\s?[º°o]?\s+de\s+(?:{_MONTHS})\s+de\s+)?(?P<ano>\d{{4}})(?!\d))?"
 )
-_TIPO_NORMA = {
+_NORM_TYPES = {
     "lei": StatuteType.LAW,
     "lc": StatuteType.COMPLEMENTARY_LAW,
     "del": StatuteType.DECREE_LAW,
@@ -50,34 +53,34 @@ _TIPO_NORMA = {
 }
 
 
-def _tipo_norma(escrito: str) -> StatuteType:
-    t = re.sub(r"[\s-]+", " ", escrito)
+def _norm_type(written: str) -> StatuteType:
+    t = re.sub(r"[\s-]+", " ", written)
     if t == "lei complementar":
         return StatuteType.COMPLEMENTARY_LAW
     if t == "decreto lei":
         return StatuteType.DECREE_LAW
-    return _TIPO_NORMA[t]
+    return _NORM_TYPES[t]
 
 
-# --- Apelidos (RN-110) ----------------------------------------------------------------------------
+# --- Aliases (RN-110) -----------------------------------------------------------------------------
 
-_APELIDO = re.compile(
+_ALIAS = re.compile(
     r"(?<![a-z0-9/])(?:"
     + "|".join(re.escape(a).replace(r"\ ", r"\s+") for a in sorted(ALIASES, key=len, reverse=True))
     + r")(?![a-z0-9])"
 )
-# Apelidos em sigla na RN-110 ("CF", "CPC/15", "NCPC"): só valem escritos em maiúsculas.
-_SIGLAS = frozenset(
+# Acronym aliases in RN-110 ("CF", "CPC/15", "NCPC"): they only count written in capitals.
+_ACRONYMS = frozenset(
     normalize_name(e)
     for d in set(ALIASES.values())
     for e in statute_expressions(d)
     if e == e.upper()
 )
-# Apelido com ano ou número que o dicionário não tem ("CF/1988", "CPC de 1939"): fora dele.
-_EXTENSAO = re.compile(r"\s*/\s*\d{2,4}(?!\d)|\s+de\s+\d{4}(?!\d)")
-# Qualificador depois do nome, que o faz outro diploma ("Código Civil antigo", "Constituição
-# paulista", "Código Penal militar"): fora do dicionário (RN-110; RN-402, passo 1d).
-_QUALIFICADORES = (
+# An alias with a year or number the dictionary lacks ("CF/1988", "CPC de 1939"): outside it.
+_EXTENSION = re.compile(r"\s*/\s*\d{2,4}(?!\d)|\s+de\s+\d{4}(?!\d)")
+# A qualifier after the name that makes it another statute ("Código Civil antigo", "Constituição
+# paulista", "Código Penal militar"): outside the dictionary (RN-110; RN-402, step 1d).
+_QUALIFIERS = (
     r"antig[oa]s?|anterior(?:es)?|revogad[oa]s?|velh[oa]s?|estadua(?:l|is)|municipa(?:l|is)"
     r"|distrita(?:l|is)|militar(?:es)?|estrangeir[oa]s?|brasileir[oa]s?|comentad[oa]s?"
     r"|frances[a]?|portugues[a]?|alema[o]?|italian[oa]|argentin[oa]|espanhol[a]?|ingles[a]?"
@@ -85,121 +88,121 @@ _QUALIFICADORES = (
     r"|paulista|carioca|mineir[oa]|baian[oa]|gauch[oa]|pernambucan[oa]|goian[oa]|capixaba"
     r"|potiguar|paraiban[oa]|alagoan[oa]|sergipan[oa]|acrean[oa]|[a-z-]+ense"
 )
-_QUALIFICADOR = re.compile(rf"\s+(?:{_QUALIFICADORES})(?![a-z])")
+_QUALIFIER = re.compile(rf"\s+(?:{_QUALIFIERS})(?![a-z])")
 
-# --- Nome de norma fora do dicionário -------------------------------------------------------------
+# --- Norm name outside the dictionary -------------------------------------------------------------
 
-_PALAVRA_CHAVE = re.compile(
+_KEYWORD = re.compile(
     r"(?:lei\s+complementar|decreto[\s-]+lei|decreto|lei|medida\s+provisoria|emenda\s+constitucional"
     r"|resolucao|portaria|instrucao\s+normativa|estatuto|codigo|consolidacao|constituicao"
     r"|regimento|regulamento|convencao|tratado)(?![a-z])"
 )
-_NUMERO = r"(?:\d{1,3}(?:\.\d{3})+(?!\d)|\d+)"
-_DISPOSITIVO_MAIUSCULO = r"(?:Art|Arts|Artigo|Artigos|Inciso|Incisos|Parágrafo|Alínea|Caput)\b"
-# Sobre o original (a caixa importa nos nomes).
-_CONTINUACAO = re.compile(
-    rf"\s+n(?:º|°|o|\.)\s*º?\s*{_NUMERO}(?:\s*/\s*\d{{2,4}}(?!\d))?"
-    rf"|\s+{_NUMERO}(?:\s*/\s*\d{{2,4}}(?!\d))?"
-    rf"|,?\s+de\s+\d{{1,2}}\s?º?\s+de\s+(?:{_MESES.replace('marco', 'mar[cç]o')})\s+de\s+\d{{4}}"
+_NUMBER = r"(?:\d{1,3}(?:\.\d{3})+(?!\d)|\d+)"
+_CAPITALIZED_PROVISION = r"(?:Art|Arts|Artigo|Artigos|Inciso|Incisos|Parágrafo|Alínea|Caput)\b"
+# Over the original text (case matters in names).
+_CONTINUATION = re.compile(
+    rf"\s+n(?:º|°|o|\.)\s*º?\s*{_NUMBER}(?:\s*/\s*\d{{2,4}}(?!\d))?"
+    rf"|\s+{_NUMBER}(?:\s*/\s*\d{{2,4}}(?!\d))?"
+    rf"|,?\s+de\s+\d{{1,2}}\s?º?\s+de\s+(?:{_MONTHS.replace('marco', 'mar[cç]o')})\s+de\s+\d{{4}}"
     r"|,?\s+de\s+\d{4}(?!\d)"
     r"|(?:\s+(?:de|da|do|das|dos|e|à|às|ao|aos|para|sobre))*\s+"
-    rf"(?!{_DISPOSITIVO_MAIUSCULO})[A-ZÀ-Ý][\wÀ-ÿ]*(?:-[\wÀ-ÿ]+)?"
+    rf"(?!{_CAPITALIZED_PROVISION})[A-ZÀ-Ý][\wÀ-ÿ]*(?:-[\wÀ-ÿ]+)?"
 )
-_NOME_MAIUSCULO = re.compile(rf"(?!{_DISPOSITIVO_MAIUSCULO})[A-ZÀ-Ý][\wÀ-ÿ]*(?:-[\wÀ-ÿ]+)?")
-# Complemento em minúsculas de "lei"/"código" junto de dispositivo ("da lei de licitações").
-_COMPLEMENTO = re.compile(r"(?:\s+(?:de|da|do|das|dos|sobre))+\s+[\wÀ-ÿ]+")
-_SIGLA = re.compile(r"[A-Z][A-Z0-9]{1,9}(?:/\d{2,4})?(?![\wÀ-ÿ])")
-_SO_ROMANOS = re.compile(r"[IVXLCDM]+")
+_CAPITALIZED_NAME = re.compile(rf"(?!{_CAPITALIZED_PROVISION})[A-ZÀ-Ý][\wÀ-ÿ]*(?:-[\wÀ-ÿ]+)?")
+# Lowercase complement of "lei"/"código" next to a provision ("da lei de licitações").
+_COMPLEMENT = re.compile(r"(?:\s+(?:de|da|do|das|dos|sobre))+\s+[\wÀ-ÿ]+")
+_ACRONYM = re.compile(r"[A-Z][A-Z0-9]{1,9}(?:/\d{2,4})?(?![\wÀ-ÿ])")
+_ONLY_ROMAN = re.compile(r"[IVXLCDM]+")
 
 
-class LeitorDeDiploma:
-    """Acha menções a diploma em uma posição do texto."""
+class StatuteReader:
+    """Finds statute mentions at a position of the text."""
 
-    def __init__(self, dobrado: str, original: str) -> None:
-        self.f = dobrado
+    def __init__(self, folded: str, original: str) -> None:
+        self.f = folded
         self.o = original
 
-    def _continuar(self, fim: int, limite: int, *, complemento: bool = False) -> int:
+    def _continue(self, end: int, limit: int, *, complement: bool = False) -> int:
         while True:
-            c = _CONTINUACAO.match(self.o, fim, limite) or _QUALIFICADOR.match(self.f, fim, limite)
-            if c is None and complemento:
-                c = _COMPLEMENTO.match(self.o, fim, limite)
+            c = _CONTINUATION.match(self.o, end, limit) or _QUALIFIER.match(self.f, end, limit)
+            if c is None and complement:
+                c = _COMPLEMENT.match(self.o, end, limit)
             if c is None:
-                return fim
-            fim = c.end()
+                return end
+            end = c.end()
 
-    def mencao(
+    def mention(
         self,
         p: int,
-        limite: int,
+        limit: int,
         *,
-        junto_de_dispositivo: bool,
-        aceita_romano: bool = True,
-        apos_preposicao: bool = False,
-    ) -> Mencao | None:
-        """A menção mais longa que começa em `p`.
+        next_to_provision: bool,
+        accepts_roman: bool = True,
+        after_preposition: bool = False,
+    ) -> Mention | None:
+        """The longest mention that starts at `p`.
 
-        - Apelido em sigla ("CF", "CPC/15") só em maiúsculas: "cf." (confira) não é a CF.
-        - Apelido por extenso solto (sem dispositivo) precisa de alguma maiúscula: "constituição"
-          minúscula sozinha não é menção (decisão da etapa 4). Junto de dispositivo, qualquer caixa.
-        - Apelido seguido de ano ou qualificador que o dicionário não tem fica fora dele.
-        - Depois de "do/da" junto de um dispositivo, um nome com maiúscula ou "lei"/"código" com
-          complemento ("da lei municipal nº 1.234/2010") é diploma fora do dicionário (passo 1d).
+        - An acronym alias ("CF", "CPC/15") only in capitals: "cf." (confira) is not the CF.
+        - A spelled-out alias on its own (without a provision) needs some capital letter:
+          lowercase "constituição" alone is not a mention (stage 4 decision). Next to a provision,
+          any case.
+        - An alias followed by a year or qualifier the dictionary lacks stays outside it.
+        - After "do/da" next to a provision, a capitalized name or "lei"/"código" with a
+          complement ("da lei municipal nº 1.234/2010") is a statute outside the dictionary
+          (step 1d).
         """
-        if p >= limite:
+        if p >= limit:
             return None  # nothing left: a reference at the end of the text has no statute after it
         if p > 0 and (self.f[p - 1].isalnum() or self.f[p - 1] == "/"):
             return None
-        candidatos: list[Mencao] = []
-        m = _NORMA.match(self.f, p, limite)
+        candidates: list[Mention] = []
+        m = _NORM.match(self.f, p, limit)
         if m:
-            candidatos.append(Mencao(p, m.end(), TipoMencao.NUMERO))
-        m = _APELIDO.match(self.f, p, limite)
+            candidates.append(Mention(p, m.end(), MentionType.NUMBER))
+        m = _ALIAS.match(self.f, p, limit)
         if m:
-            escrito = self.o[p : m.end()]
-            sigla = normalize_name(escrito) in _SIGLAS
+            written = self.o[p : m.end()]
+            acronym = normalize_name(written) in _ACRONYMS
             if (
-                all(not c.isalpha() or c.isupper() for c in escrito)
-                if sigla
-                else junto_de_dispositivo or any(c.isupper() for c in escrito)
+                all(not c.isalpha() or c.isupper() for c in written)
+                if acronym
+                else next_to_provision or any(c.isupper() for c in written)
             ):
-                e = _EXTENSAO.match(self.f, m.end(), limite) or _QUALIFICADOR.match(
-                    self.f, m.end(), limite
+                e = _EXTENSION.match(self.f, m.end(), limit) or _QUALIFIER.match(
+                    self.f, m.end(), limit
                 )
                 if e:
-                    fim = self._continuar(e.end(), limite)
-                    candidatos.append(Mencao(p, fim, TipoMencao.DESCONHECIDO))
+                    end = self._continue(e.end(), limit)
+                    candidates.append(Mention(p, end, MentionType.UNKNOWN))
                 else:
-                    candidatos.append(Mencao(p, m.end(), TipoMencao.APELIDO))
-        nome_livre = junto_de_dispositivo and apos_preposicao
-        if self.o[p].isupper() or nome_livre:
-            m = _PALAVRA_CHAVE.match(self.f, p, limite)
+                    candidates.append(Mention(p, m.end(), MentionType.ALIAS))
+        free_name = next_to_provision and after_preposition
+        if self.o[p].isupper() or free_name:
+            m = _KEYWORD.match(self.f, p, limit)
             if m:
-                fim = self._continuar(m.end(), limite, complemento=nome_livre)
-                if fim > m.end():
-                    candidatos.append(Mencao(p, fim, TipoMencao.DESCONHECIDO))
-        if nome_livre:
-            m = _NOME_MAIUSCULO.match(self.o, p, limite)
+                end = self._continue(m.end(), limit, complement=free_name)
+                if end > m.end():
+                    candidates.append(Mention(p, end, MentionType.UNKNOWN))
+        if free_name:
+            m = _CAPITALIZED_NAME.match(self.o, p, limit)
             if m:
-                candidatos.append(
-                    Mencao(p, self._continuar(m.end(), limite), TipoMencao.DESCONHECIDO)
-                )
-        if junto_de_dispositivo and self.o[p].isupper():
-            s = _SIGLA.match(self.o, p, limite)
-            if s and (aceita_romano or not _SO_ROMANOS.fullmatch(s[0])):
-                candidatos.append(Mencao(p, s.end(), TipoMencao.DESCONHECIDO))
-        if not candidatos:
+                candidates.append(Mention(p, self._continue(m.end(), limit), MentionType.UNKNOWN))
+        if next_to_provision and self.o[p].isupper():
+            s = _ACRONYM.match(self.o, p, limit)
+            if s and (accepts_roman or not _ONLY_ROMAN.fullmatch(s[0])):
+                candidates.append(Mention(p, s.end(), MentionType.UNKNOWN))
+        if not candidates:
             return None
-        # A mais longa; no empate, a ordem acima (número, apelido, nome, sigla).
-        return max(candidatos, key=lambda c: c.fim)
+        # The longest; on a tie, the order above (number, alias, name, acronym).
+        return max(candidates, key=lambda c: c.fim)
 
 
-# --- Resolução (RN-301) ---------------------------------------------------------------------------
+# --- Resolution (RN-301) --------------------------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
-class NormaEscrita:
-    """Norma identificada por tipo + número (+ ano), como escrita (RN-301; RN-402, passo 1)."""
+class WrittenNorm:
+    """A norm identified by type + number (+ year), as written (RN-301; RN-402, step 1)."""
 
     tipo: StatuteType
     numero: int
@@ -207,35 +210,36 @@ class NormaEscrita:
 
 
 @dataclass(frozen=True, slots=True)
-class DiplomaResolvido:
+class ResolvedStatute:
     diploma_id: str | None = None
-    norma: NormaEscrita | None = None
+    norma: WrittenNorm | None = None
     apelido_desconhecido: bool = False
     diplomas_possiveis: tuple[str, ...] = ()
 
 
-def resolver_diploma(escrito: str | None, hoje: date) -> DiplomaResolvido:
-    """RN-301: pelo dicionário (RN-110) ou por tipo + número + ano.
+def resolve_statute(written: str | None, today: date) -> ResolvedStatute:
+    """RN-301: by the dictionary (RN-110) or by type + number + year.
 
-    Sem ano, resolve só quando tipo e número casam com exatamente um diploma das RN-101/102
-    (decisão da etapa 4); senão fica a norma, com os diplomas possíveis (RN-402, passo 1e).
+    Without a year, it resolves only when type and number match exactly one statute of
+    RN-101/102 (stage 4 decision); otherwise the norm stays, with the possible statutes (RN-402,
+    step 1e).
     """
-    if escrito is None:
-        return DiplomaResolvido()
-    f = dobrar(escrito.strip())
-    m = _NORMA.fullmatch(f)
+    if written is None:
+        return ResolvedStatute()
+    f = fold(written.strip())
+    m = _NORM.fullmatch(f)
     if m:
-        ano_escrito = m["aa"] or m["ano"]
-        norma = NormaEscrita(
-            _tipo_norma(m["tipo"]),
+        written_year = m["aa"] or m["ano"]
+        norm = WrittenNorm(
+            _norm_type(m["tipo"]),
             int(m["num"].replace(".", "")),
-            ano_completo(ano_escrito, hoje) if ano_escrito else None,
+            full_year(written_year, today) if written_year else None,
         )
-        ids = statutes_by_number(norma.tipo, norma.numero, norma.ano)
+        ids = statutes_by_number(norm.tipo, norm.numero, norm.ano)
         if len(ids) == 1:
-            return DiplomaResolvido(diploma_id=ids[0])
-        return DiplomaResolvido(norma=norma, diplomas_possiveis=tuple(ids))
-    diploma_id = resolve_alias(escrito)
-    if diploma_id is not None:
-        return DiplomaResolvido(diploma_id=diploma_id)
-    return DiplomaResolvido(apelido_desconhecido=True)
+            return ResolvedStatute(diploma_id=ids[0])
+        return ResolvedStatute(norma=norm, diplomas_possiveis=tuple(ids))
+    statute_id = resolve_alias(written)
+    if statute_id is not None:
+        return ResolvedStatute(diploma_id=statute_id)
+    return ResolvedStatute(apelido_desconhecido=True)

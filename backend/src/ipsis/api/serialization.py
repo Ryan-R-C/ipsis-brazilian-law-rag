@@ -6,7 +6,7 @@ and its children) is built once, however many citations point to it or list it a
 
 from ipsis.api import esquemas as e
 from ipsis.api.textos import ROTULOS_DE_ESTADO
-from ipsis.citations.escrita import escrever_id
+from ipsis.citations.writing import write_id
 from ipsis.domain import ErrorType, ValidationResult
 from ipsis.validator.aplicacao import TextoVerificado, count_by_state
 from ipsis.validator.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
@@ -88,7 +88,7 @@ class VerificationSerializer:
             stack.extend((f, level + 1) for f in reversed(self.index.filhos.get(current, [])))
         return e.DispositivoDetalhe(
             id=provision_id,
-            escrito=escrever_id(provision_id),
+            escrito=write_id(provision_id),
             diploma=statute.nome,
             status=provision.status,
             url_fonte=statute.url,

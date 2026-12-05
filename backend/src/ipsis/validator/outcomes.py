@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from ipsis.citations.escrita import escrever_id
+from ipsis.citations.writing import write_id
 from ipsis.domain import Citation, CitationState, ValidationResult, ValidationWarning
 from ipsis.validator.explicacoes import Motivo, explicar
 
@@ -41,5 +41,5 @@ def demote_correction(
         correcao=None,
         candidatos=(target,)[:max_candidates],
         avisos=tuple(a for a in result.avisos if a is not ValidationWarning.ALTERACAO_RECENTE),
-        explicacao=explicar(reason, novo=escrever_id(target) if new is None else new),
+        explicacao=explicar(reason, novo=write_id(target) if new is None else new),
     )

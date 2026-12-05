@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from ipsis.citations.extracao import CitacaoLLM, extrair
+from ipsis.citations.extraction import LLMCitation, extract_citations
 from ipsis.llm import AnthropicClient, LLMExtractor, ModelRefusal, Prices, Usage
 from ipsis.llm.client import MAX_GENERATION_TOKENS, IncompleteResponse
 
@@ -148,7 +148,7 @@ def test_rn201_extrator_llm_resposta_valida_vira_citacao() -> None:
     }
     sdk = _SdkFalso(json_=_json([item]))
     extrator = LLMExtractor(_cliente(sdk, []))
-    assert extrator.extrair(frase) == [CitacaoLLM("primeiro artigo do CC", "CC", "art. 1", None)]
+    assert extrator.extract(frase) == [LLMCitation("primeiro artigo do CC", "CC", "art. 1", None)]
     (pedido,) = sdk.pedidos
     assert pedido["output_config"]["format"]["type"] == "json_schema"
     assert pedido["messages"] == [{"role": "user", "content": frase}]
@@ -178,7 +178,7 @@ def test_rn208_resposta_fora_do_formato_ignora_o_trecho(
     extrator = LLMExtractor(_cliente(_SdkFalso(json_=resposta), []))
     texto = "Regra antes. Conforme o primeiro artigo do CC, vale a regra sigilosa. Fim."
     with caplog.at_level(logging.WARNING):
-        r = extrair(texto, extrator_llm=extrator)
+        r = extract_citations(texto, llm_extractor=extrator)
     assert r.falhas_llm == 1
     assert [c.trecho for c in r.citacoes] == ["CC"]  # a genérica por regra continua
     assert "sigilosa" not in caplog.text  # RN-701
@@ -186,7 +186,7 @@ def test_rn208_resposta_fora_do_formato_ignora_o_trecho(
 
 def test_rn208_recusa_do_modelo_na_extracao_ignora_o_trecho() -> None:
     sdk = _SdkFalso(json_=_json([]), parada="refusal")
-    r = extrair(
-        "Conforme o primeiro artigo do CC, vale.", extrator_llm=LLMExtractor(_cliente(sdk, []))
+    r = extract_citations(
+        "Conforme o primeiro artigo do CC, vale.", llm_extractor=LLMExtractor(_cliente(sdk, []))
     )
     assert r.falhas_llm == 1

@@ -9,8 +9,8 @@ from datetime import date
 
 import pytest
 
-from ipsis.citations.diplomas import NormaEscrita
-from ipsis.citations.normalizacao import CitacaoNormalizada
+from ipsis.citations.normalization import NormalizedCitation
+from ipsis.citations.statutes import WrittenNorm
 from ipsis.config import Config
 from ipsis.domain import (
     AmendmentBlock,
@@ -174,7 +174,7 @@ def _cit(
     caminho: str | None,
     texto_citado: str | None = None,
     **kw: object,
-) -> CitacaoNormalizada:
+) -> NormalizedCitation:
     especifica = (
         caminho
         or kw.get("romano_invalido")
@@ -183,10 +183,10 @@ def _cit(
     )
     tipo = CitationType.SPECIFIC if especifica else CitationType.GENERIC
     c = Citation(0, 10, "art. X do Y", tipo, "Y", "art. X", texto_citado, ExtractionMethod.RULE)
-    return CitacaoNormalizada(c, diploma_id=diploma_id, caminho=caminho, **kw)  # type: ignore[arg-type]
+    return NormalizedCitation(c, diploma_id=diploma_id, caminho=caminho, **kw)  # type: ignore[arg-type]
 
 
-def _r(indice: IndiceBase, n: CitacaoNormalizada, **kw: object):  # type: ignore[no-untyped-def]
+def _r(indice: IndiceBase, n: NormalizedCitation, **kw: object):  # type: ignore[no-untyped-def]
     return _validador(indice, **kw).validar(n)
 
 
@@ -216,7 +216,7 @@ def test_rn402_1abc_norma_por_numero_consulta_o_lexml(
     erros: tuple[ErrorType, ...],
     avisos: tuple[ValidationWarning, ...],
 ) -> None:
-    n = _cit(None, "art1", norma=NormaEscrita(StatuteType.LAW, 14713, 2023))
+    n = _cit(None, "art1", norma=WrittenNorm(StatuteType.LAW, 14713, 2023))
     r = _r(indice, n, consulta=resposta)
     assert (r.estado, r.erros, r.avisos) == (estado, erros, avisos)
     assert r.correcao is None
@@ -234,7 +234,7 @@ def test_rn402_1e_sem_diploma_e_t9_com_os_diplomas_possiveis(indice: IndiceBase)
     n = _cit(
         None,
         "art2",
-        norma=NormaEscrita(StatuteType.LAW, 1, None),
+        norma=WrittenNorm(StatuteType.LAW, 1, None),
         diplomas_possiveis=("CPC",),
     )
     r = _r(indice, n)
@@ -457,7 +457,7 @@ def test_rn304_romano_invalido_e_t2(indice: IndiceBase) -> None:
 # --- Passos 4 a 7 ----------------------------------------------------------------------------
 
 
-def _duas(texto: str | None = None) -> CitacaoNormalizada:
+def _duas(texto: str | None = None) -> NormalizedCitation:
     return _cit(
         "CC", "art9.par2", texto, hierarquia_impossivel=True, caminho_alternativo="art9.inc2"
     )
@@ -620,7 +620,7 @@ def test_rn503_excecao_vira_divergente(
         def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None:
             raise RuntimeError("segredo do usuário")
 
-    n = _cit(None, "art1", norma=NormaEscrita(StatuteType.LAW, 1, 2000))
+    n = _cit(None, "art1", norma=WrittenNorm(StatuteType.LAW, 1, 2000))
     with caplog.at_level(logging.WARNING):
         r = Validador(indice, Quebrada(), Config()).validar(n)
     assert (r.estado, r.correcao) == (C.DIVERGENTE, None)
@@ -655,17 +655,17 @@ def test_rn608_explicacao_tem_ate_200_caracteres(indice: IndiceBase) -> None:
 def test_rn402_v16_casos_da_revisao_na_base_real(indice_base: IndiceBase) -> None:
     """CP, art. 359-M-A (sufixo encadeado) e CLT, art. 652 (incisos da alínea a). O texto citado
     vem da base, nunca digitado (RN-806)."""
-    from ipsis.citations.extracao import extrair_por_regra
-    from ipsis.citations.normalizacao import normalizar
+    from ipsis.citations.extraction import extract_by_rule
+    from ipsis.citations.normalization import normalize_citation
 
     v = _validador(indice_base, consulta=None)
-    (c,) = extrair_por_regra("O art. 359-M-A do CP diz.")
-    r = v.validar(normalizar(c, hoje=BASE))
+    (c,) = extract_by_rule("O art. 359-M-A do CP diz.")
+    r = v.validar(normalize_citation(c, today=BASE))
     assert (r.estado, r.avisos) == (C.FORA_DA_BASE, (ValidationWarning.VERIFICACAO_INCOMPLETA,))
     vizinho = indice_base.dispositivos["CP:art359N"].texto
     for escrito in ("359-M–A", "359-M -A", "359-M-AB"):  # nunca CORRIGIDA para o vizinho
-        (c,) = extrair_por_regra(f"O CP, art. {escrito}, diz “{vizinho}”.")
-        r = v.validar(normalizar(c, hoje=BASE))
+        (c,) = extract_by_rule(f"O CP, art. {escrito}, diz “{vizinho}”.")
+        r = v.validar(normalize_citation(c, today=BASE))
         assert (r.estado, r.correcao) == (C.FORA_DA_BASE, None), escrito
     assert set(indice_base.estrutura_fora_do_padrao) == {f"CLT:art652.inc{i}" for i in range(1, 6)}
     d = indice_base.dispositivos
@@ -683,7 +683,7 @@ def test_rn402_v16_casos_da_revisao_na_base_real(indice_base: IndiceBase) -> Non
     ]
     for escrito, texto, estado, erros, candidatos in casos:
         aspas = f" “{texto}”" if texto else ""
-        (c,) = extrair_por_regra(f"O {escrito}, da CLT diz{aspas}.")
-        r = v.validar(normalizar(c, hoje=BASE))
+        (c,) = extract_by_rule(f"O {escrito}, da CLT diz{aspas}.")
+        r = v.validar(normalize_citation(c, today=BASE))
         assert (r.estado, r.erros, r.correcao) == (estado, erros, None), (escrito, texto)
         assert r.candidatos[: len(candidatos)] == candidatos, (escrito, texto)
