@@ -181,7 +181,7 @@ class Assistant:
         yield text
 
     def _spans(self, text: str) -> tuple[tuple[int, int], ...]:
-        citations = extract_by_rule(text, max_intervalo=self.validator.config.max_intervalo)
+        citations = extract_by_rule(text, max_range=self.validator.config.max_intervalo)
         return tuple(
             dict.fromkeys((c.inicio, c.fim) for c in citations if c.tipo is CitationType.SPECIFIC)
         )

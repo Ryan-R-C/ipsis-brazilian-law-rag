@@ -93,13 +93,14 @@ def _inside(p: int, spans: list[_Span]) -> bool:
     return any(a <= p < b for a, b in spans)
 
 
-def extract_by_rule(texto: str, *, max_intervalo: int | None = None) -> list[Citation]:
+def extract_by_rule(text: str, *, max_range: int | None = None) -> list[Citation]:
     """RN-202 to RN-207: citations recognized by rule, in order of position."""
-    max_range = carregar_config().max_intervalo if max_intervalo is None else max_intervalo
-    folded = fold(texto)
+    if max_range is None:
+        max_range = carregar_config().max_intervalo
+    folded = fold(text)
     citations: list[Citation] = []
-    for start, end in paragraphs(texto):
-        citations.extend(_ParagraphExtractor(texto, folded, start, end, max_range).extract())
+    for start, end in paragraphs(text):
+        citations.extend(_ParagraphExtractor(text, folded, start, end, max_range).extract())
     return citations
 
 
@@ -167,10 +168,10 @@ class _ParagraphExtractor:
             mixed_end = self._mixed_list(chain)
             if mixed_end is not None:
                 return mixed_end
-        finding = _Finding(chain, chain.inicio, chain.fim)
+        finding = _Finding(chain, chain.start, chain.end)
         if mention is not None:
-            finding.statute, finding.end = mention, mention.fim
-        elif anaphora := _ANAPHORA.match(self.folded, chain.fim, self.end):
+            finding.statute, finding.end = mention, mention.end
+        elif anaphora := _ANAPHORA.match(self.folded, chain.end, self.end):
             finding.anaphora, finding.end = True, anaphora.end()
         self.findings.append(finding)
         return finding.end
@@ -179,7 +180,7 @@ class _ParagraphExtractor:
         """Step 1 (RN-202, RN-203): the statute after the chain. "art. 186 e 187 do CC" (a list
         with the article in the singular) is read as a list only when the statute comes after."""
         mention = self._statute_after(chain)
-        if mention is None and _SINGULAR_LIST.match(self.folded, chain.fim, self.end):
+        if mention is None and _SINGULAR_LIST.match(self.folded, chain.end, self.end):
             wide = self.reader.chain(p, self.end, singular_list=True)
             wide_mention = self._statute_after(wide) if wide else None
             if wide is not None and wide_mention is not None:
@@ -196,20 +197,20 @@ class _ParagraphExtractor:
         if mention is None:
             return None
         group = _MIXED_LIST_GROUP + len(self.findings)
-        self.findings.append(_Finding(chain, chain.inicio, chain.fim, group=group))
+        self.findings.append(_Finding(chain, chain.start, chain.end, group=group))
         for s in loose[:-1]:
-            self.findings.append(_Finding(s, s.inicio, s.fim, group=group, loose=True))
+            self.findings.append(_Finding(s, s.start, s.end, group=group, loose=True))
         last = loose[-1]
         self.findings.append(
-            _Finding(last, last.inicio, mention.fim, mention, group=group, loose=True)
+            _Finding(last, last.start, mention.end, mention, group=group, loose=True)
         )
-        return mention.fim
+        return mention.end
 
     def _statute_after(self, chain: Chain) -> Mention | None:
         """Step 1 (RN-202): statute written right after the chain ("art. 186 do CC",
         "art. 5º, LXXVIII, da CF")."""
-        link = _STATUTE_LINK.match(self.folded, chain.fim, self.end)
-        if link is None or link.end() == chain.fim or _inside(link.end(), self.quotes):
+        link = _STATUTE_LINK.match(self.folded, chain.end, self.end)
+        if link is None or link.end() == chain.end or _inside(link.end(), self.quotes):
             return None
         return self.statutes.mention(
             link.end(), self.end, next_to_provision=True, after_preposition=bool(link["prep"])
@@ -227,18 +228,18 @@ class _ParagraphExtractor:
             if p < cursor or _inside(p, self.quotes) or _inside(p, occupied):
                 continue
             mention = self.statutes.mention(p, self.end, next_to_provision=False)
-            if mention is None or any(a < mention.fim and p < b for a, b in occupied):
+            if mention is None or any(a < mention.end and p < b for a, b in occupied):
                 continue
-            cursor = mention.fim
+            cursor = mention.end
             self._attach_statute_before(mention)
 
     def _attach_statute_before(self, mention: Mention) -> None:
         """Step 2 for one mention: the chain that starts right after it takes it as its statute,
         unless it already has one (or an anaphora)."""
-        following = _STATUTE_FIRST.match(self.folded, mention.fim, self.end)
+        following = _STATUTE_FIRST.match(self.folded, mention.end, self.end)
         target = next((x for x in self.findings if following and x.start == following.end()), None)
         if target is not None and target.statute is None and not target.anaphora:
-            target.statute, target.start = mention, mention.inicio
+            target.statute, target.start = mention, mention.start
         else:
             self.loose_mentions.append(mention)
 
@@ -248,7 +249,7 @@ class _ParagraphExtractor:
         for i in range(len(self.findings) - 1, 0, -1):
             a, b = self.findings[i - 1], self.findings[i]
             if a.statute is None and not a.anaphora and b.statute is not None:
-                joint = _LIST_JOINT.fullmatch(self.folded, a.chain.fim, b.start)
+                joint = _LIST_JOINT.fullmatch(self.folded, a.chain.end, b.start)
                 if joint:
                     b.group = b.group if b.group >= 0 else i
                     a.group = b.group
@@ -258,11 +259,11 @@ class _ParagraphExtractor:
         """Step 4 (RN-204): inheritance of the last statute cited in the paragraph."""
         mentions = sorted(
             [x.statute for x in self.findings if x.statute is not None] + self.loose_mentions,
-            key=lambda m: m.fim,
+            key=lambda m: m.end,
         )
         for x in self.findings:
             if x.statute is None:
-                previous = [m for m in mentions if m.fim <= x.start]
+                previous = [m for m in mentions if m.end <= x.start]
                 if previous:
                     x.statute = previous[-1]
 
@@ -283,16 +284,16 @@ def _loose_articles(folded: str, text: str, chain: Chain, end: int) -> list[Chai
     """Loose numbers after a chain that starts with "arts." in the plural, with a single article
     read and a subdivision ("arts. 5º, § 2º e 6º"): each number is one more article of the list.
     The caller only accepts them if the statute comes right after the last one."""
-    first = chain.unidades[0]
+    first = chain.units[0]
     if (
-        first.nivel is not Level.ARTICLE
-        or len(first.valores) != 1
-        or len(chain.unidades) < 2
-        or not _PLURAL_ARTICLES.match(folded, first.inicio)
+        first.level is not Level.ARTICLE
+        or len(first.values) != 1
+        or len(chain.units) < 2
+        or not _PLURAL_ARTICLES.match(folded, first.start)
     ):
         return []
     loose: list[Chain] = []
-    p = chain.fim
+    p = chain.end
     while (s := _LIST_JOINT.match(folded, p, end)) and s.end() > p:
         m = _LOOSE_ARTICLE_VALUE.match(folded, s.end(), end)
         if m is None:
@@ -300,8 +301,8 @@ def _loose_articles(folded: str, text: str, chain: Chain, end: int) -> list[Chai
         q = suffix_end(m, text, end)  # RN-302 v1.6
         v = Value(
             text[m.start() : q],
-            numero=legal_number(m["num"]),
-            sufixo=read_suffix(m, text, q),
+            number=legal_number(m["num"]),
+            suffix=read_suffix(m, text, q),
         )
         loose.append(Chain([ChainUnit(Level.ARTICLE, [v], m.start(), q)], m.start(), q))
         p = q
@@ -322,7 +323,7 @@ def _units(findings: list[_Finding], loose_mentions: list[Mention]) -> list[_Uni
             u.findings.append(x)
         else:
             units.append(_Unit(x.start, x.end, not x.chain.multiple, [x]))
-    units += [_Unit(m.inicio, m.fim, False, []) for m in loose_mentions]
+    units += [_Unit(m.start, m.end, False, []) for m in loose_mentions]
     return sorted(units, key=lambda u: u.start)
 
 
@@ -370,7 +371,7 @@ def _citations_of_finding(
     """Step 6 (RN-203, RN-206): one specific citation per provision of the finding, each with the
     span of the whole unit; only a simple citation with one quoted passage gets quoted text."""
     start, end = u.start, u.end
-    statute = text[x.statute.inicio : x.statute.fim] if x.statute else None
+    statute = text[x.statute.start : x.statute.end] if x.statute else None
     quoted_text = None
     position: tuple[int | None, int | None] = (None, None)
     if u.simple and len(x.quotes) == 1:
@@ -381,7 +382,7 @@ def _citations_of_finding(
     result = []
     for path in paths:
         if len(paths) == 1 and not x.chain.multiple and not x.loose:
-            written = text[x.chain.inicio : x.chain.fim]
+            written = text[x.chain.start : x.chain.end]
         else:
             written = write_path(path)
         result.append(
@@ -410,24 +411,24 @@ def _citations_of_finding(
 class LLMCitation:
     """A citation returned by the LLM: the exact span of the sentence and the parts as written."""
 
-    trecho: str
-    diploma_escrito: str | None
-    dispositivo_escrito: str | None
-    texto_citado: str | None
+    span: str
+    written_statute: str | None
+    written_provision: str | None
+    quoted_text: str | None
 
 
 class LLMCitationExtractor(Protocol):
     """RN-201: extracts citations from a sentence. Implemented in `llm/` (stage 7); fake in
     tests."""
 
-    def extract(self, trecho: str) -> Sequence[LLMCitation]: ...
+    def extract(self, span: str) -> Sequence[LLMCitation]: ...
 
 
 @dataclass(frozen=True, slots=True)
 class ExtractionResult:
-    citacoes: tuple[Citation, ...]
-    falhas_llm: int = 0  # RN-208: spans ignored because of a failure or an invalid format
-    trechos_sem_llm: int = 0  # spans with a hint that were left without LLM (no extractor)
+    citations: tuple[Citation, ...]
+    llm_failures: int = 0  # RN-208: spans ignored because of a failure or an invalid format
+    spans_without_llm: int = 0  # spans with a hint that were left without LLM (no extractor)
 
 
 class _InvalidFormat(ValueError):
@@ -435,31 +436,31 @@ class _InvalidFormat(ValueError):
 
 
 def extract_citations(
-    texto: str,
+    text: str,
     *,
     llm_extractor: LLMCitationExtractor | None = None,
-    max_intervalo: int | None = None,
+    max_range: int | None = None,
 ) -> ExtractionResult:
     """RN-201: rules first; the LLM only on sentences with a citation hint outside what the rules
     recognized. RN-208: a failure or an invalid format from the LLM ignores the sentence, without
     blocking the rest.
     """
-    by_rule = extract_by_rule(texto, max_intervalo=max_intervalo)
+    by_rule = extract_by_rule(text, max_range=max_range)
     specific = [(c.inicio, c.fim) for c in by_rule if c.tipo is CitationType.SPECIFIC]
     covered = [(c.inicio, c.fim) for c in by_rule]
-    folded = fold(texto)
+    folded = fold(text)
     new: list[Citation] = []
     failures = without_llm = 0
-    for par_start, par_end in paragraphs(texto):
-        quotes = quoted_regions(texto, par_start, par_end)
-        for a, b in sentences(texto, par_start, par_end, quotes):
+    for par_start, par_end in paragraphs(text):
+        quotes = quoted_regions(text, par_start, par_end)
+        for a, b in sentences(text, par_start, par_end, quotes):
             if not _has_uncovered_hint(folded, a, b, covered, quotes):
                 continue
             if llm_extractor is None:
                 without_llm += 1
                 continue
             try:
-                new += _citations_from_llm(texto, a, b, quotes, llm_extractor.extract(texto[a:b]))
+                new += _citations_from_llm(text, a, b, quotes, llm_extractor.extract(text[a:b]))
             except Exception as e:  # RN-208: any LLM failure only ignores the span
                 failures += 1
                 log_failure(log, "extração por LLM ignorada", e)  # RN-701
@@ -471,7 +472,7 @@ def extract_citations(
         if c.tipo is CitationType.SPECIFIC
         or not any(n.inicio <= c.inicio and c.fim <= n.fim for n in new)
     ]
-    everything = sorted(kept + _inherit(texto, kept, new), key=lambda c: c.inicio)
+    everything = sorted(kept + _inherit(text, kept, new), key=lambda c: c.inicio)
     return ExtractionResult(tuple(everything), failures, without_llm)
 
 
@@ -494,22 +495,22 @@ def _citations_from_llm(
         raise _InvalidFormat("response is not a list")
     citations = []
     for item in response:
-        if not isinstance(item, LLMCitation) or not item.trecho:
+        if not isinstance(item, LLMCitation) or not item.span:
             raise _InvalidFormat("invalid item")
-        p = text.find(item.trecho, a, b)
+        p = text.find(item.span, a, b)
         if p < 0:
             raise _InvalidFormat("span outside the sentence")
         _check_llm_item(item)
-        position = _quoted_text_position(text, a, b, quotes, item.texto_citado)
+        position = _quoted_text_position(text, a, b, quotes, item.quoted_text)
         citations.append(
             Citation(
                 p,
-                p + len(item.trecho),
-                item.trecho,
-                CitationType.SPECIFIC if item.dispositivo_escrito else CitationType.GENERIC,
-                item.diploma_escrito,
-                item.dispositivo_escrito,
-                item.texto_citado,
+                p + len(item.span),
+                item.span,
+                CitationType.SPECIFIC if item.written_provision else CitationType.GENERIC,
+                item.written_statute,
+                item.written_provision,
+                item.quoted_text,
                 ExtractionMethod.LLM,
                 *position,
             )
@@ -520,15 +521,15 @@ def _citations_from_llm(
 def _check_llm_item(item: LLMCitation) -> None:
     """RN-208: the provision must be readable and written in the span, the citation must not be
     empty, and the statute must be in the span."""
-    if item.dispositivo_escrito is not None:
-        read = read_provision(item.dispositivo_escrito)
+    if item.written_provision is not None:
+        read = read_provision(item.written_provision)
         if read is None or read[0] is None:
             raise _InvalidFormat("unreadable provision")
-        if not _provision_in_span(read[0], item.trecho):
+        if not _provision_in_span(read[0], item.span):
             raise _InvalidFormat("provision outside the span")
-    if item.diploma_escrito is None and item.dispositivo_escrito is None:
+    if item.written_statute is None and item.written_provision is None:
         raise _InvalidFormat("empty citation")
-    if item.diploma_escrito is not None and item.diploma_escrito not in item.trecho:
+    if item.written_statute is not None and item.written_statute not in item.span:
         raise _InvalidFormat("statute outside the span")
 
 

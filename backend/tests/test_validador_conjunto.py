@@ -34,8 +34,8 @@ def test_rn502_novo_da_correcao_volta_ao_mesmo_id(validador: Validador) -> None:
         escrito = write_id(id_)
         (c,) = extract_by_rule(escrito)
         n = normalize_citation(c, today=validador.indice.data_base)
-        assert n.dispositivo_id is not None, escrito
-        assert canonical_id(n.dispositivo_id) == id_, escrito
+        assert n.provision_id is not None, escrito
+        assert canonical_id(n.provision_id) == id_, escrito
 
 
 def test_rn503_correcao_em_item_de_lista_vira_divergente(validador: Validador) -> None:

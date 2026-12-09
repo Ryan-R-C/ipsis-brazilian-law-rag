@@ -30,20 +30,20 @@ class MentionType(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Mention:
-    inicio: int
-    fim: int
-    tipo: MentionType
+    start: int
+    end: int
+    type: MentionType
 
 
 # --- Norm by number (over the folded text) -------------------------------------------------------
 
 _MONTHS = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro"
 _NORM = re.compile(
-    r"(?<![a-z0-9])(?P<tipo>lei\s+complementar|lc|decreto[\s-]+lei|del|dl|lei)\.?\s*"
+    r"(?<![a-z0-9])(?P<type>lei\s+complementar|lc|decreto[\s-]+lei|del|dl|lei)\.?\s*"
     r"(?:n(?:[º°o]|\.\s*[º°o]?|ro\.?|umero)?\s*\.?\s*)?"
     r"(?P<num>\d{1,3}(?:\.\d{3})+|\d+)(?![\d.]\d)"
     r"(?:\s*/\s*(?P<aa>\d{4}|\d{2})(?!\d)"
-    rf"|,?\s+de\s+(?:\d{{1,2}}\s?[º°o]?\s+de\s+(?:{_MONTHS})\s+de\s+)?(?P<ano>\d{{4}})(?!\d))?"
+    rf"|,?\s+de\s+(?:\d{{1,2}}\s?[º°o]?\s+de\s+(?:{_MONTHS})\s+de\s+)?(?P<year>\d{{4}})(?!\d))?"
 )
 _NORM_TYPES = {
     "lei": StatuteType.LAW,
@@ -194,7 +194,7 @@ class StatuteReader:
         if not candidates:
             return None
         # The longest; on a tie, the order above (number, alias, name, acronym).
-        return max(candidates, key=lambda c: c.fim)
+        return max(candidates, key=lambda c: c.end)
 
 
 # --- Resolution (RN-301) --------------------------------------------------------------------------
@@ -204,17 +204,17 @@ class StatuteReader:
 class WrittenNorm:
     """A norm identified by type + number (+ year), as written (RN-301; RN-402, step 1)."""
 
-    tipo: StatuteType
-    numero: int
-    ano: int | None
+    type: StatuteType
+    number: int
+    year: int | None
 
 
 @dataclass(frozen=True, slots=True)
 class ResolvedStatute:
-    diploma_id: str | None = None
-    norma: WrittenNorm | None = None
-    apelido_desconhecido: bool = False
-    diplomas_possiveis: tuple[str, ...] = ()
+    statute_id: str | None = None
+    norm: WrittenNorm | None = None
+    unknown_alias: bool = False
+    possible_statutes: tuple[str, ...] = ()
 
 
 def resolve_statute(written: str | None, today: date) -> ResolvedStatute:
@@ -229,17 +229,17 @@ def resolve_statute(written: str | None, today: date) -> ResolvedStatute:
     f = fold(written.strip())
     m = _NORM.fullmatch(f)
     if m:
-        written_year = m["aa"] or m["ano"]
+        written_year = m["aa"] or m["year"]
         norm = WrittenNorm(
-            _norm_type(m["tipo"]),
+            _norm_type(m["type"]),
             int(m["num"].replace(".", "")),
             full_year(written_year, today) if written_year else None,
         )
-        ids = statutes_by_number(norm.tipo, norm.numero, norm.ano)
+        ids = statutes_by_number(norm.type, norm.number, norm.year)
         if len(ids) == 1:
-            return ResolvedStatute(diploma_id=ids[0])
-        return ResolvedStatute(norma=norm, diplomas_possiveis=tuple(ids))
+            return ResolvedStatute(statute_id=ids[0])
+        return ResolvedStatute(norm=norm, possible_statutes=tuple(ids))
     statute_id = resolve_alias(written)
     if statute_id is not None:
-        return ResolvedStatute(diploma_id=statute_id)
-    return ResolvedStatute(apelido_desconhecido=True)
+        return ResolvedStatute(statute_id=statute_id)
+    return ResolvedStatute(unknown_alias=True)

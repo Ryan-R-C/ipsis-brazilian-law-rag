@@ -158,11 +158,15 @@ Phase 8 is split into one PR per package group, in order: rag+llm, domain+base, 
   - normalization: `normalizar` → `normalize_citation` (keyword `today`), `CitacaoNormalizada` → `NormalizedCitation`, `ler_dispositivo` → `read_provision`;
   - readers: `LeitorDeDiploma` → `StatuteReader`, `LeitorDeDispositivo` → `ProvisionReader`, `Mencao`/`TipoMencao` → `Mention`/`MentionType`, `NormaEscrita` → `WrittenNorm`, `resolver_diploma` → `resolve_statute`, `Nivel` → `Level`, `Valor` → `Value`, `Unidade` → `ChainUnit`, `Cadeia` → `Chain`, `Segmentos`/`segmentos` → `Segments`/`segments`, `escrever` → `write_path`, `escrever_id` → `write_id`;
   - numerals and text: `numero_legal` → `legal_number`, `de_romano`/`para_romano` → `from_roman`/`to_roman`, `ano_completo` → `full_year`, `numeros_escritos` → `written_numbers`, `dobrar` → `fold`, `paragrafos` → `paragraphs`, `regioes_entre_aspas` → `quoted_regions`, `termina_frase` → `is_sentence_end` (`ends_sentence` would have shadowed a local), `frases` → `sentences`.
-- Kept on purpose:
-  - dataclass fields (`diploma_id`, `norma`, `caminho`, `texto`, `inicio`, `fim`…) and the properties `dispositivo_id` and `leitura_alternativa_id`, read across the validator and the API;
-  - `max_intervalo`, the name of the config parameter;
-  - the `MentionType` values, the regular expressions, the written forms and the log message "extração por LLM ignorada";
-  - the validator's own `extrator_llm` and `hoje` parameters, which change in 8d.
+- Fields too (user decision on 09/12/2026, which widens the "names, not fields" scope of phase 8: every property, class, function and comment goes to English):
+  - `NormalizedCitation`: `citation`, `statute_id`, `norm`, `unknown_alias`, `possible_statutes`, `path`, `alternative_path`, `impossible_hierarchy`, `invalid_roman`, `unreadable_provision`, `chained_suffix`, and the properties `provision_id` and `alternative_reading_id`; `ResolvedStatute` the same;
+  - `Mention` (`start`, `end`, `type`), `WrittenNorm` (`type`, `number`, `year`), `Value` (`raw`, `number`, `roman`, `letter`, `suffix`, `sole`), `ChainUnit` (`level`, `values`, `start`, `end`, `is_range`), `Chain` (`units`, `start`, `end`), `Segments` (`path`, `alternative`, `impossible_hierarchy`, `invalid_roman`, `parts`, `chained_suffix`);
+  - `LLMCitation` (`span`, `written_statute`, `written_provision`, `quoted_text`) and `ExtractionResult` (`citations`, `llm_failures`, `spans_without_llm`);
+  - the `max_intervalo` keyword of the extraction became `max_range`, and the regex groups `letra`, `tipo` and `ano` became `letter`, `type` and `year`;
+  - the LLM extractor's pydantic model uses English fields with aliases: the JSON keys stay in the prompt's Portuguese (`trecho`, `diploma_escrito`…).
+  - Method: a script renames the field in the class and then fixes each use that mypy reports (on `src`, `avaliacao` and `tests`); keyword arguments passed through `**kw` were fixed by hand.
+- Still in Portuguese, owned by later phases: the fields of the domain models (`Citation.inicio`, `trecho`, `diploma_escrito`…, phase 8b follow-up, with the `dados/` keys kept at the read/write boundary), `Config.max_intervalo` and `carregar_config`, and the validator's `extrator_llm` and `hoje` parameters (8d).
+- Kept on purpose: the `MentionType` values, the regular expressions' patterns, the written forms and the log message "extração por LLM ignorada".
 - Commits: the renames with the old contents, then the translation, so the review sees the diff of each file.
 - Safety net:
   - 832 tests, ruff and mypy; evaluation 440/440, 75 corrections, 0 wrongful, `resumo.json` unchanged;

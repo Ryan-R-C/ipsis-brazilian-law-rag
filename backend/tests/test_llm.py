@@ -179,8 +179,8 @@ def test_rn208_resposta_fora_do_formato_ignora_o_trecho(
     texto = "Regra antes. Conforme o primeiro artigo do CC, vale a regra sigilosa. Fim."
     with caplog.at_level(logging.WARNING):
         r = extract_citations(texto, llm_extractor=extrator)
-    assert r.falhas_llm == 1
-    assert [c.trecho for c in r.citacoes] == ["CC"]  # a genérica por regra continua
+    assert r.llm_failures == 1
+    assert [c.trecho for c in r.citations] == ["CC"]  # a genérica por regra continua
     assert "sigilosa" not in caplog.text  # RN-701
 
 
@@ -189,4 +189,4 @@ def test_rn208_recusa_do_modelo_na_extracao_ignora_o_trecho() -> None:
     r = extract_citations(
         "Conforme o primeiro artigo do CC, vale.", llm_extractor=LLMExtractor(_cliente(sdk, []))
     )
-    assert r.falhas_llm == 1
+    assert r.llm_failures == 1

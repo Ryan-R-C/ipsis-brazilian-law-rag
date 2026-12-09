@@ -7,7 +7,7 @@ text and drops the sentence if anything does not match (RN-208).
 from collections.abc import Sequence
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 
 from ipsis.citations.extraction import LLMCitation
 from ipsis.llm.client import TextModel
@@ -50,17 +50,18 @@ SCHEMA: dict[str, Any] = {
 }
 
 
+# The JSON keys are part of the prompt, in Portuguese; the aliases read them.
 class _Item(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    trecho: StrictStr
-    diploma_escrito: StrictStr | None
-    dispositivo_escrito: StrictStr | None
-    texto_citado: StrictStr | None
+    span: StrictStr = Field(alias="trecho")
+    written_statute: StrictStr | None = Field(alias="diploma_escrito")
+    written_provision: StrictStr | None = Field(alias="dispositivo_escrito")
+    quoted_text: StrictStr | None = Field(alias="texto_citado")
 
 
 class _Response(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    citacoes: list[_Item]
+    citations: list[_Item] = Field(alias="citacoes")
 
 
 class LLMExtractor:
@@ -70,11 +71,11 @@ class LLMExtractor:
     def __init__(self, model: TextModel) -> None:
         self.model = model
 
-    def extract(self, trecho: str) -> Sequence[LLMCitation]:
+    def extract(self, span: str) -> Sequence[LLMCitation]:
         """`LLMCitationExtractor.extract`."""
-        raw = self.model.generate_json(SYSTEM, trecho, SCHEMA)
+        raw = self.model.generate_json(SYSTEM, span, SCHEMA)
         response = _Response.model_validate(raw)
         return [
-            LLMCitation(i.trecho, i.diploma_escrito, i.dispositivo_escrito, i.texto_citado)
-            for i in response.citacoes
+            LLMCitation(i.span, i.written_statute, i.written_provision, i.quoted_text)
+            for i in response.citations
         ]

@@ -39,41 +39,41 @@ _DEPTH = {
 class Value:
     """One written number (or letter) of a level."""
 
-    bruto: str
-    numero: int | None = None  # Arabic
-    romano: str | None = None  # Roman letters, as written (may be invalid, RN-304)
-    letra: str | None = None  # subclause
-    sufixo: str = ""  # added article/paragraph/clause ("-A"; chained: "M-A"), RN-302
-    unico: bool = False  # sole paragraph
+    raw: str
+    number: int | None = None  # Arabic
+    roman: str | None = None  # Roman letters, as written (may be invalid, RN-304)
+    letter: str | None = None  # subclause
+    suffix: str = ""  # added article/paragraph/clause ("-A"; chained: "M-A"), RN-302
+    sole: bool = False  # sole paragraph
 
 
 @dataclass(slots=True)
 class ChainUnit:
     """One written level, with one or more values (list) or two ends (range)."""
 
-    nivel: Level
-    valores: list[Value]
-    inicio: int
-    fim: int
-    intervalo: bool = False
+    level: Level
+    values: list[Value]
+    start: int
+    end: int
+    is_range: bool = False
 
 
 @dataclass(slots=True)
 class Chain:
     """Written provision(s): units of distinct levels, with one article."""
 
-    unidades: list[ChainUnit]
-    inicio: int
-    fim: int
+    units: list[ChainUnit]
+    start: int
+    end: int
 
     @property
     def multiple(self) -> bool:
-        return any(len(u.valores) > 1 or u.intervalo for u in self.unidades)
+        return any(len(u.values) > 1 or u.is_range for u in self.units)
 
-    def paths(self, max_intervalo: int) -> list[list[tuple[Level, Value]]]:
+    def paths(self, max_range: int) -> list[list[tuple[Level, Value]]]:
         """RN-203: one path per provision (product of the expanded lists and ranges)."""
-        ordered = sorted(self.unidades, key=lambda u: _DEPTH[u.nivel])
-        options = [[(u.nivel, v) for v in _expand(u, max_intervalo)] for u in ordered]
+        ordered = sorted(self.units, key=lambda u: _DEPTH[u.level])
+        options = [[(u.level, v) for v in _expand(u, max_range)] for u in ordered]
         return [list(c) for c in itertools.product(*options)]
 
 
@@ -107,7 +107,7 @@ _ROM = r"(?P<rom>[ivxlcdm]+)(?![a-z0-9])"
 _VAL_ARTICLE = re.compile(_NUM + _SUF)
 _VAL_PARAGRAPH = re.compile(rf"(?:{_NUM}|{_ROM}){_SUF}")
 _VAL_CLAUSE = re.compile(rf"(?:{_ROM}|{_NUM}){_SUF}")
-_VAL_SUBCLAUSE = re.compile(r"[\"“'‘]?(?P<letra>[a-z])[\"”'’]?(?![a-z0-9])")
+_VAL_SUBCLAUSE = re.compile(r"[\"“'‘]?(?P<letter>[a-z])[\"”'’]?(?![a-z0-9])")
 _VAL_ITEM = re.compile(r"(?P<num>\d+)(?![\d.])")
 
 _ART = r"(?P<pl>arts\.?|artigos)(?![a-z])\s*|(?:art\.?|artigo)(?![a-z])\s*"
@@ -136,7 +136,7 @@ _RANGE = re.compile(r"\s+(?:a|ate)\s+")
 _DESCENDS = re.compile(r"\s+d[oa]s?\s+")  # "inciso II do art. 1º"
 _SUFFIX_SEPARATOR = re.compile(r"\s*,\s*|\s+")
 _LOOSE_ROMAN = re.compile(_ROM + _SUF)
-_LOOSE_SUBCLAUSE = re.compile(r"(?P<letra>[a-z])(?=\s*[,;:)]|\s*\.(?:\s|$)|\s*$)")
+_LOOSE_SUBCLAUSE = re.compile(r"(?P<letter>[a-z])(?=\s*[,;:)]|\s*\.(?:\s|$)|\s*$)")
 
 # Possible start of a chain (the first label).
 CHAIN_START = re.compile(
@@ -150,35 +150,35 @@ def _value(m: re.Match[str], level: Level, original: str, end: int) -> Value:
     raw = original[m.start() : end]
     suffix = read_suffix(m, original, end)
     if level is Level.SUBCLAUSE:
-        return Value(raw, letra=g["letra"])
+        return Value(raw, letter=g["letter"])
     if g.get("rom"):
-        return Value(raw, romano=g["rom"].upper(), sufixo=suffix)
-    return Value(raw, numero=legal_number(g["num"]), sufixo=suffix)
+        return Value(raw, roman=g["rom"].upper(), suffix=suffix)
+    return Value(raw, number=legal_number(g["num"]), suffix=suffix)
 
 
-def _expand(u: ChainUnit, max_intervalo: int) -> list[Value]:
-    """RN-203: a range with up to `max_intervalo` provisions becomes all of them; above that,
+def _expand(u: ChainUnit, max_range: int) -> list[Value]:
+    """RN-203: a range with up to `max_range` provisions becomes all of them; above that,
     only the ends."""
-    if not u.intervalo:
-        return u.valores
-    a, b = u.valores
-    if a.sufixo or b.sufixo:
+    if not u.is_range:
+        return u.values
+    a, b = u.values
+    if a.suffix or b.suffix:
         return [a, b]
-    if u.nivel is Level.SUBCLAUSE and a.letra and b.letra:
-        begin, end = ord(a.letra), ord(b.letra)
-        make: Callable[[int], Value] = lambda n: Value(chr(n), letra=chr(n))  # noqa: E731
-    elif a.romano and b.romano:
-        ra, rb = from_roman(a.romano), from_roman(b.romano)
+    if u.level is Level.SUBCLAUSE and a.letter and b.letter:
+        begin, end = ord(a.letter), ord(b.letter)
+        make: Callable[[int], Value] = lambda n: Value(chr(n), letter=chr(n))  # noqa: E731
+    elif a.roman and b.roman:
+        ra, rb = from_roman(a.roman), from_roman(b.roman)
         if ra is None or rb is None:
             return [a, b]
         begin, end = ra, rb
-        make = lambda n: Value(to_roman(n), romano=to_roman(n))  # noqa: E731
-    elif a.numero is not None and b.numero is not None:
-        begin, end = a.numero, b.numero
-        make = lambda n: Value(str(n), numero=n)  # noqa: E731
+        make = lambda n: Value(to_roman(n), roman=to_roman(n))  # noqa: E731
+    elif a.number is not None and b.number is not None:
+        begin, end = a.number, b.number
+        make = lambda n: Value(str(n), number=n)  # noqa: E731
     else:
         return [a, b]
-    if end <= begin or end - begin + 1 > max_intervalo:
+    if end <= begin or end - begin + 1 > max_range:
         return [a, b]
     return [a, *(make(n) for n in range(begin + 1, end)), b]
 
@@ -202,7 +202,7 @@ class ProvisionReader:
     ) -> ChainUnit | None:
         m = _SOLE.match(self.f, p, limit)
         if m:
-            return ChainUnit(Level.PARAGRAPH, [Value(self.o[p : m.end()], unico=True)], p, m.end())
+            return ChainUnit(Level.PARAGRAPH, [Value(self.o[p : m.end()], sole=True)], p, m.end())
         m = _CAPUT.match(self.f, p, limit)
         if m:
             return ChainUnit(Level.CAPUT, [Value("caput")], p, m.end())
@@ -255,7 +255,7 @@ class ProvisionReader:
             i = _RANGE.match(self.f, end, limit)
             m2 = read(i.end()) if i else None
             if m2 is not None:
-                return ChainUnit(level, [values[0], value(m2)], start, end_of(m2), intervalo=True)
+                return ChainUnit(level, [values[0], value(m2)], start, end_of(m2), is_range=True)
             while True:
                 s = _LIST.match(self.f, end, limit)
                 m2 = read(s.end()) if s else None
@@ -274,8 +274,8 @@ class ProvisionReader:
             if u is None:
                 return None
             units.append(u)
-            p = u.fim
-            if u.nivel is Level.ARTICLE:
+            p = u.end
+            if u.level is Level.ARTICLE:
                 break
             d = _DESCENDS.match(self.f, p, limit)
             if d is None:
@@ -293,32 +293,32 @@ class ProvisionReader:
             u = self._labeled_unit(q, limit, article=False)
             if u is None and comma:
                 u = self._values(Level.CLAUSE, q, limit, plural=False, start=q, loose_value=True)
-                if u is None and units[-1].nivel is Level.CLAUSE:
+                if u is None and units[-1].level is Level.CLAUSE:
                     a = _LOOSE_SUBCLAUSE.match(self.f, q, limit)
                     if a and self.o[a.start()].islower():
                         u = ChainUnit(
-                            Level.SUBCLAUSE, [Value(a["letra"], letra=a["letra"])], q, a.end()
+                            Level.SUBCLAUSE, [Value(a["letter"], letter=a["letter"])], q, a.end()
                         )
             if u is None:
                 break
             units.append(u)
-            end = u.fim
-        depths = [_DEPTH[u.nivel] for u in units]
+            end = u.end
+        depths = [_DEPTH[u.level] for u in units]
         if len(set(depths)) != len(depths):
             return None
-        return Chain(units, units[0].inicio, end)
+        return Chain(units, units[0].start, end)
 
 
 @dataclass(slots=True)
 class Segments:
     """Path of the canonical ID (RN-303), with the alternative reading of RN-305."""
 
-    caminho: str | None
-    alternativo: str | None = None
-    hierarquia_impossivel: bool = False
-    romano_invalido: bool = False
-    partes: list[str] = field(default_factory=list)
-    sufixo_encadeado: bool = False  # RN-302 v1.6: no canonical ID
+    path: str | None
+    alternative: str | None = None
+    impossible_hierarchy: bool = False
+    invalid_roman: bool = False
+    parts: list[str] = field(default_factory=list)
+    chained_suffix: bool = False  # RN-302 v1.6: no canonical ID
 
 
 def segments(path: list[tuple[Level, Value]]) -> Segments:
@@ -328,8 +328,8 @@ def segments(path: list[tuple[Level, Value]]) -> Segments:
     impossible = False
     invalid = False
     deep = max(_DEPTH[n] for n, _ in path)
-    if any("-" in v.sufixo for _, v in path):
-        return Segments(None, sufixo_encadeado=True)  # RN-302 v1.6
+    if any("-" in v.suffix for _, v in path):
+        return Segments(None, chained_suffix=True)  # RN-302 v1.6
     for level, v in path:
         if level is Level.CAPUT:
             if _DEPTH[level] == deep:  # RN-303: cpt only when it is the deepest
@@ -337,38 +337,38 @@ def segments(path: list[tuple[Level, Value]]) -> Segments:
                 alternatives.append("cpt")
             continue
         if level is Level.ARTICLE:
-            seg = alt = f"art{v.numero}{v.sufixo}"
+            seg = alt = f"art{v.number}{v.suffix}"
         elif level is Level.PARAGRAPH:
-            if v.unico:
+            if v.sole:
                 seg = alt = "parunico"
-            elif v.romano is not None:  # RN-305: paragraph with a Roman numeral
-                n = from_roman(v.romano)
+            elif v.roman is not None:  # RN-305: paragraph with a Roman numeral
+                n = from_roman(v.roman)
                 invalid |= n is None
                 impossible = True
-                seg, alt = f"par{n}{v.sufixo}", f"inc{n}{v.sufixo}"
+                seg, alt = f"par{n}{v.suffix}", f"inc{n}{v.suffix}"
             else:
-                seg = alt = f"par{v.numero}{v.sufixo}"
+                seg = alt = f"par{v.number}{v.suffix}"
         elif level is Level.CLAUSE:
-            if v.romano is not None:
-                n = from_roman(v.romano)
+            if v.roman is not None:
+                n = from_roman(v.roman)
                 invalid |= n is None  # RN-304
-                seg = alt = f"inc{n}{v.sufixo}"
+                seg = alt = f"inc{n}{v.suffix}"
             else:  # RN-305: clause with an Arabic number
                 impossible = True
-                seg, alt = f"inc{v.numero}{v.sufixo}", f"par{v.numero}{v.sufixo}"
+                seg, alt = f"inc{v.number}{v.suffix}", f"par{v.number}{v.suffix}"
         elif level is Level.SUBCLAUSE:
-            seg = alt = f"ali{v.letra}"
+            seg = alt = f"ali{v.letter}"
         else:
-            seg = alt = f"item{v.numero}"
+            seg = alt = f"item{v.number}"
         parts.append(seg)
         alternatives.append(alt)
     if invalid:
-        return Segments(None, romano_invalido=True)
+        return Segments(None, invalid_roman=True)
     return Segments(
         ".".join(parts),
         ".".join(alternatives) if impossible else None,
-        hierarquia_impossivel=impossible,
-        partes=parts,
+        impossible_hierarchy=impossible,
+        parts=parts,
     )
 
 
@@ -385,11 +385,11 @@ def write_path(path: list[tuple[Level, Value]]) -> str:
     for level, v in sorted(path, key=lambda x: -_DEPTH[x[0]]):
         if level is Level.CAPUT:
             parts.append("caput")
-        elif v.unico:
+        elif v.sole:
             parts.append("parágrafo único")
         else:
-            raw = v.letra or v.romano or str(v.numero)
-            if level is not Level.SUBCLAUSE and v.numero is not None:
-                raw = f"{v.numero}"
-            parts.append(names[level].format(raw + (f"-{v.sufixo}" if v.sufixo else "")))
+            raw = v.letter or v.roman or str(v.number)
+            if level is not Level.SUBCLAUSE and v.number is not None:
+                raw = f"{v.number}"
+            parts.append(names[level].format(raw + (f"-{v.suffix}" if v.suffix else "")))
     return " do ".join(parts)

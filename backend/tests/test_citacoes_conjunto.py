@@ -33,18 +33,18 @@ def test_rn804_recall_da_extracao_no_conjunto_injetado(casos: list[Caso]) -> Non
         assert c.texto_citado == ouro.texto_citado, caso.id
         n = normalize_citation(c, today=HOJE)
         if caso.transformacao is Transformacao.T9:
-            assert n.diploma_id is None and n.norma is None and not n.apelido_desconhecido
-            assert n.caminho == (ouro.dispositivo_citado or "").split(":", 1)[1], caso.id
+            assert n.statute_id is None and n.norm is None and not n.unknown_alias
+            assert n.path == (ouro.dispositivo_citado or "").split(":", 1)[1], caso.id
         elif caso.transformacao in (Transformacao.T1, Transformacao.FORA_DA_BASE):
             urn = (caso.evidencia or {})["urn"]
             ano, numero = urn.rsplit(":", 1)[1].split(";")
-            assert n.norma == WrittenNorm(StatuteType.LAW, int(numero), int(ano)), caso.id
-            assert n.diploma_id is None and n.caminho == "art1", caso.id
+            assert n.norm == WrittenNorm(StatuteType.LAW, int(numero), int(ano)), caso.id
+            assert n.statute_id is None and n.path == "art1", caso.id
         else:
-            assert n.dispositivo_id == ouro.dispositivo_citado, caso.id
-            assert n.hierarquia_impossivel is (caso.transformacao is Transformacao.T7), caso.id
-            if n.hierarquia_impossivel:
-                assert n.leitura_alternativa_id == ouro.dispositivo_correto, caso.id
+            assert n.provision_id == ouro.dispositivo_citado, caso.id
+            assert n.impossible_hierarchy is (caso.transformacao is Transformacao.T7), caso.id
+            if n.impossible_hierarchy:
+                assert n.alternative_reading_id == ouro.dispositivo_correto, caso.id
 
 
 def test_rn303_ida_e_volta_de_todo_dispositivo_da_base() -> None:
@@ -57,7 +57,7 @@ def test_rn303_ida_e_volta_de_todo_dispositivo_da_base() -> None:
                 cit, _ = escrever_citacao(d.id, apelido, forma, por_extenso=bool(i % 2))
                 (c,) = extract_by_rule(f"Veja {cit}.")
                 assert c.trecho == cit, (d.id, forma)
-                assert normalize_citation(c, today=HOJE).dispositivo_id == d.id, (d.id, cit)
+                assert normalize_citation(c, today=HOJE).provision_id == d.id, (d.id, cit)
 
 
 def test_rn305_ida_e_volta_do_t7() -> None:
@@ -72,4 +72,4 @@ def test_rn305_ida_e_volta_do_t7() -> None:
             cit = escrever_t7(d.id, statute_expressions(diploma.id)[0])
             (c,) = extract_by_rule(f"Veja o {cit}.")
             n = normalize_citation(c, today=HOJE)
-            assert n.hierarquia_impossivel and n.leitura_alternativa_id == d.id, cit
+            assert n.impossible_hierarchy and n.alternative_reading_id == d.id, cit

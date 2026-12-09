@@ -97,10 +97,10 @@ class Validador:
         recognize), normalization (RN-3xx) and validation of each expanded citation (RN-403)."""
         reference_date = hoje or self.indice.data_base
         extraction = extract_citations(
-            texto, llm_extractor=extrator_llm, max_intervalo=self.config.max_intervalo
+            texto, llm_extractor=extrator_llm, max_range=self.config.max_intervalo
         )
         results = []
-        for c in extraction.citacoes:
+        for c in extraction.citations:
             try:
                 n = normalize_citation(c, today=reference_date)
             except Exception as e:  # RN-503
@@ -115,44 +115,44 @@ class Validador:
         without the citation, for the candidate search (RN-405)."""
         try:
             r = self._validate(n, frase)
-            if r.estado is CORRIGIDA and n.citacao.metodo_extracao is ExtractionMethod.LLM:
+            if r.estado is CORRIGIDA and n.citation.metodo_extracao is ExtractionMethod.LLM:
                 # RN-503 (user decision, stage 7): the provision of a citation extracted by the
                 # LLM was written by the LLM itself. It never becomes CORRIGIDA.
                 r = demote_correction(r, Motivo.CORRECAO_LLM, self.config.max_candidatos)
             return self._step_7(r)
         except Exception as e:
             log_failure(log, "validation failed", e)  # RN-701
-            return _internal_error(n.citacao)
+            return _internal_error(n.citation)
 
     # --- RN-402 --------------------------------------------------------------------------------
 
     def _validate(self, n: NormalizedCitation, sentence: str) -> Result:
         """RN-402: the steps in the rule's order; the first one that decides returns."""
-        c = n.citacao
+        c = n.citation
         if c.tipo is CitationType.GENERIC:
             return Result(
                 c, CitationState.REFERENCIA_GENERICA, explicacao=explicar(Motivo.GENERICA)
             )
-        if n.diploma_id is None:
+        if n.statute_id is None:
             return self._step_1(n)
         # The first check that decides wins (RN-402); `is not None`, never truthiness.
-        decided = self._step_2(n, n.diploma_id)
+        decided = self._step_2(n, n.statute_id)
         if decided is None:
-            decided = self._statute_not_ingested(n, n.diploma_id)
+            decided = self._statute_not_ingested(n, n.statute_id)
         if decided is None:
             decided = self._without_canonical_id(n)
         if decided is None:
-            decided = self._nonstandard_structure(n, n.diploma_id)
+            decided = self._nonstandard_structure(n, n.statute_id)
         if decided is not None:
             return decided
         quoted = normalizar_citado(c.texto_citado) if c.texto_citado else ""
-        if n.romano_invalido:  # RN-304
+        if n.invalid_roman:  # RN-304
             return self._divergent(
                 n, (ErrorType.T2,), Motivo.ROMANO_INVALIDO, quoted, sentence, provision_id=None
             )
-        if n.dispositivo_ilegivel or n.caminho is None:  # RN-503
+        if n.unreadable_provision or n.path is None:  # RN-503
             return Result(c, DIVERGENTE, explicacao=explicar(Motivo.ILEGIVEL))
-        provision_id = canonical_id(f"{n.diploma_id}:{n.caminho}")
+        provision_id = canonical_id(f"{n.statute_id}:{n.path}")
         if provision_id not in self.indice.dispositivos:
             return self._step_3(n, quoted, sentence)
         decided = self._two_readings(n, provision_id, quoted)
@@ -166,10 +166,10 @@ class Validador:
 
     def _step_1(self, n: NormalizedCitation) -> Result:
         """RN-402, step 1: the statute was not resolved."""
-        c = n.citacao
-        if n.norma is not None and n.norma.ano is not None:
-            return self._step_1abc(c, n.norma, n.norma.ano)
-        if n.apelido_desconhecido:  # 1d
+        c = n.citation
+        if n.norm is not None and n.norm.year is not None:
+            return self._step_1abc(c, n.norm, n.norm.year)
+        if n.unknown_alias:  # 1d
             return Result(c, FORA_DA_BASE, explicacao=explicar(Motivo.FORA_APELIDO))
         candidates = self._t9_candidates(n)  # 1e
         return Result(
@@ -183,7 +183,7 @@ class Validador:
     def _step_1abc(self, c: Citation, norm: WrittenNorm, year: int) -> Result:
         """RN-402, steps 1a to 1c: a norm by type, number and year, looked up in LexML."""
         written = _write_norm(norm)
-        exists = self.consulta.existe(norm.tipo, norm.numero, year)
+        exists = self.consulta.existe(norm.type, norm.number, year)
         if exists is True:  # 1a
             return Result(c, FORA_DA_BASE, explicacao=explicar(Motivo.FORA_NORMA, norma=written))
         if exists is False:  # 1b
@@ -200,7 +200,7 @@ class Validador:
         if statute_id not in REPEALED_STATUTES and (statute is None or not statute.revogado):
             return None
         return Result(
-            n.citacao,
+            n.citation,
             DIVERGENTE,
             (ErrorType.T6,),
             explicacao=explicar(Motivo.DIPLOMA_REVOGADO, diploma=statute_id),
@@ -211,32 +211,32 @@ class Validador:
         if statute_id in self.indice.diplomas:
             return None
         return incomplete_out_of_base(
-            n.citacao, explicar(Motivo.FORA_NAO_INGERIDO, diploma=statute_id)
+            n.citation, explicar(Motivo.FORA_NAO_INGERIDO, diploma=statute_id)
         )
 
     def _without_canonical_id(self, n: NormalizedCitation) -> Result | None:
         """RN-402 v1.6, after step 2: provision with a chained suffix, without a canonical ID
         (RN-302)."""
-        if not n.sufixo_encadeado:
+        if not n.chained_suffix:
             return None
-        return incomplete_out_of_base(n.citacao, explicar(Motivo.FORA_SEM_ID))
+        return incomplete_out_of_base(n.citation, explicar(Motivo.FORA_SEM_ID))
 
     def _nonstandard_structure(self, n: NormalizedCitation, statute_id: str) -> Result | None:
         """RN-402 v1.7, after step 2: citation of a provision listed as nonstandard structure,
         or of the position one of them has in the source (RN-105)."""
-        if n.caminho is None:
+        if n.path is None:
             return None
-        cited_id = canonical_id(f"{statute_id}:{n.caminho}")
+        cited_id = canonical_id(f"{statute_id}:{n.path}")
         if (
             cited_id not in self.indice.estrutura_fora_do_padrao
             and segmentos_sem_ordem(cited_id) not in self.indice.posicoes_na_fonte
         ):
             return None
-        return incomplete_out_of_base(n.citacao, explicar(Motivo.FORA_ESTRUTURA))
+        return incomplete_out_of_base(n.citation, explicar(Motivo.FORA_ESTRUTURA))
 
     def _step_3(self, n: NormalizedCitation, quoted: str, sentence: str) -> Result:
         """RN-402, step 3: the provision does not exist in the statute."""
-        c = n.citacao
+        c = n.citation
         alternative = self._alternative_reading(n)
         if alternative is not None and (
             not c.texto_citado or (quoted and self.indice.achar_em(alternative, quoted) is not None)
@@ -313,7 +313,7 @@ class Validador:
         alternative = self._alternative_reading(n)
         if alternative is None:
             return None
-        c = n.citacao
+        c = n.citation
         if c.texto_citado:
             matches_alternative = (
                 bool(quoted) and self.indice.achar_em(alternative, quoted) is not None
@@ -351,7 +351,7 @@ class Validador:
         self, n: NormalizedCitation, provision_id: str, quoted: str, sentence: str
     ) -> Result:
         """RN-402, step 5: the provision exists, is in force and there is quoted text."""
-        c = n.citacao
+        c = n.citation
         excerpt_id = self.indice.achar_em(provision_id, quoted)
         if excerpt_id is not None:  # 5a (never CORRIGIDA)
             return Result(
@@ -453,12 +453,12 @@ class Validador:
 
         "§ I" in an article with a sole paragraph is not unique: it may be the sole paragraph.
         """
-        if not n.hierarquia_impossivel or n.leitura_alternativa_id is None:
+        if not n.impossible_hierarchy or n.alternative_reading_id is None:
             return None
-        alternative = canonical_id(n.leitura_alternativa_id)
+        alternative = canonical_id(n.alternative_reading_id)
         if alternative not in self.indice.dispositivos:
             return None
-        written = canonical_id(n.dispositivo_id or "")
+        written = canonical_id(n.provision_id or "")
         parent, _, last = written.rpartition(".")
         if last == "par1" and f"{parent}.parunico" in self.indice.dispositivos:
             return None
@@ -467,10 +467,10 @@ class Validador:
     def _correct_by_text(self, n: NormalizedCitation, found: str, quoted: str) -> Result:
         """RN-402, steps 3b and 5b, with the amendment-block lock (v1.4) and the
         nonstandard-structure lock (v1.6 and v1.7)."""
-        c = n.citacao
+        c = n.citation
         error = (
             ErrorType.T3
-            if self.indice.dispositivos[found].diploma_id == n.diploma_id
+            if self.indice.dispositivos[found].diploma_id == n.statute_id
             else ErrorType.T4
         )
         new = write_id(found)
@@ -519,7 +519,7 @@ class Validador:
     ) -> Result:
         candidates = self._candidates(n, quoted, sentence, provision_id, preferred)
         return Result(
-            n.citacao,
+            n.citation,
             DIVERGENTE,
             errors,
             dispositivo_id=provision_id,
@@ -541,10 +541,10 @@ class Validador:
         ranked: list[str] = list(preferred)
         if quoted and self._searches_elsewhere(quoted):
             ranked += self.indice.parecidos(quoted, self.config.limiar_similaridade_t5)
-        if self.busca is not None and n.diploma_id is not None and sentence.strip():
-            ranked += self._search(sentence, n.diploma_id)
-        if n.diploma_id is not None and n.caminho is not None:
-            ranked += self.indice.vizinhos(n.diploma_id, n.caminho)
+        if self.busca is not None and n.statute_id is not None and sentence.strip():
+            ranked += self._search(sentence, n.statute_id)
+        if n.statute_id is not None and n.path is not None:
+            ranked += self.indice.vizinhos(n.statute_id, n.path)
         output = [i for i in _dedupe(ranked) if i != provision_id]
         return tuple(output[: self.config.max_candidatos])
 
@@ -566,14 +566,14 @@ class Validador:
 
     def _t9_candidates(self, n: NormalizedCitation) -> tuple[str, ...]:
         """RN-402, step 1e: the cited provision in each possible statute of the base."""
-        if n.caminho is None:
+        if n.path is None:
             return ()
-        statutes = n.diplomas_possiveis or tuple(
+        statutes = n.possible_statutes or tuple(
             d for d in RN_101_ORDER if d in self.indice.diplomas
         )
         output = []
         for d in statutes:
-            id_ = canonical_id(f"{d}:{n.caminho}")
+            id_ = canonical_id(f"{d}:{n.path}")
             if id_ in self.indice.dispositivos:
                 output.append(id_)
         return tuple(output[: self.config.max_candidatos])
@@ -608,9 +608,9 @@ _NORM_TYPE_NAMES = {
 
 
 def _write_norm(norm: WrittenNorm) -> str:
-    number = f"{norm.numero:,}".replace(",", ".")
-    year = f"/{norm.ano}" if norm.ano else ""
-    return f"{_NORM_TYPE_NAMES[norm.tipo]} nº {number}{year}"
+    number = f"{norm.number:,}".replace(",", ".")
+    year = f"/{norm.year}" if norm.year else ""
+    return f"{_NORM_TYPE_NAMES[norm.type]} nº {number}{year}"
 
 
 def _internal_error(c: Citation) -> Result:
