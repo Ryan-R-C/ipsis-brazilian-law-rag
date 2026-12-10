@@ -21,7 +21,7 @@ from typing import Any
 
 from avaliacao.linhas_de_base import percentil
 from ipsis.config import Config
-from ipsis.validator.t8 import JuizT8
+from ipsis.validator.t8 import T8Judge
 
 DIR_AVALIACAO = Path(__file__).resolve().parent
 ROTULOS = DIR_AVALIACAO / "dados" / "t8_rotulos.jsonl"
@@ -36,7 +36,7 @@ def ler_linhas(caminho: Path) -> list[dict[str, Any]]:
 
 def avaliar_t8(
     linhas: Iterable[Mapping[str, Any]],
-    juiz: JuizT8,
+    juiz: T8Judge,
     config: Config,
     *,
     texto_oficial: Callable[[str], str] | None = None,
@@ -60,7 +60,7 @@ def avaliar_t8(
         )
         inicio = relogio()
         try:
-            veredito = juiz.julgar(linha["afirmacao"], linha["dispositivo_id"], oficial)["veredito"]
+            veredito = juiz.judge(linha["afirmacao"], linha["dispositivo_id"], oficial)["veredito"]
         except Exception:
             veredito = None
             k["falhas"] += 1
@@ -125,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
     from avaliacao.linhas_de_base import MedidorDeRodada
     from ipsis.assembly import build_index, create_llm_client
     from ipsis.clock import today_in_brazil
-    from ipsis.config import carregar_config
+    from ipsis.config import load_config
     from ipsis.environment import load_environment, prices_by_model, provider_key_env
     from ipsis.llm.judge import LLMJudge
 
@@ -133,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
     p.add_argument("--rotulos", type=Path, default=ROTULOS)
     p.add_argument("--saida", type=Path, default=DIR_RELATORIOS)
     a = p.parse_args(argv)
-    config = carregar_config()
+    config = load_config()
     if not config.t8_experimental:
         print("defina IPSIS_T8_EXPERIMENTAL=1 (RN-408)")
         return 2
@@ -152,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
     medidor = MedidorDeRodada(precos)
     juiz = LLMJudge(create_llm_client(ambiente, extraction=False, meter=medidor.registrar))
     indice = build_index(ambiente.base_dir)
-    r = avaliar_t8(ler_linhas(a.rotulos), juiz, config, texto_oficial=indice.texto_integral)
+    r = avaliar_t8(ler_linhas(a.rotulos), juiz, config, texto_oficial=indice.full_text)
     r["custo_usd"] = medidor.total_usd
     data = today_in_brazil().isoformat()
     a.saida.mkdir(parents=True, exist_ok=True)

@@ -1,53 +1,77 @@
 """Parâmetros da RN seção 12."""
 
+import re
+from dataclasses import fields
+from pathlib import Path
+
 import pytest
 
-from ipsis.config import Config, carregar_config
+from ipsis.config import ENV_PREFIX, RN_NAMES, Config, load_config
 
 
 def test_rn12_valores_iniciais_da_especificacao() -> None:
-    c = carregar_config({})
-    assert c.intervalo_atualizacao_dias == 7
-    assert c.max_intervalo == 20
-    assert c.min_palavras_texto_citado == 5
-    assert c.limiar_similaridade_t5 == 0.6
-    assert c.max_candidatos == 3
-    assert c.dias_alteracao_recente == 365
+    c = load_config({})
+    assert c.update_interval_days == 7
+    assert c.max_range == 20
+    assert c.min_quoted_text_words == 5
+    assert c.t5_similarity_threshold == 0.6
+    assert c.max_candidates == 3
+    assert c.recent_amendment_days == 365
     assert c.t8_experimental is False
-    assert c.max_regeneracoes == 1
-    assert c.limite_requisicoes_por_ip_dia == 20
-    assert c.limite_caracteres_entrada == 10_000
-    assert c.teto_custo_mensal_usd is None  # "a definir"
-    assert c.min_casos_por_tipo == 20
-    assert c.limite_correcao_indevida == 0
+    assert c.max_regenerations == 1
+    assert c.max_requests_per_ip_per_day == 20
+    assert c.max_input_characters == 10_000
+    assert c.monthly_cost_cap_usd is None  # "a definir"
+    assert c.min_cases_per_type == 20
+    assert c.wrongful_correction_limit == 0
 
 
 def test_rn12_variavel_de_ambiente_sobrescreve() -> None:
-    c = carregar_config(
+    c = load_config(
         {
             "IPSIS_MAX_CANDIDATOS": "5",
             "IPSIS_T8_EXPERIMENTAL": "true",
             "IPSIS_TETO_CUSTO_MENSAL_USD": "10.5",
         }
     )
-    assert c.max_candidatos == 5
+    assert c.max_candidates == 5
     assert c.t8_experimental is True
-    assert c.teto_custo_mensal_usd == 10.5
+    assert c.monthly_cost_cap_usd == 10.5
 
 
 def test_rn12_valor_invalido_falha_alto() -> None:
     with pytest.raises(ValueError):
-        carregar_config({"IPSIS_MAX_CANDIDATOS": "três"})
+        load_config({"IPSIS_MAX_CANDIDATOS": "três"})
 
 
 def test_rn12_config_imutavel() -> None:
-    c = carregar_config({})
+    c = load_config({})
     assert isinstance(c, Config)
     with pytest.raises(AttributeError):
-        c.max_candidatos = 9  # type: ignore[misc]
+        c.max_candidates = 9  # type: ignore[misc]
 
 
 def test_rn805_limite_de_correcao_indevida_aceita_taxa() -> None:
-    assert (
-        carregar_config({"IPSIS_LIMITE_CORRECAO_INDEVIDA": "0.01"}).limite_correcao_indevida == 0.01
-    )
+    assert load_config({"IPSIS_LIMITE_CORRECAO_INDEVIDA": "0.01"}).wrongful_correction_limit == 0.01
+
+
+def test_rn12_every_field_maps_to_a_parameter_of_the_rn_table() -> None:
+    """The fields are in English; the `IPSIS_*` variables keep the names of RN section 12."""
+    rn = (Path(__file__).parents[2] / "docs" / "regras-de-negocio.md").read_text()
+    section = rn.split("## 12. Parâmetros", 1)[1].split("\n## ", 1)[0]
+    table = set(re.findall(r"^\| `([A-Z0-9_]+)` \|", section, flags=re.M))
+    assert set(RN_NAMES) == {f.name for f in fields(Config)}
+    assert set(RN_NAMES.values()) == table
+
+
+def test_rn12_each_variable_sets_its_own_field() -> None:
+    defaults = load_config({})
+    for field_name, rn_name in RN_NAMES.items():
+        value = getattr(defaults, field_name)
+        raw = "true" if value is False else "7" if value is None else str(value * 2 + 1)
+        c = load_config({ENV_PREFIX + rn_name: raw})
+        assert getattr(c, field_name) != value, rn_name
+        changed = {
+            f.name for f in fields(Config) if getattr(c, f.name) != getattr(defaults, f.name)
+        }
+        assert changed == {field_name}, rn_name

@@ -28,8 +28,8 @@ from typing import Any
 from ipsis.domain import CitationState, ValidationResult
 from ipsis.llm import Message, Prices, Usage
 from ipsis.rag.assistant import Assistant, Final
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import frase_da_afirmacao
+from ipsis.validator.index import BaseIndex
+from ipsis.validator.validation import claim_sentence
 
 DIR_AVALIACAO = Path(__file__).resolve().parent
 PERGUNTAS = DIR_AVALIACAO / "dados" / "perguntas.jsonl"
@@ -116,8 +116,8 @@ class Rodada:
             return self.assistente.draft(pergunta), Counter()
         final = next(e for e in self.assistente.answer(pergunta) if isinstance(e, Final))
         v = final.result.checked
-        marcados = Counter(r.citation.span for r in v.resultados if r.state is E.DIVERGENTE)
-        return v.texto_corrigido, marcados
+        marcados = Counter(r.citation.span for r in v.results if r.state is E.DIVERGENTE)
+        return v.corrected_text, marcados
 
     def _medir(self, versao: Versao, pergunta: Pergunta) -> Medida:
         m = Medida(versao, pergunta.id)
@@ -135,7 +135,7 @@ class Rodada:
         if texto is None:
             return m
         m.texto_exibido = texto
-        m.resultados = tuple(self.assistente.validator.validar_texto(texto))  # só regras
+        m.resultados = tuple(self.assistente.validator.validate_text(texto))  # só regras
         for r in m.resultados:
             if r.state is E.REFERENCIA_GENERICA:
                 continue
@@ -259,7 +259,7 @@ def relatorio_md(r: Mapping[Versao, Mapping[str, Any]], data: str, n_perguntas: 
     return "\n".join(linhas)
 
 
-def amostra_t8(medidas: list[Medida], indice: IndiceBase) -> list[dict[str, Any]]:
+def amostra_t8(medidas: list[Medida], indice: BaseIndex) -> list[dict[str, Any]]:
     """RN-408 e RN-802: as citações CONFERIDA do texto exibido, com a frase da afirmação e o
     texto oficial (da base), para uma pessoa rotular SUSTENTA ou NAO_SUSTENTA."""
     linhas = []
@@ -268,7 +268,7 @@ def amostra_t8(medidas: list[Medida], indice: IndiceBase) -> list[dict[str, Any]
         for i, r in enumerate(m.resultados):
             if r.state is not E.CONFERIDA or r.provision_id is None:
                 continue
-            afirmacao = frase_da_afirmacao(m.texto_exibido, r.citation).strip()
+            afirmacao = claim_sentence(m.texto_exibido, r.citation).strip()
             sem_palavras = not any(ch.isalnum() for ch in afirmacao)
             if sem_palavras or (r.provision_id, afirmacao) in vistos:
                 continue
@@ -280,7 +280,7 @@ def amostra_t8(medidas: list[Medida], indice: IndiceBase) -> list[dict[str, Any]
                     "pergunta_id": m.pergunta_id,
                     "dispositivo_id": r.provision_id,
                     "afirmacao": afirmacao,
-                    "texto_oficial": indice.texto_integral(r.provision_id),
+                    "texto_oficial": indice.full_text(r.provision_id),
                     "rotulo": None,
                 }
             )
@@ -341,7 +341,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
         json.dumps({v.value: x for v, x in r.items()}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    amostra = amostra_t8(medidas, assistente.validator.indice)
+    amostra = amostra_t8(medidas, assistente.validator.index)
     with (a.saida / f"t8_amostra-{data}.jsonl").open("w", encoding="utf-8") as f:
         for linha in amostra:
             f.write(json.dumps(linha, ensure_ascii=False) + "\n")

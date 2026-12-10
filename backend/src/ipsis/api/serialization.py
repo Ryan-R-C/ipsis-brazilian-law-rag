@@ -8,25 +8,25 @@ from ipsis.api import esquemas as e
 from ipsis.api.textos import ROTULOS_DE_ESTADO
 from ipsis.citations.writing import write_id
 from ipsis.domain import ErrorType, ValidationResult
-from ipsis.validator.aplicacao import TextoVerificado, count_by_state
-from ipsis.validator.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
-from ipsis.validator.indice import IndiceBase
+from ipsis.validator.corrections import CheckedText, count_by_state
+from ipsis.validator.explanations import ERROR_NAMES, WARNING_NAMES
+from ipsis.validator.index import BaseIndex
 
 MAX_DETAIL_LINES = 300  # RN-602: official text in the detail (long articles are cut)
 
 
 class VerificationSerializer:
-    def __init__(self, index: IndiceBase) -> None:
+    def __init__(self, index: BaseIndex) -> None:
         self.index = index
         self._details: dict[str, e.DispositivoDetalhe | None] = {}
 
-    def response(self, verified: TextoVerificado) -> e.RespostaVerificar:
+    def response(self, verified: CheckedText) -> e.RespostaVerificar:
         """RN-607: the summary counts the states of the citations shown."""
         return e.RespostaVerificar(
-            data_base=self.index.data_base,
-            resumo=count_by_state(verified.resultados),
-            citacoes=[self.citation(r) for r in verified.resultados],
-            texto_corrigido=verified.texto_corrigido,
+            data_base=self.index.base_date,
+            resumo=count_by_state(verified.results),
+            citacoes=[self.citation(r) for r in verified.results],
+            texto_corrigido=verified.corrected_text,
         )
 
     def citation(self, result: ValidationResult) -> e.CitacaoSaida:
@@ -38,8 +38,8 @@ class VerificationSerializer:
             metodo_extracao=c.extraction_method,
             estado=result.state,
             rotulo=ROTULOS_DE_ESTADO[result.state],
-            erros=[e.Nomeado(codigo=t, nome=NOMES_DE_ERRO[t]) for t in result.errors],
-            avisos=[e.Nomeado(codigo=a, nome=NOMES_DE_AVISO[a]) for a in result.warnings],
+            erros=[e.Nomeado(codigo=t, nome=ERROR_NAMES[t]) for t in result.errors],
+            avisos=[e.Nomeado(codigo=a, nome=WARNING_NAMES[a]) for a in result.warnings],
             explicacao=result.explanation,
             dispositivo=self.detail(result.provision_id) if result.provision_id else None,
             correcao=self._correction(result),
@@ -72,10 +72,10 @@ class VerificationSerializer:
         )
 
     def _build_detail(self, provision_id: str) -> e.DispositivoDetalhe | None:
-        provision = self.index.dispositivos.get(provision_id)
+        provision = self.index.provisions.get(provision_id)
         if provision is None:
             return None
-        statute = self.index.diplomas[provision.statute_id]
+        statute = self.index.statutes[provision.statute_id]
         lines: list[e.Linha] = []
         stack = [(provision_id, 0)]
         total = 0
@@ -83,9 +83,9 @@ class VerificationSerializer:
             current, level = stack.pop()
             total += 1
             if len(lines) < MAX_DETAIL_LINES:
-                x = self.index.dispositivos[current]
+                x = self.index.provisions[current]
                 lines.append(e.Linha(id=current, rotulo=x.label, texto=x.text, nivel=level))
-            stack.extend((f, level + 1) for f in reversed(self.index.filhos.get(current, [])))
+            stack.extend((f, level + 1) for f in reversed(self.index.children.get(current, [])))
         return e.DispositivoDetalhe(
             id=provision_id,
             escrito=write_id(provision_id),

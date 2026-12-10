@@ -23,8 +23,8 @@ from ipsis.environment import Environment
 from ipsis.llm import Prices, Usage
 from ipsis.rag.assistant import Assistant
 from ipsis.rag.search import HybridSearch
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import Validador
+from ipsis.validator.index import BaseIndex
+from ipsis.validator.validation import Validator
 from tests.conftest import ConsultaFalsa
 from tests.test_rag_assistente import CERTA, ERRADA, ModeloFalso
 from tests.test_validador import _repo
@@ -44,8 +44,8 @@ def _contexto(
     **config: Any,
 ) -> Contexto:
     cfg = Config(**config)
-    indice = IndiceBase(_repo())
-    validador = Validador(indice, ConsultaFalsa(None), cfg)
+    indice = BaseIndex(_repo())
+    validador = Validator(indice, ConsultaFalsa(None), cfg)
     custo = ControleDeCusto(teto, tmp_path / "custo.sqlite", PRECOS, lambda: DIA)
     ambiente = Environment(
         "ProvedorDeTeste", reports_path=tmp_path / "r.sqlite", frontend_dir=tmp_path / "sem"
@@ -53,7 +53,7 @@ def _contexto(
     return Contexto(
         validador,
         ambiente,
-        LimitePorIP(cfg.limite_requisicoes_por_ip_dia, lambda: DIA),
+        LimitePorIP(cfg.max_requests_per_ip_per_day, lambda: DIA),
         Reportes(ambiente.reports_path),
         lambda: DIA,
         assistente=Assistant(
@@ -138,12 +138,12 @@ def test_rn706_teto_atingido_desliga_e_verificar_fica_so_com_regras(tmp_path: Pa
 
 def test_rn704_perguntar_conta_no_limite_e_no_tamanho(tmp_path: Path) -> None:
     modelo = ModeloFalso([CERTA] * 5)
-    cliente = _cliente(_contexto(tmp_path, modelo, limite_requisicoes_por_ip_dia=2))
+    cliente = _cliente(_contexto(tmp_path, modelo, max_requests_per_ip_per_day=2))
     assert cliente.post("/api/verificar", json={"texto": "a"}).status_code == 200
     _perguntar(cliente)
     r = cliente.post("/api/perguntar", json={"pergunta": "x"})
     assert r.status_code == 429
-    cliente = _cliente(_contexto(tmp_path, modelo, limite_caracteres_entrada=5))
+    cliente = _cliente(_contexto(tmp_path, modelo, max_input_characters=5))
     assert cliente.post("/api/perguntar", json={"pergunta": "123456"}).status_code == 413
 
 

@@ -12,7 +12,7 @@ from avaliacao.gerador.transformacoes import MIN_PALAVRAS_TRECHO_GERADO, NUMEROS
 from avaliacao.gerador.trechos import IndiceBase, normalizar_forte
 from avaliacao.modelo import INEXISTENTE, Caso, Transformacao, ler_casos, serializar
 from ipsis.base.files import read_amendment_blocks, read_statutes
-from ipsis.config import carregar_config
+from ipsis.config import load_config
 from ipsis.domain import CitationState, ErrorType, ProvisionStatus
 
 from .conftest import DIR_BASE
@@ -36,7 +36,7 @@ def test_rn801_todo_caso_tem_rotulo_ouro_completo(casos: list[Caso]) -> None:
 
 
 def test_rn802_composicao_minima_e_corretas_ao_menos_iguais(casos: list[Caso]) -> None:
-    assert problemas_de_composicao(casos, carregar_config().min_casos_por_tipo) == []
+    assert problemas_de_composicao(casos, load_config().min_cases_per_type) == []
 
 
 def test_rn801_dispositivo_correto_existe_na_base(casos: list[Caso], indice: IndiceBase) -> None:
@@ -99,7 +99,7 @@ def test_rn806_conjunto_reproduzivel_a_partir_da_base(casos: list[Caso]) -> None
 
 def test_rn404_trecho_gerado_respeita_minimo_de_palavras(casos: list[Caso]) -> None:
     """Se MIN_PALAVRAS_TEXTO_CITADO subir acima do tamanho dos trechos, T3/T4 deixam de corrigir."""
-    minimo = carregar_config().min_palavras_texto_citado
+    minimo = load_config().min_quoted_text_words
     assert minimo <= MIN_PALAVRAS_TRECHO_GERADO
     for caso in casos:
         if caso.transformacao in (Transformacao.T3, Transformacao.T4, Transformacao.CORRETA):

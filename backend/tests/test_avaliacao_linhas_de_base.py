@@ -30,8 +30,8 @@ from ipsis.config import Config
 from ipsis.llm import Message, Prices, Usage
 from ipsis.rag.assistant import Assistant
 from ipsis.rag.search import HybridSearch
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import Validador
+from ipsis.validator.index import BaseIndex
+from ipsis.validator.validation import Validator
 from tests.conftest import ConsultaFalsa
 from tests.test_validador import F_ART1, _repo
 
@@ -69,14 +69,14 @@ class ModeloFalso:
 
 
 @pytest.fixture(scope="module")
-def indice() -> IndiceBase:
-    return IndiceBase(_repo())
+def indice() -> BaseIndex:
+    return BaseIndex(_repo())
 
 
-def _rodada(indice: IndiceBase, **kw: Any) -> tuple[Rodada, ModeloFalso]:
+def _rodada(indice: BaseIndex, **kw: Any) -> tuple[Rodada, ModeloFalso]:
     medidor = MedidorDeRodada({"m": Prices(2.0, 0.0)})
     modelo = ModeloFalso(medidor, **kw)
-    validador = Validador(indice, ConsultaFalsa(None), Config())
+    validador = Validator(indice, ConsultaFalsa(None), Config())
     assistente = Assistant(validador, HybridSearch(indice), modelo)
     tempos = iter(float(i) for i in range(1000))
     return Rodada(assistente, medidor, relogio=lambda: next(tempos)), modelo
@@ -86,14 +86,14 @@ def _por(medidas: list[Any], versao: Versao) -> list[Any]:
     return [m for m in medidas if m.versao is versao]
 
 
-def test_rn807_tres_versoes_mesmas_perguntas(indice: IndiceBase) -> None:
+def test_rn807_tres_versoes_mesmas_perguntas(indice: BaseIndex) -> None:
     rodada, _ = _rodada(indice)
     medidas = rodada.rodar(PERGUNTAS_TESTE)
     for v in Versao:
         assert [m.pergunta_id for m in _por(medidas, v)] == ["p1", "p2"]
 
 
-def test_rn807_llm_sozinho_sem_contexto_da_base(indice: IndiceBase) -> None:
+def test_rn807_llm_sozinho_sem_contexto_da_base(indice: BaseIndex) -> None:
     rodada, modelo = _rodada(indice)
     rodada.rodar(PERGUNTAS_TESTE[:1], versoes=(Versao.LLM_SOZINHO,))
     [(sistema, mensagens)] = modelo.chamadas
@@ -102,7 +102,7 @@ def test_rn807_llm_sozinho_sem_contexto_da_base(indice: IndiceBase) -> None:
     assert F_ART1 not in sistema + mensagens[0][1]
 
 
-def test_rn807_rag_sem_validador_nao_valida_nem_regenera(indice: IndiceBase) -> None:
+def test_rn807_rag_sem_validador_nao_valida_nem_regenera(indice: BaseIndex) -> None:
     rodada, modelo = _rodada(indice)
     [m] = rodada.rodar(PERGUNTAS_TESTE[:1], versoes=(Versao.RAG_SEM_VALIDADOR,))
     [(_, mensagens)] = modelo.chamadas
@@ -111,7 +111,7 @@ def test_rn807_rag_sem_validador_nao_valida_nem_regenera(indice: IndiceBase) -> 
     assert m.problemas == 1 and m.sem_aviso == 1
 
 
-def test_rn807_rag_com_validador_mede_o_texto_exibido(indice: IndiceBase) -> None:
+def test_rn807_rag_com_validador_mede_o_texto_exibido(indice: BaseIndex) -> None:
     rodada, modelo = _rodada(indice)
     [m] = rodada.rodar(PERGUNTAS_TESTE[:1], versoes=(Versao.RAG_COM_VALIDADOR,))
     assert len(modelo.chamadas) == 2  # a resposta e a regeneração (RN-504)
@@ -120,13 +120,13 @@ def test_rn807_rag_com_validador_mede_o_texto_exibido(indice: IndiceBase) -> Non
     assert m.problemas == 0 and m.sem_aviso == 0
 
 
-def test_rn807_divergente_marcada_nao_conta_como_sem_aviso(indice: IndiceBase) -> None:
+def test_rn807_divergente_marcada_nao_conta_como_sem_aviso(indice: BaseIndex) -> None:
     rodada, _ = _rodada(indice, rag=(ERRADA, ERRADA))
     [m] = rodada.rodar(PERGUNTAS_TESTE[:1], versoes=(Versao.RAG_COM_VALIDADOR,))
     assert m.problemas == 1 and m.sem_aviso == 0
 
 
-def test_rn807_custo_e_latencia_por_resposta(indice: IndiceBase) -> None:
+def test_rn807_custo_e_latencia_por_resposta(indice: BaseIndex) -> None:
     rodada, _ = _rodada(indice)
     medidas = rodada.rodar(PERGUNTAS_TESTE[:1])
     custo = {m.versao: m.custo_usd for m in medidas}
@@ -139,28 +139,28 @@ def test_rn807_custo_e_latencia_por_resposta(indice: IndiceBase) -> None:
     assert all(m.latencia_ms == 1000.0 for m in medidas)  # relógio falso: 1 s por resposta
 
 
-def test_rn807_custo_sem_preco_fica_desconhecido(indice: IndiceBase) -> None:
+def test_rn807_custo_sem_preco_fica_desconhecido(indice: BaseIndex) -> None:
     rodada, modelo = _rodada(indice)
     rodada.medidor = modelo.medidor = MedidorDeRodada({})
     [m] = rodada.rodar(PERGUNTAS_TESTE[:1], versoes=(Versao.LLM_SOZINHO,))
     assert m.custo_usd is None
 
 
-def test_rn807_teto_para_a_rodada_quando_o_gasto_fica_sem_medida(indice: IndiceBase) -> None:
+def test_rn807_teto_para_a_rodada_quando_o_gasto_fica_sem_medida(indice: BaseIndex) -> None:
     rodada, modelo = _rodada(indice)
     rodada.medidor = modelo.medidor = MedidorDeRodada({})
     medidas = rodada.rodar(PERGUNTAS_TESTE, teto_usd=100.0)
     assert len(medidas) == 1  # o primeiro uso sem preço já impede a próxima resposta
 
 
-def test_rn807_amostra_t8_sem_repeticao(indice: IndiceBase) -> None:
+def test_rn807_amostra_t8_sem_repeticao(indice: BaseIndex) -> None:
     rodada, _ = _rodada(indice, rag=(CERTA, CERTA))
     medidas = rodada.rodar(PERGUNTAS_TESTE[:1])
     # As duas versões de RAG exibem a mesma afirmação no mesmo dispositivo: entra uma vez.
     assert len(amostra_t8(medidas, indice)) == 1
 
 
-def test_rn807_falha_de_uma_resposta_nao_para_a_rodada(indice: IndiceBase) -> None:
+def test_rn807_falha_de_uma_resposta_nao_para_a_rodada(indice: BaseIndex) -> None:
     rodada, _ = _rodada(indice, falhar_em="raposa")
     medidas = rodada.rodar(PERGUNTAS_TESTE, versoes=(Versao.LLM_SOZINHO,))
     assert [m.falha for m in medidas] == [None, "RuntimeError"]
@@ -168,13 +168,13 @@ def test_rn807_falha_de_uma_resposta_nao_para_a_rodada(indice: IndiceBase) -> No
     assert r["respostas"] == 1 and r["falhas"] == 1
 
 
-def test_rn807_teto_da_rodada_para_antes_de_estourar(indice: IndiceBase) -> None:
+def test_rn807_teto_da_rodada_para_antes_de_estourar(indice: BaseIndex) -> None:
     rodada, _ = _rodada(indice)
     medidas = rodada.rodar(PERGUNTAS_TESTE, teto_usd=3.0)
     assert len(medidas) == 2  # US$ 2 + US$ 2: a terceira resposta não começa
 
 
-def test_rn807_resumo_e_relatorio(indice: IndiceBase) -> None:
+def test_rn807_resumo_e_relatorio(indice: BaseIndex) -> None:
     rodada, _ = _rodada(indice)
     medidas = rodada.rodar(PERGUNTAS_TESTE)
     r = resumir(medidas)
@@ -188,14 +188,14 @@ def test_rn807_resumo_e_relatorio(indice: IndiceBase) -> None:
     assert ERRADA not in md and CERTA not in md
 
 
-def test_rn807_amostra_t8_so_conferidas_sem_rotulo(indice: IndiceBase) -> None:
+def test_rn807_amostra_t8_so_conferidas_sem_rotulo(indice: BaseIndex) -> None:
     rodada, _ = _rodada(indice)
     medidas = rodada.rodar(PERGUNTAS_TESTE[:1])
     linhas = amostra_t8(medidas, indice)
     assert [linha["versao"] for linha in linhas] == [Versao.RAG_COM_VALIDADOR.value]
     [linha] = linhas
     assert linha["dispositivo_id"] == "CC:art1"
-    assert linha["texto_oficial"] == indice.texto_integral("CC:art1")
+    assert linha["texto_oficial"] == indice.full_text("CC:art1")
     assert "art. 1º" not in linha["afirmacao"]
     assert linha["rotulo"] is None
 
@@ -227,7 +227,7 @@ def _palavras(texto: str) -> list[str]:
 
 def test_rn806_perguntas_sem_texto_de_lei() -> None:
     """Nenhuma sequência de MIN_PALAVRAS_TEXTO_CITADO + 1 palavras das perguntas está na base."""
-    n = Config().min_palavras_texto_citado + 1
+    n = Config().min_quoted_text_words + 1
     base = Path(__file__).resolve().parents[2] / "dados" / "base"
     gramas: set[tuple[str, ...]] = set()
     for arquivo in base.glob("*.jsonl"):
@@ -243,11 +243,11 @@ def test_rn806_perguntas_sem_texto_de_lei() -> None:
 
 
 class JuizFalso:
-    def julgar(self, afirmacao: str, dispositivo_id: str, texto_oficial: str) -> dict[str, Any]:
+    def judge(self, claim: str, provision_id: str, official_text: str) -> dict[str, Any]:
         veredito = {"a": "NAO_SUSTENTA", "b": "SUSTENTA", "c": "NAO_SUSTENTA", "d": "INCERTO"}
-        if afirmacao == "e":
+        if claim == "e":
             raise RuntimeError("x")
-        return {"veredito": veredito[afirmacao], "justificativa": "j"}
+        return {"veredito": veredito[claim], "justificativa": "j"}
 
 
 def test_rn408_avaliacao_t8_so_nas_linhas_rotuladas() -> None:

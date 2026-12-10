@@ -19,9 +19,9 @@ from ipsis.api.serialization import VerificationSerializer
 from ipsis.config import Config
 from ipsis.domain import CitationState
 from ipsis.environment import Environment, InvalidConfiguration, load_environment
-from ipsis.validator.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import Validador
+from ipsis.validator.explanations import ERROR_NAMES, WARNING_NAMES
+from ipsis.validator.index import BaseIndex
+from ipsis.validator.validation import Validator
 from tests.conftest import ConsultaFalsa
 from tests.test_validador import BASE, F_ART1, F_ART2, _repo
 
@@ -48,9 +48,9 @@ def _contexto(tmp_path: Path, relogio: Relogio, **config: Any) -> Contexto:
         PROVEDOR, reports_path=tmp_path / "r.sqlite", frontend_dir=tmp_path / "sem"
     )
     return Contexto(
-        Validador(IndiceBase(_repo()), ConsultaFalsa(None), cfg),
+        Validator(BaseIndex(_repo()), ConsultaFalsa(None), cfg),
         ambiente,
-        LimitePorIP(cfg.limite_requisicoes_por_ip_dia, relogio),
+        LimitePorIP(cfg.max_requests_per_ip_per_day, relogio),
         Reportes(ambiente.reports_path),
         relogio,
     )
@@ -148,7 +148,7 @@ def test_rn602_detalhe_traz_texto_oficial_link_e_candidatos(cliente: TestClient)
     (c,) = v["citacoes"]
     assert c["estado"] == "DIVERGENTE" and c["dispositivo"] is None
     assert c["candidatos"] and all(x["linhas"] for x in c["candidatos"])
-    assert len(c["candidatos"]) <= Config().max_candidatos
+    assert len(c["candidatos"]) <= Config().max_candidates
 
 
 def test_rn602_detail_built_once_per_response(
@@ -173,7 +173,7 @@ def test_rn602_detail_built_once_per_response(
 
 
 def test_rn704_limite_por_ip_por_dia(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(tmp_path, relogio, limite_requisicoes_por_ip_dia=2)
+    ctx = _contexto(tmp_path, relogio, max_requests_per_ip_per_day=2)
     cliente = TestClient(criar_app(ctx))
     for _ in range(2):
         assert cliente.post("/api/verificar", json={"texto": "nada"}).status_code == 200
@@ -184,7 +184,7 @@ def test_rn704_limite_por_ip_por_dia(tmp_path: Path, relogio: Relogio) -> None:
 
 
 def test_rn704_x_forwarded_for_so_com_proxy_confiavel(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(tmp_path, relogio, limite_requisicoes_por_ip_dia=1)
+    ctx = _contexto(tmp_path, relogio, max_requests_per_ip_per_day=1)
     cliente = TestClient(criar_app(ctx))
     falso = {"X-Forwarded-For": "1.1.1.1"}
     assert cliente.post("/api/verificar", json={"texto": "a"}, headers=falso).status_code == 200
@@ -192,7 +192,7 @@ def test_rn704_x_forwarded_for_so_com_proxy_confiavel(tmp_path: Path, relogio: R
     # Sem proxy confiável, o cabeçalho é ignorado: é o mesmo IP.
     assert cliente.post("/api/verificar", json={"texto": "a"}, headers=outro).status_code == 429
 
-    ctx = _contexto(tmp_path, relogio, limite_requisicoes_por_ip_dia=1)
+    ctx = _contexto(tmp_path, relogio, max_requests_per_ip_per_day=1)
     ctx.ambiente = Environment(PROVEDOR, trust_proxy=True, frontend_dir=tmp_path / "sem")
     cliente = TestClient(criar_app(ctx))
     um = {"X-Forwarded-For": "9.9.9.9, 1.1.1.1"}
@@ -203,9 +203,7 @@ def test_rn704_x_forwarded_for_so_com_proxy_confiavel(tmp_path: Path, relogio: R
 
 
 def test_rn704_entrada_longa_nao_gasta_a_cota(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(
-        tmp_path, relogio, limite_caracteres_entrada=20, limite_requisicoes_por_ip_dia=1
-    )
+    ctx = _contexto(tmp_path, relogio, max_input_characters=20, max_requests_per_ip_per_day=1)
     cliente = TestClient(criar_app(ctx))
     assert cliente.post("/api/verificar", json={"texto": "x" * 21}).status_code == 413
     assert cliente.post("/api/verificar", json={"texto": "x"}).status_code == 200
@@ -213,7 +211,7 @@ def test_rn704_entrada_longa_nao_gasta_a_cota(tmp_path: Path, relogio: Relogio) 
 
 
 def test_rn704_entrada_acima_do_limite(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(tmp_path, relogio, limite_caracteres_entrada=20)
+    ctx = _contexto(tmp_path, relogio, max_input_characters=20)
     cliente = TestClient(criar_app(ctx))
     assert cliente.post("/api/verificar", json={"texto": "x" * 20}).status_code == 200
     r = cliente.post("/api/verificar", json={"texto": "x" * 21})
@@ -234,7 +232,7 @@ def test_rn701_texto_nao_vai_para_log(
     def falhar(*_: object, **__: object) -> None:
         raise ValueError(SENTINELA)
 
-    monkeypatch.setattr(Validador, "verificar_texto", falhar)
+    monkeypatch.setattr(Validator, "check_text", falhar)
     # Cliente que relança o que escapar da aplicação, como o servidor (uvicorn) registraria.
     cliente = TestClient(cliente.app, raise_server_exceptions=True)
     r = cliente.post("/api/verificar", json={"texto": SENTINELA})
@@ -285,15 +283,15 @@ def test_rn703_reporte_guarda_so_campos_permitidos(cliente: TestClient, ctx: Con
 
 def test_rn605_textos_da_api_sem_vocabulario_proibido() -> None:
     fixos = [v for k, v in vars(textos).items() if k.isupper() and isinstance(v, str)]
-    fixos += [*textos.ROTULOS_DE_ESTADO.values(), *NOMES_DE_ERRO.values()]
-    fixos += list(NOMES_DE_AVISO.values())
+    fixos += [*textos.ROTULOS_DE_ESTADO.values(), *ERROR_NAMES.values()]
+    fixos += list(WARNING_NAMES.values())
     for t in fixos:
         for proibido in textos.VOCABULARIO_PROIBIDO:
             assert proibido not in t.lower(), t
 
 
 def test_rn704_corpo_chunked_tambem_tem_limite(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(tmp_path, relogio, limite_caracteres_entrada=20)
+    ctx = _contexto(tmp_path, relogio, max_input_characters=20)
     cliente = TestClient(criar_app(ctx))
 
     def pedacos() -> Any:
@@ -309,7 +307,7 @@ def test_rn704_corpo_chunked_tambem_tem_limite(tmp_path: Path, relogio: Relogio)
 
 
 def test_rn704_ipv6_conta_por_bloco_64(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(tmp_path, relogio, limite_requisicoes_por_ip_dia=1)
+    ctx = _contexto(tmp_path, relogio, max_requests_per_ip_per_day=1)
     ctx.ambiente = Environment(PROVEDOR, trust_proxy=True, frontend_dir=tmp_path / "sem")
     cliente = TestClient(criar_app(ctx))
 

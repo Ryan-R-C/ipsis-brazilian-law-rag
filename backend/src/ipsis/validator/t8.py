@@ -13,45 +13,45 @@ from typing import Any, Protocol
 from ipsis.config import Config
 from ipsis.domain import CitationState
 from ipsis.privacy import log_failure
-from ipsis.validator.aplicacao import TextoVerificado
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import frase_da_afirmacao
+from ipsis.validator.corrections import CheckedText
+from ipsis.validator.index import BaseIndex
+from ipsis.validator.validation import claim_sentence
 
 log = logging.getLogger(__name__)
 
 
-class JuizT8(Protocol):
-    def julgar(self, afirmacao: str, dispositivo_id: str, texto_oficial: str) -> dict[str, Any]: ...
+class T8Judge(Protocol):
+    def judge(self, claim: str, provision_id: str, official_text: str) -> dict[str, Any]: ...
 
 
-def aplicar_t8(
-    texto: str,
-    verificado: TextoVerificado,
-    indice: IndiceBase,
-    juiz: JuizT8 | None,
+def apply_t8(
+    text: str,
+    checked: CheckedText,
+    index: BaseIndex,
+    judge: T8Judge | None,
     config: Config,
-) -> TextoVerificado:
-    """RN-408. `texto` is the validated text (the citation positions refer to it). A judge
+) -> CheckedText:
+    """RN-408. `text` is the validated text (the citation positions refer to it). A judge
     failure is recorded in `experimental_t8` and blocks nothing."""
-    if not config.t8_experimental or juiz is None:
-        return verificado
+    if not config.t8_experimental or judge is None:
+        return checked
     results = []
-    for r in verificado.resultados:
+    for r in checked.results:
         if r.state is not CitationState.CONFERIDA or r.provision_id is None:
             results.append(r)
             continue
-        claim = frase_da_afirmacao(texto, r.citation).strip()
+        claim = claim_sentence(text, r.citation).strip()
         if not any(ch.isalnum() for ch in claim):  # no claim, nothing to judge
             results.append(r)
             continue
         try:
-            t8 = juiz.julgar(
+            t8 = judge.judge(
                 claim,
                 r.provision_id,
-                indice.texto_integral(r.provision_id),
+                index.full_text(r.provision_id),
             )
         except Exception as e:
             log_failure(log, "T8 judge failed", e)  # RN-701
             t8 = {"veredito": None, "falha": type(e).__name__}
         results.append(replace(r, experimental_t8=t8))
-    return replace(verificado, resultados=tuple(results))
+    return replace(checked, results=tuple(results))

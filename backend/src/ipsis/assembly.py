@@ -19,27 +19,27 @@ from ipsis.base.lexml import (
 )
 from ipsis.base.repository import SqliteRepository
 from ipsis.clock import today_in_brazil
-from ipsis.config import Config, carregar_config
+from ipsis.config import Config, load_config
 from ipsis.environment import Environment, load_environment, prices_by_model
 from ipsis.llm import LLMExtractor, TextModel, create_client
 from ipsis.llm.client import Meter
 from ipsis.privacy import log_failure
 from ipsis.rag.assistant import Assistant
 from ipsis.rag.search import Embedder, FastembedEmbedder, HybridSearch
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import ConsultaNormas, Validador
+from ipsis.validator.index import BaseIndex
+from ipsis.validator.validation import NormLookup, Validator
 
 log = logging.getLogger(__name__)
 
 LEXML_TIMEOUT_S = 5.0  # one citation waits at most this long for LexML (RN-402, 1c)
 
 
-def build_index(base_dir: Path) -> IndiceBase:
+def build_index(base_dir: Path) -> BaseIndex:
     """The in-memory view of the base in `base_dir` (`dados/base/`)."""
-    return IndiceBase(SqliteRepository.build(base_dir))
+    return BaseIndex(SqliteRepository.build(base_dir))
 
 
-def norm_lookup(env: Environment) -> ConsultaNormas:
+def norm_lookup(env: Environment) -> NormLookup:
     """RN-402, step 1: LexML through the URN resolver, memoized; off, always inconclusive."""
     if not env.query_lexml:
         return NoNormLookup()
@@ -48,13 +48,13 @@ def norm_lookup(env: Environment) -> ConsultaNormas:
 
 
 def build_validator(
-    index: IndiceBase,
-    lookup: ConsultaNormas,
+    index: BaseIndex,
+    lookup: NormLookup,
     config: Config | None = None,
     search: HybridSearch | None = None,
-) -> Validador:
+) -> Validator:
     """RN-402. `search` only orders candidates (RN-405); without it, similarity and neighbors."""
-    return Validador(index, lookup, config or carregar_config(), busca=search)
+    return Validator(index, lookup, config or load_config(), search=search)
 
 
 def make_embedder(env: Environment) -> Embedder | None:
@@ -69,7 +69,7 @@ def make_embedder(env: Environment) -> Embedder | None:
         return None
 
 
-def build_search(index: IndiceBase, env: Environment) -> HybridSearch:
+def build_search(index: BaseIndex, env: Environment) -> HybridSearch:
     """Hybrid search (BM25 + local embeddings) over the articles in force."""
     return HybridSearch(index, make_embedder(env), cache_dir=env.cache_dir / "rag")
 
@@ -84,7 +84,7 @@ def create_llm_client(env: Environment, *, extraction: bool, meter: Meter) -> Te
 
 def build_assistant(
     env: Environment,
-    validator: Validador,
+    validator: Validator,
     search: HybridSearch,
     meter: Meter,
     *,
@@ -106,12 +106,12 @@ def build_api(env: Environment | None = None, config: Config | None = None) -> F
     from ipsis.api.reportes import Reportes
 
     env = env or load_environment()
-    config = config or carregar_config()
+    config = config or load_config()
     index = build_index(env.base_dir)
     search = build_search(index, env)
     validator = build_validator(index, norm_lookup(env), config, search)
     cost = ControleDeCusto(
-        config.teto_custo_mensal_usd,
+        config.monthly_cost_cap_usd,
         env.cost_path,
         prices_by_model(env),
         today_in_brazil,
@@ -123,7 +123,7 @@ def build_api(env: Environment | None = None, config: Config | None = None) -> F
     context = Contexto(
         validator,
         env,
-        LimitePorIP(config.limite_requisicoes_por_ip_dia, today_in_brazil),
+        LimitePorIP(config.max_requests_per_ip_per_day, today_in_brazil),
         Reportes(env.reports_path),
         assistente=assistant,
         custo=cost,

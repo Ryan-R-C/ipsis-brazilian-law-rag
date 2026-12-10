@@ -25,10 +25,10 @@ from avaliacao.modelo import Caso, CitacaoOuro, ler_casos
 from ipsis.assembly import build_index, build_validator
 from ipsis.base.lexml import LexmlNormLookup, LexmlResolver, StoredLookup
 from ipsis.clock import today_in_brazil
-from ipsis.config import Config, carregar_config
+from ipsis.config import Config, load_config
 from ipsis.domain import CitationState, ErrorType, ValidationResult
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import Validador
+from ipsis.validator.index import BaseIndex
+from ipsis.validator.validation import Validator
 
 RAIZ = Path(__file__).resolve().parents[2]
 DIR_BASE = RAIZ / "dados" / "base"
@@ -106,12 +106,12 @@ def _comparar(ouro: CitacaoOuro, r: ValidationResult | None, k: Contagens) -> bo
     return certo
 
 
-def avaliar(casos: list[Caso], validador: Validador) -> Contagens:
+def avaliar(casos: list[Caso], validador: Validator) -> Contagens:
     """RN-804: compara o resultado de cada citação com o rótulo-ouro."""
     k = Contagens()
     for caso in casos:
         inicio = time.perf_counter()
-        resultados = validador.validar_texto(caso.texto)
+        resultados = validador.validate_text(caso.texto)
         k.latencias_ms.append((time.perf_counter() - inicio) * 1000)
         por_posicao = {(r.citation.start, r.citation.end): r for r in resultados}
         posicoes_ouro = {(o.inicio, o.fim) for o in caso.citacoes}
@@ -171,7 +171,7 @@ def resumo(k: Contagens, config: Config) -> dict[str, Any]:
             "em_citacao_correta": k.indevidas_em_correta,
             "alvo_diferente_do_ouro": k.indevidas_alvo_errado,
             "em_citacao_fora_do_ouro": k.extras_corrigidas,
-            "limite_rn805": config.limite_correcao_indevida,
+            "limite_rn805": config.wrongful_correction_limit,
         },
         "corrigida_onde_ouro_e_divergente": k.corrigida_onde_ouro_divergente,
         # RN-808: o portão do CI soma as indevidas da RN-804 e as CORRIGIDA onde o ouro é
@@ -253,8 +253,8 @@ def relatorio_md(r: dict[str, Any], k: Contagens, data: str, casos: Path) -> str
 
 
 def montar_validador(
-    *, rede: bool = False, config: Config | None = None, indice: IndiceBase | None = None
-) -> Validador:
+    *, rede: bool = False, config: Config | None = None, indice: BaseIndex | None = None
+) -> Validator:
     """The validator over the versioned base, with the stored LexML answers (RN-806). `indice`
     reuses an index already built from `dados/base/` (the tests share one)."""
     guardada = StoredLookup(CONSULTAS, LexmlResolver() if rede else None)
@@ -270,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--rede", action="store_true", help="consulta o LexML para o que faltar")
     a = p.parse_args(argv)
 
-    config = carregar_config()
+    config = load_config()
     validador = montar_validador(rede=a.rede, config=config)
     casos = ler_casos(a.casos)
     k = avaliar(casos, validador)

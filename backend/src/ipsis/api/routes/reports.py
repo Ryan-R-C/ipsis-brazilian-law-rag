@@ -21,7 +21,7 @@ def build_router(ctx: Contexto, report_limit: LimitePorIP) -> APIRouter:
         if not report_limit.registrar(client_ip(request, ctx.ambiente.trust_proxy)):
             message = LIMITE_DIARIO.format(limite=report_limit.limite)
             return JSONResponse({"detalhe": message}, status_code=429)
-        if pedido.dispositivo_id not in ctx.validador.indice.dispositivos:
+        if pedido.dispositivo_id not in ctx.validador.index.provisions:
             raise RequestValidationError([])
         ctx.reportes.guardar(
             Reporte(

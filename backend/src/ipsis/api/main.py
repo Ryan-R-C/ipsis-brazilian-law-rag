@@ -58,7 +58,7 @@ def criar_app(ctx: Contexto) -> FastAPI:
     if ctx.ambiente.frontend_dir.is_dir():
         app.mount("/", StaticFiles(directory=ctx.ambiente.frontend_dir, html=True), name="web")
 
-    maximum = config.limite_caracteres_entrada * BYTES_PER_CHARACTER + BODY_SLACK_BYTES
+    maximum = config.max_input_characters * BYTES_PER_CHARACTER + BODY_SLACK_BYTES
     app.add_middleware(BodySizeLimit, maximum=maximum)
     app.add_middleware(ErrorsWithoutText)  # the outermost of ours
     return app

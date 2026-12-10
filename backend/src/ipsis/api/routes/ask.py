@@ -14,7 +14,7 @@ from ipsis.api.serialization import VerificationSerializer
 from ipsis.api.textos import ERRO_PERGUNTAR, PERGUNTAR_DESLIGADO
 from ipsis.privacy import log_failure
 from ipsis.rag.assistant import Checking, Event, Final, Regenerating, Result, TextDelta
-from ipsis.validator.indice import IndiceBase
+from ipsis.validator.index import BaseIndex
 
 log = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ def _sse(kind: str, data: object) -> str:
     return f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-def _sse_event(ev: Event, index: IndiceBase) -> str:
+def _sse_event(ev: Event, index: BaseIndex) -> str:
     """RN-606: one assistant event as an SSE message."""
     if isinstance(ev, TextDelta):
         return _sse("texto", {"versao": ev.version, "delta": ev.delta})
@@ -57,7 +57,7 @@ def build_router(ctx: Contexto) -> APIRouter:
         def stream() -> Iterator[str]:
             try:
                 for ev in assistant.answer(pedido.pergunta):
-                    yield _sse_event(ev, ctx.validador.indice)
+                    yield _sse_event(ev, ctx.validador.index)
             except Exception as exc:
                 log_failure(log, "erro no Perguntar", exc, level=logging.ERROR)  # RN-701
                 yield _sse("erro", {"detalhe": ERRO_PERGUNTAR})
