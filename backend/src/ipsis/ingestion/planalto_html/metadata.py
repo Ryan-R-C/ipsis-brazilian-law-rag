@@ -4,7 +4,7 @@ import re
 from datetime import date
 
 from ipsis.domain import StatuteType
-from ipsis.ingestion.catalogo import EntradaCatalogo
+from ipsis.ingestion.catalog import EntradaCatalogo
 from ipsis.ingestion.common import MetadadosDivergentes, MetadadosFonte
 from ipsis.ingestion.planalto_html.annotations import MONTHS
 from ipsis.ingestion.planalto_html.page import Linha

@@ -12,8 +12,8 @@ from typing import Any
 import pytest
 
 from ipsis.domain import AmendmentBlock, Provision, ProvisionStatus
-from ipsis.ingestion.arvore_normas import conferir_metadados, converter_arvore, limpar_texto
-from ipsis.ingestion.catalogo import CATALOGO
+from ipsis.ingestion.normas_tree import conferir_metadados, converter_arvore, limpar_texto
+from ipsis.ingestion.catalog import CATALOGO
 from ipsis.ingestion.common import ResultadoConversao
 from tests.conftest import FIXTURES, no_da_fonte, versoes
 from tests.test_ingestao_arvore import (

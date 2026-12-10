@@ -43,7 +43,7 @@ from ipsis.domain import (
     ProvisionStatus,
     StatuteType,
 )
-from ipsis.ingestion.catalogo import EntradaCatalogo
+from ipsis.ingestion.catalog import EntradaCatalogo
 from ipsis.ingestion.common import (
     MetadadosDivergentes,
     MetadadosFonte,

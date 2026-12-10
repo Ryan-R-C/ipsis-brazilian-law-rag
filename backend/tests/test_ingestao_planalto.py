@@ -16,8 +16,8 @@ import pytest
 from ipsis.base.files import read_amendment_blocks, read_provisions, read_statutes
 from ipsis.base.lexml import StoredDates
 from ipsis.domain import ProvisionLevel, ProvisionStatus, StatuteType
-from ipsis.ingestion.catalogo import CATALOGO, Adaptador, EntradaCatalogo
-from ipsis.ingestion.coleta import FonteLocalInvalida, ler_fonte_local
+from ipsis.ingestion.catalog import CATALOGO, Adaptador, EntradaCatalogo
+from ipsis.ingestion.collection import FonteLocalInvalida, ler_fonte_local
 from ipsis.ingestion.common import MetadadosDivergentes, MetadadosFonte
 from ipsis.ingestion.planalto_html import (
     converter_planalto,

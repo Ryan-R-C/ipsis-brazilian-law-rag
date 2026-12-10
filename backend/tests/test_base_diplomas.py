@@ -14,8 +14,8 @@ import pytest
 
 from ipsis.base.files import read_amendment_blocks, read_provisions, read_statutes
 from ipsis.domain import Provision, ProvisionLevel, ProvisionStatus
-from ipsis.ingestion.arvore_normas import NIVEIS, converter_arvore, limpar_texto
-from ipsis.ingestion.catalogo import CATALOGO
+from ipsis.ingestion.normas_tree import NIVEIS, converter_arvore, limpar_texto
+from ipsis.ingestion.catalog import CATALOGO
 from tests.conftest import DIR_BASE, DIR_CACHE, id_fonte, nos_da_fonte, versoes
 
 DIPLOMAS = sorted(CATALOGO)

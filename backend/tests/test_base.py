@@ -18,8 +18,8 @@ from ipsis.domain import (
     Statute,
     StatuteType,
 )
-from ipsis.ingestion.catalogo import CATALOGO
-from ipsis.ingestion.coleta import (
+from ipsis.ingestion.catalog import CATALOGO
+from ipsis.ingestion.collection import (
     CacheInvalido,
     Coleta,
     baixar,
@@ -284,7 +284,7 @@ def test_rn104_coleta_grava_cache_com_data_e_url(
 
         def raise_for_status(self) -> None: ...
 
-    monkeypatch.setattr("ipsis.ingestion.coleta.httpx.get", lambda *a, **k: _Resposta())
+    monkeypatch.setattr("ipsis.ingestion.collection.httpx.get", lambda *a, **k: _Resposta())
     url = "https://normas.leg.br/api/x"
     cache = tmp_path / "X.json"
     c = baixar(url, cache, hoje=date(2026, 11, 30))

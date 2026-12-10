@@ -7,9 +7,9 @@ from typing import Any, Protocol
 
 from ipsis.base.files import write_report, write_statute
 from ipsis.domain import Statute
-from ipsis.ingestion.arvore_normas import conferir_metadados, converter_arvore
-from ipsis.ingestion.catalogo import Adaptador, EntradaCatalogo
-from ipsis.ingestion.coleta import Coleta, baixar, ler_fonte_local
+from ipsis.ingestion.normas_tree import conferir_metadados, converter_arvore
+from ipsis.ingestion.catalog import Adaptador, EntradaCatalogo
+from ipsis.ingestion.collection import Coleta, baixar, ler_fonte_local
 from ipsis.ingestion.common import RelatorioIngestao
 from ipsis.ingestion.planalto_html import DatasLexml, converter_planalto, metadados_normas
 

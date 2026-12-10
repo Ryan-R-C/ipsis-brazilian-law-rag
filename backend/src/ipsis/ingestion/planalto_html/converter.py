@@ -16,7 +16,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from ipsis.domain import AmendmentBlock, ProvisionLevel, ProvisionStatus
-from ipsis.ingestion.catalogo import EntradaCatalogo
+from ipsis.ingestion.catalog import EntradaCatalogo
 from ipsis.ingestion.common import (
     MetadadosFonte,
     RelatorioIngestao,

@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 from ipsis.base.lexml import LexmlResolver, StoredDates
-from ipsis.ingestion.catalogo import CATALOGO
+from ipsis.ingestion.catalog import CATALOGO
 from ipsis.ingestion.pipeline import IngestaoComErros, ingerir
 
 RAIZ = Path(__file__).resolve().parents[4]
