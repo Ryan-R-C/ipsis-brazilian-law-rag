@@ -180,7 +180,7 @@ def test_rn208_resposta_fora_do_formato_ignora_o_trecho(
     with caplog.at_level(logging.WARNING):
         r = extract_citations(texto, llm_extractor=extrator)
     assert r.llm_failures == 1
-    assert [c.trecho for c in r.citations] == ["CC"]  # a genérica por regra continua
+    assert [c.span for c in r.citations] == ["CC"]  # a genérica por regra continua
     assert "sigilosa" not in caplog.text  # RN-701
 
 

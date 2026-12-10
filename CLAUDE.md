@@ -192,6 +192,21 @@ Complementam as convenções acima. O que ainda não está no código está marc
 
 Os valores de enum gravados em dados, como `VIGENTE` e `ARTIGO`, continuam como estão; muda só o nome do membro, se for o caso.
 
+### Campos da RN seção 4 → campos no código
+
+A seção 4 das RN fica em português. No código, os campos estão em inglês; as chaves de `dados/base/` e da API continuam com o nome da RN, mapeadas em `base/files.py` (`STATUTE_KEYS`, `PROVISION_KEYS`, `BLOCK_KEYS`) e na serialização da API.
+
+| Modelo na RN → no código | Campo na RN → campo no código |
+| --- | --- |
+| `Diploma` → `Statute` | `id` → `id`, `nome` → `name`, `tipo` → `type`, `numero` → `number`, `data` → `enacted_on`, `urn` → `urn`, `revogado` → `repealed`, `fonte` → `source`, `url` → `url`, `data_coleta` → `collected_on`; extra: `hash_fonte` → `source_hash` |
+| `Dispositivo` → `Provision` | `id` → `id`, `diploma_id` → `statute_id`, `pai_id` → `parent_id`, `ordem` → `order`, `rotulo` → `label`, `texto` → `text`, `status` → `status`, `revogado_por` → `repealed_by`, `alterado_por` → `amended_by`, `data_ultima_alteracao` → `last_amended_on`; extras: `nivel` → `level`, `id_fonte` → `source_id`, `anotacoes` → `annotations` |
+| `Citacao` → `Citation` | `inicio` → `start`, `fim` → `end`, `trecho` → `span`, `tipo` → `type`, `diploma_escrito` → `written_statute`, `dispositivo_escrito` → `written_provision`, `texto_citado` → `quoted_text`, `metodo_extracao` → `extraction_method`; extras: `inicio_texto_citado` → `quoted_text_start`, `fim_texto_citado` → `quoted_text_end` |
+| `ResultadoValidacao` → `ValidationResult` | `citacao` → `citation`, `estado` → `state`, `erros` → `errors`, `dispositivo_id` → `provision_id`, `dispositivo_trecho_id` → `quoted_text_provision_id`, `correcao` → `correction`, `candidatos` → `candidates`, `avisos` → `warnings`, `explicacao` → `explanation`, `experimental_t8` → `experimental_t8` |
+| `Correcao` → `Correction` | `original` → `original`, `novo` → `new`, `motivo` → `reason`, `dispositivo_id` → `provision_id` |
+| bloco de alteração (RN-105 v1.4) → `AmendmentBlock` | `diploma_id` → `statute_id`, `dispositivo_id` → `provision_id`, `id_fonte` → `source_id`, `texto` → `text` |
+
+Os valores dos enums (`ESPECIFICA`, `REGRA`, `VIGENTE`…) não mudam; os membros seguem a tabela da fase 8b (`CitationType.SPECIFIC`, `ExtractionMethod.RULE`, `ProvisionStatus.IN_FORCE`…).
+
 ## Ordem de implementação
 
 1. Domínio e ingestão de um diploma (CC), com status de cada dispositivo (RN-101 a RN-110), e testes que comparam a estrutura com a fonte.

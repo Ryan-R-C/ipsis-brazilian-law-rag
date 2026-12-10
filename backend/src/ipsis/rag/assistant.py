@@ -91,7 +91,7 @@ class Result:
 
     @property
     def divergent(self) -> int:
-        return sum(r.estado is CitationState.DIVERGENTE for r in self.checked.resultados)
+        return sum(r.state is CitationState.DIVERGENTE for r in self.checked.resultados)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,9 +132,9 @@ class Assistant:
     def _context(self, articles: list[str]) -> str:
         parts = []
         for a in articles:
-            statute = self._index.diplomas[self._index.dispositivos[a].diploma_id]
+            statute = self._index.diplomas[self._index.dispositivos[a].statute_id]
             parts.append(
-                f"### {write_id(a)} ({statute.nome})\n{_cap(article_text(self._index, a))}"
+                f"### {write_id(a)} ({statute.name})\n{_cap(article_text(self._index, a))}"
             )
         return "\n\n".join(parts)
 
@@ -143,10 +143,10 @@ class Assistant:
         retrieved."""
         items = []
         for r in result.checked.resultados:
-            if r.estado is not CitationState.DIVERGENTE:
+            if r.state is not CitationState.DIVERGENTE:
                 continue
-            lines = [f'- "{r.citacao.trecho}": {r.explicacao}']
-            official = [x for x in (r.dispositivo_id, *r.candidatos) if x is not None]
+            lines = [f'- "{r.citation.span}": {r.explanation}']
+            official = [x for x in (r.provision_id, *r.candidates) if x is not None]
             if official:
                 lines.append("  Textos oficiais recuperados:")
                 for x in dict.fromkeys(official):
@@ -183,7 +183,7 @@ class Assistant:
     def _spans(self, text: str) -> tuple[tuple[int, int], ...]:
         citations = extract_by_rule(text, max_range=self.validator.config.max_intervalo)
         return tuple(
-            dict.fromkeys((c.inicio, c.fim) for c in citations if c.tipo is CitationType.SPECIFIC)
+            dict.fromkeys((c.start, c.end) for c in citations if c.type is CitationType.SPECIFIC)
         )
 
     def _validate(self, version: int, text: str) -> Result:

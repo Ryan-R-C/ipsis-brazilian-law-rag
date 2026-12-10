@@ -28,35 +28,35 @@ def _corrected() -> ValidationResult:
         CITATION,
         CitationState.CORRIGIDA,
         (ErrorType.T3,),
-        dispositivo_id=TARGET,
-        dispositivo_trecho_id=TARGET,
-        correcao=Correction(CITATION.trecho, "novo escrito", ErrorType.T3, TARGET),
-        avisos=(ValidationWarning.REDACAO_ALTERADA, ValidationWarning.ALTERACAO_RECENTE),
-        explicacao="antes",
+        provision_id=TARGET,
+        quoted_text_provision_id=TARGET,
+        correction=Correction(CITATION.span, "novo escrito", ErrorType.T3, TARGET),
+        warnings=(ValidationWarning.REDACAO_ALTERADA, ValidationWarning.ALTERACAO_RECENTE),
+        explanation="antes",
     )
 
 
 def test_rn402_incomplete_out_of_base_has_the_warning() -> None:
     r = incomplete_out_of_base(CITATION, "x")
-    assert r.estado is CitationState.FORA_DA_BASE
-    assert r.avisos == (ValidationWarning.VERIFICACAO_INCOMPLETA,)
-    assert (r.erros, r.dispositivo_id, r.correcao, r.candidatos) == ((), None, None, ())
-    assert r.explicacao == "x"
+    assert r.state is CitationState.FORA_DA_BASE
+    assert r.warnings == (ValidationWarning.VERIFICACAO_INCOMPLETA,)
+    assert (r.errors, r.provision_id, r.correction, r.candidates) == ((), None, None, ())
+    assert r.explanation == "x"
 
 
 def test_rn503_demoted_correction_keeps_errors_and_targets_the_candidate() -> None:
     r = demote_correction(_corrected(), Motivo.CORRECAO_NAO_APLICAVEL, 3)
-    assert r.estado is CitationState.DIVERGENTE
-    assert r.erros == (ErrorType.T3,)
-    assert (r.dispositivo_id, r.dispositivo_trecho_id, r.correcao) == (None, None, None)
-    assert r.candidatos == (TARGET,)
-    assert r.avisos == (
+    assert r.state is CitationState.DIVERGENTE
+    assert r.errors == (ErrorType.T3,)
+    assert (r.provision_id, r.quoted_text_provision_id, r.correction) == (None, None, None)
+    assert r.candidates == (TARGET,)
+    assert r.warnings == (
         ValidationWarning.REDACAO_ALTERADA,
     )  # ALTERACAO_RECENTE only on CONFERIDA/CORRIGIDA
-    assert r.explicacao == explicar(Motivo.CORRECAO_NAO_APLICAVEL, novo=write_id(TARGET))
+    assert r.explanation == explicar(Motivo.CORRECAO_NAO_APLICAVEL, novo=write_id(TARGET))
 
 
 def test_rn503_demoted_correction_uses_the_given_new_text_and_candidate_limit() -> None:
     r = demote_correction(_corrected(), Motivo.CORRECAO_EM_LISTA, 0, new="novo escrito")
-    assert r.candidatos == ()
-    assert r.explicacao == explicar(Motivo.CORRECAO_EM_LISTA, novo="novo escrito")
+    assert r.candidates == ()
+    assert r.explanation == explicar(Motivo.CORRECAO_EM_LISTA, novo="novo escrito")

@@ -64,7 +64,7 @@ def read_provision(written: str) -> tuple[str | None, str | None, bool, bool, bo
 
 def normalize_citation(citation: Citation, *, today: date | None = None) -> NormalizedCitation:
     """RN-301 to RN-305."""
-    d = resolve_statute(citation.diploma_escrito, today or today_in_brazil())
+    d = resolve_statute(citation.written_statute, today or today_in_brazil())
     base = NormalizedCitation(
         citation,
         statute_id=d.statute_id,
@@ -72,9 +72,9 @@ def normalize_citation(citation: Citation, *, today: date | None = None) -> Norm
         unknown_alias=d.unknown_alias,
         possible_statutes=d.possible_statutes,
     )
-    if citation.tipo is CitationType.GENERIC or citation.dispositivo_escrito is None:
+    if citation.type is CitationType.GENERIC or citation.written_provision is None:
         return base
-    parsed = read_provision(citation.dispositivo_escrito)
+    parsed = read_provision(citation.written_provision)
     if parsed is None:
         return replace(base, unreadable_provision=True)
     path, alternative, impossible, invalid, chained = parsed

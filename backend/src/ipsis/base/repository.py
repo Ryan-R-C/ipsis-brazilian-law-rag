@@ -7,18 +7,21 @@ The SQLite database is built from the versioned snapshot in `dados/base/` and st
 import json
 import sqlite3
 from collections.abc import Iterable
-from dataclasses import asdict
 from datetime import date
 from pathlib import Path
 from typing import Any, Protocol
 
 from ipsis.base.files import (
+    block_from_dict,
+    block_to_dict,
     provision_from_dict,
+    provision_to_dict,
     read_amendment_blocks,
     read_nonstandard_structure,
     read_provisions,
     read_statutes,
     statute_from_dict,
+    statute_to_dict,
     to_json,
 )
 from ipsis.base.ids import canonical_id
@@ -27,7 +30,7 @@ from ipsis.domain import AmendmentBlock, Provision, Statute
 
 def date_of_base(statutes: Iterable[Statute]) -> date | None:
     """RN-109: the base's date is the earliest `data_coleta` among the statutes."""
-    return min((d.data_coleta for d in statutes), default=None)
+    return min((d.collected_on for d in statutes), default=None)
 
 
 class BaseRepository(Protocol):
@@ -72,8 +75,8 @@ CREATE TABLE IF NOT EXISTS estrutura_fora_do_padrao (id TEXT PRIMARY KEY, na_fon
 """
 
 
-def _json(obj: Any) -> str:
-    return json.dumps(to_json(asdict(obj)), ensure_ascii=False, sort_keys=True)
+def _json(record: dict[str, Any]) -> str:
+    return json.dumps(to_json(record), ensure_ascii=False, sort_keys=True)
 
 
 class SqliteRepository:
@@ -91,18 +94,21 @@ class SqliteRepository:
         con.executescript(_SCHEMA)
         with con:
             for statute in read_statutes(base_dir):
-                con.execute("INSERT INTO diploma VALUES (?, ?)", (statute.id, _json(statute)))
+                con.execute(
+                    "INSERT INTO diploma VALUES (?, ?)",
+                    (statute.id, _json(statute_to_dict(statute))),
+                )
                 con.executemany(
                     "INSERT INTO dispositivo VALUES (?, ?, ?, ?, ?)",
                     (
-                        (d.id, d.diploma_id, d.pai_id, d.ordem, _json(d))
+                        (d.id, d.statute_id, d.parent_id, d.order, _json(provision_to_dict(d)))
                         for d in read_provisions(base_dir, statute.id)
                     ),
                 )
                 con.executemany(
                     "INSERT INTO bloco_alteracao VALUES (?, ?, ?)",
                     (
-                        (statute.id, i, _json(b))
+                        (statute.id, i, _json(block_to_dict(b)))
                         for i, b in enumerate(read_amendment_blocks(base_dir, statute.id))
                     ),
                 )
@@ -154,7 +160,7 @@ class SqliteRepository:
     def amendment_blocks(self) -> list[AmendmentBlock]:
         """RN-105 v1.4: texts of other norms reproduced in provisions of the base."""
         rows = self._con.execute("SELECT dados FROM bloco_alteracao ORDER BY diploma_id, ordem")
-        return [AmendmentBlock(**json.loads(data)) for (data,) in rows]
+        return [block_from_dict(json.loads(data)) for (data,) in rows]
 
     def nonstandard_structure(self) -> dict[str, str]:
         """RN-105 v1.7: provisions that the source puts in a hierarchy outside RN-303 (ID in the

@@ -143,7 +143,7 @@ def test_rn402_alvos_citados_coerentes_com_o_rotulo(casos: list[Caso], indice: I
 
 
 def test_rn103_numeros_excluidos_incluem_os_da_base() -> None:
-    numeros = {d.numero for d in read_statutes(DIR_BASE) if d.numero is not None}
+    numeros = {d.number for d in read_statutes(DIR_BASE) if d.number is not None}
     assert numeros <= NUMEROS_DOS_DIPLOMAS
 
 
@@ -163,14 +163,14 @@ def test_rn404_trecho_unico_pela_normalizacao_da_rn(casos: list[Caso], indice: I
 
     def montar(id_: str) -> str:
         if id_ not in bruto:
-            partes = [indice.dispositivos[id_].texto]
+            partes = [indice.dispositivos[id_].text]
             partes += [montar(f) for f in indice.filhos.get(id_, [])]
             bruto[id_] = " ".join(partes)
         return bruto[id_]
 
     integral = {id_: _rn404(montar(id_)) for id_ in indice.dispositivos}
     blocos = [
-        _rn404(b.texto)
+        _rn404(b.text)
         for d in read_statutes(DIR_BASE)
         for b in read_amendment_blocks(DIR_BASE, d.id)
     ]

@@ -20,19 +20,19 @@ def count_by_state(results: tuple[ValidationResult, ...]) -> dict[CitationState,
     """RN-607: citations per state, every state present (zero when absent)."""
     counts = dict.fromkeys(CitationState, 0)
     for r in results:
-        counts[r.estado] += 1
+        counts[r.state] += 1
     return counts
 
 
 def _span(r: ValidationResult) -> tuple[int, int] | None:
     """Where the correction goes: the quoted text for T5; the citation span for T3, T4 and T7."""
-    c, correction = r.citacao, r.correcao
+    c, correction = r.citation, r.correction
     assert correction is not None
-    if correction.motivo is ErrorType.T5:
-        if c.inicio_texto_citado is None or c.fim_texto_citado is None:
+    if correction.reason is ErrorType.T5:
+        if c.quoted_text_start is None or c.quoted_text_end is None:
             return None
-        return c.inicio_texto_citado, c.fim_texto_citado
-    return c.inicio, c.fim
+        return c.quoted_text_start, c.quoted_text_end
+    return c.start, c.end
 
 
 def aplicar_correcoes(
@@ -44,10 +44,10 @@ def aplicar_correcoes(
     spans: dict[int, tuple[int, int]] = {}
     unsafe: set[int] = set()
     for i, r in enumerate(resultados):
-        if r.estado is not CitationState.CORRIGIDA or r.correcao is None:
+        if r.state is not CitationState.CORRIGIDA or r.correction is None:
             continue
         span = _span(r)
-        if span is None or texto[span[0] : span[1]] != r.correcao.original:
+        if span is None or texto[span[0] : span[1]] != r.correction.original:
             unsafe.add(i)
             continue
         spans[i] = span
@@ -62,7 +62,7 @@ def aplicar_correcoes(
     corrected = texto
     safe = sorted(((span, i) for i, span in spans.items() if i not in unsafe), reverse=True)
     for (a, b), i in safe:
-        correction = output[i].correcao
+        correction = output[i].correction
         assert correction is not None
-        corrected = corrected[:a] + correction.novo + corrected[b:]
+        corrected = corrected[:a] + correction.new + corrected[b:]
     return output, corrected

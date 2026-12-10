@@ -68,7 +68,7 @@ def _disp(
         "r",
         texto,
         status,
-        nivel=nivel,
+        level=nivel,
         **kw,  # type: ignore[arg-type]
     )
 
@@ -97,10 +97,10 @@ class RepoFalso:
         return next((d for d in self.dispositivos if d.id == provision_id), None)
 
     def children(self, provision_id: str) -> list[Provision]:
-        return [d for d in self.dispositivos if d.pai_id == provision_id]
+        return [d for d in self.dispositivos if d.parent_id == provision_id]
 
     def list_provisions(self, statute_id: str) -> list[Provision]:
-        return [d for d in self.dispositivos if d.diploma_id == statute_id]
+        return [d for d in self.dispositivos if d.statute_id == statute_id]
 
     def base_date(self) -> date | None:
         return BASE
@@ -117,7 +117,7 @@ def _repo() -> RepoFalso:
         _disp("CC:art1", None, 1, F_ART1, A),
         _disp("CC:art1.inc1", "CC:art1", 2, F_ART1_INC1, INC),
         _disp("CC:art1.inc2", "CC:art1", 3, F_ART1_INC2, INC),
-        _disp("CC:art2", None, 4, F_ART2, A, alterado_por="Lei nº 1/2000"),
+        _disp("CC:art2", None, 4, F_ART2, A, amended_by="Lei nº 1/2000"),
         _disp("CC:art2.par1", "CC:art2", 5, F_ART2_PAR1, P),
         _disp("CC:art3", None, 6, F_ART3 + " " + F_REPETIDA, A),
         _disp(
@@ -127,7 +127,7 @@ def _repo() -> RepoFalso:
             "(Revogado)",
             A,
             REV,
-            revogado_por="Lei nº 2/2010",
+            repealed_by="Lei nº 2/2010",
         ),
         _disp("CC:art4.inc1", "CC:art4", 8, F_ART4, INC),
         _disp("CC:art5", None, 9, F_REPETIDA, A),
@@ -138,7 +138,7 @@ def _repo() -> RepoFalso:
             11,
             "texto sem relacao",
             A,
-            data_ultima_alteracao=date(2026, 6, 1),
+            last_amended_on=date(2026, 6, 1),
         ),
         _disp("CC:art8", None, 12, "outro texto qualquer", A),
         _disp("CC:art8.parunico", "CC:art8", 13, "paragrafo unico sintetico", P),
@@ -198,7 +198,7 @@ def _cinco(frase: str) -> str:
 
 
 def test_rn207_generica_nao_e_validada(indice: IndiceBase) -> None:
-    assert _r(indice, _cit("CC", None)).estado is C.REFERENCIA_GENERICA
+    assert _r(indice, _cit("CC", None)).state is C.REFERENCIA_GENERICA
 
 
 @pytest.mark.parametrize(
@@ -218,19 +218,19 @@ def test_rn402_1abc_norma_por_numero_consulta_o_lexml(
 ) -> None:
     n = _cit(None, "art1", norm=WrittenNorm(StatuteType.LAW, 14713, 2023))
     r = _r(indice, n, consulta=resposta)
-    assert (r.estado, r.erros, r.avisos) == (estado, erros, avisos)
-    assert r.correcao is None
+    assert (r.state, r.errors, r.warnings) == (estado, erros, avisos)
+    assert r.correction is None
 
 
 def test_rn402_1d_apelido_fora_do_dicionario(indice: IndiceBase) -> None:
     r = _r(indice, _cit(None, "art1", unknown_alias=True))
-    assert (r.estado, r.erros) == (C.FORA_DA_BASE, ())
+    assert (r.state, r.errors) == (C.FORA_DA_BASE, ())
 
 
 def test_rn402_1e_sem_diploma_e_t9_com_os_diplomas_possiveis(indice: IndiceBase) -> None:
     r = _r(indice, _cit(None, "art1"))
-    assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T9,))
-    assert r.candidatos == ("CC:art1", "CPC:art1")  # ordem da RN-101
+    assert (r.state, r.errors) == (C.DIVERGENTE, (T.T9,))
+    assert r.candidates == ("CC:art1", "CPC:art1")  # ordem da RN-101
     n = _cit(
         None,
         "art2",
@@ -238,7 +238,7 @@ def test_rn402_1e_sem_diploma_e_t9_com_os_diplomas_possiveis(indice: IndiceBase)
         possible_statutes=("CPC",),
     )
     r = _r(indice, n)
-    assert (r.estado, r.erros, r.candidatos) == (C.DIVERGENTE, (T.T9,), ("CPC:art2",))
+    assert (r.state, r.errors, r.candidates) == (C.DIVERGENTE, (T.T9,), ("CPC:art2",))
 
 
 # --- Passo 2 e diploma não ingerido --------------------------------------------------------------
@@ -247,12 +247,12 @@ def test_rn402_1e_sem_diploma_e_t9_com_os_diplomas_possiveis(indice: IndiceBase)
 def test_rn402_2_diploma_revogado(indice: IndiceBase) -> None:
     for d in ("CC_1916", "CPC_1973"):
         r = _r(indice, _cit(d, "art9"))
-        assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T6,)), d
+        assert (r.state, r.errors) == (C.DIVERGENTE, (T.T6,)), d
 
 
 def test_rn402_diploma_resolvido_e_nao_ingerido_fica_fora_da_base(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CDC", "art1"))
-    assert (r.estado, r.erros, r.avisos) == (
+    assert (r.state, r.errors, r.warnings) == (
         C.FORA_DA_BASE,
         (),
         (ValidationWarning.VERIFICACAO_INCOMPLETA,),
@@ -265,105 +265,105 @@ def test_rn402_diploma_resolvido_e_nao_ingerido_fica_fora_da_base(indice: Indice
 def test_rn402_3a_hierarquia_impossivel_corrige_t7(indice: IndiceBase) -> None:
     n = _cit("CC", "art2.inc1", impossible_hierarchy=True, alternative_path="art2.par1")
     r = _r(indice, n)
-    assert (r.estado, r.erros, r.dispositivo_id) == (C.CORRIGIDA, (T.T7,), "CC:art2.par1")
-    assert r.correcao is not None
-    assert (r.correcao.motivo, r.correcao.dispositivo_id) == (T.T7, "CC:art2.par1")
-    assert r.correcao.novo == "§ 1º do art. 2º do CC"
-    assert r.correcao.original == n.citation.trecho  # RN-502
+    assert (r.state, r.errors, r.provision_id) == (C.CORRIGIDA, (T.T7,), "CC:art2.par1")
+    assert r.correction is not None
+    assert (r.correction.reason, r.correction.provision_id) == (T.T7, "CC:art2.par1")
+    assert r.correction.new == "§ 1º do art. 2º do CC"
+    assert r.correction.original == n.citation.span  # RN-502
 
 
 def test_rn402_3a_texto_citado_tem_de_bater_com_a_leitura_correta(indice: IndiceBase) -> None:
     curto = _cinco(F_ART2_PAR1)
     n = _cit("CC", "art2.inc1", curto, impossible_hierarchy=True, alternative_path="art2.par1")
-    assert _r(indice, n).estado is C.CORRIGIDA  # texto curto vale para confirmar
-    n = replace(n, citation=replace(n.citation, texto_citado=F_OUTRO))
+    assert _r(indice, n).state is C.CORRIGIDA  # texto curto vale para confirmar
+    n = replace(n, citation=replace(n.citation, quoted_text=F_OUTRO))
     r = _r(indice, n)  # não bate com a alternativa: segue para o 3b (texto do CPC:art1)
-    assert (r.estado, r.erros, r.dispositivo_id) == (C.CORRIGIDA, (T.T4,), "CPC:art1")
+    assert (r.state, r.errors, r.provision_id) == (C.CORRIGIDA, (T.T4,), "CPC:art1")
 
 
 def test_rn402_3a_leitura_correta_revogada_e_divergente(indice: IndiceBase) -> None:
     n = _cit("CC", "art4.par1", impossible_hierarchy=True, alternative_path="art4.inc1")
     r = _r(indice, n)
-    assert (r.estado, r.erros, r.candidatos) == (C.DIVERGENTE, (T.T7, T.T6), ("CC:art4.inc1",))
+    assert (r.state, r.errors, r.candidates) == (C.DIVERGENTE, (T.T7, T.T6), ("CC:art4.inc1",))
 
 
 def test_rn402_3a_paragrafo_i_com_paragrafo_unico_nao_e_unica(indice: IndiceBase) -> None:
     n = _cit("CC", "art8.par1", impossible_hierarchy=True, alternative_path="art8.inc1")
     r = _r(indice, n)
-    assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T2,))
+    assert (r.state, r.errors) == (C.DIVERGENTE, (T.T2,))
 
 
 def test_rn402_3b_texto_de_outro_artigo_corrige_t3(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art99", F_ART1_INC2))
-    assert (r.estado, r.erros, r.dispositivo_id) == (C.CORRIGIDA, (T.T3,), "CC:art1.inc2")
-    assert r.correcao is not None and r.correcao.novo == "inciso II do art. 1º do CC"
-    assert "identificado pelo texto citado" in r.explicacao  # RN-506
+    assert (r.state, r.errors, r.provision_id) == (C.CORRIGIDA, (T.T3,), "CC:art1.inc2")
+    assert r.correction is not None and r.correction.new == "inciso II do art. 1º do CC"
+    assert "identificado pelo texto citado" in r.explanation  # RN-506
 
 
 def test_rn402_3b_texto_de_outro_diploma_corrige_t4(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art99", F_OUTRO))
-    assert (r.estado, r.erros, r.dispositivo_id) == (C.CORRIGIDA, (T.T4,), "CPC:art1")
-    assert "identificado pelo texto citado" in r.explicacao  # RN-506
+    assert (r.state, r.errors, r.provision_id) == (C.CORRIGIDA, (T.T4,), "CPC:art1")
+    assert "identificado pelo texto citado" in r.explanation  # RN-506
 
 
 def test_rn402_3b_mais_profundo_conta_e_ascendente_nao(indice: IndiceBase) -> None:
     # O trecho do inciso também está no texto integral do artigo: vale o inciso.
     r = _r(indice, _cit("CC", "art99", F_ART1_INC1))
-    assert r.dispositivo_id == "CC:art1.inc1"
+    assert r.provision_id == "CC:art1.inc1"
 
 
 def test_rn402_3c_texto_so_de_diploma_revogado(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art99", F_ART4 + " antigo"))
-    assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T4, T.T6))
-    assert r.candidatos == ("CC_1916:art9",)
+    assert (r.state, r.errors) == (C.DIVERGENTE, (T.T4, T.T6))
+    assert r.candidates == ("CC_1916:art9",)
 
 
 def test_rn402_3d_sem_texto_e_t2_com_vizinhos(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art99"))
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T2,), None)
-    assert r.candidatos == ("CC:art9", "CC:art8")  # RN-405: vizinhos, do mais próximo
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T2,), None)
+    assert r.candidates == ("CC:art9", "CC:art8")  # RN-405: vizinhos, do mais próximo
 
 
 def test_rn404_trecho_casa_so_palavras_inteiras(indice: IndiceBase) -> None:
     """ "aqua" não bate dentro de "aquario": sem isso, o 3b corrigiria para o art. 3º."""
     cortado = F_ART3[: F_ART3.index("aquario") + len("aqua")]
     r = _r(indice, _cit("CC", "art99", cortado))
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T2,), None)
-    assert _r(indice, _cit("CC", "art3", cortado)).estado is not C.CONFERIDA
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T2,), None)
+    assert _r(indice, _cit("CC", "art3", cortado)).state is not C.CONFERIDA
 
 
 def test_rn402_3a_texto_citado_vazio_depois_de_normalizar_nao_confirma(
     indice: IndiceBase,
 ) -> None:
     n = _cit("CC", "art2.inc1", "§ 1º.", impossible_hierarchy=True, alternative_path="art2.par1")
-    assert _r(indice, n).estado is C.DIVERGENTE
+    assert _r(indice, n).state is C.DIVERGENTE
 
 
 def test_rn402_3c_so_vale_para_diploma_revogado(indice: IndiceBase) -> None:
     # F_ART4 está no CC:art4.inc1, que é de diploma vigente mas não está vigente na linha.
     r = _r(indice, _cit("CC", "art99", F_ART4))
-    assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T2,))
+    assert (r.state, r.errors) == (C.DIVERGENTE, (T.T2,))
 
 
 def test_rn404_texto_curto_nao_procura_outro_dispositivo(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art99", _cinco(F_OUTRO)), min_palavras_texto_citado=6)
-    assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T2,))
+    assert (r.state, r.errors) == (C.DIVERGENTE, (T.T2,))
     r = _r(indice, _cit("CC", "art99", _cinco(F_OUTRO)), min_palavras_texto_citado=5)
-    assert r.estado is C.CORRIGIDA
+    assert r.state is C.CORRIGIDA
 
 
 def test_rn406_texto_em_dois_dispositivos_nao_corrige(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art99", F_REPETIDA))
-    assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T2,))
-    assert r.candidatos[:2] == ("CC:art3", "CC:art5")
+    assert (r.state, r.errors) == (C.DIVERGENTE, (T.T2,))
+    assert r.candidates[:2] == ("CC:art3", "CC:art5")
 
 
 def test_rn402_bloqueio_por_bloco_de_alteracao(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art99", F_BLOCO))
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T3,), None)
-    assert r.candidatos == ("CC:art6", "CPC:art2")
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T3,), None)
+    assert r.candidates == ("CC:art6", "CPC:art2")
     r = _r(indice, _cit("CC", "art1", F_BLOCO))  # passo 5b
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T3,), None)
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T3,), None)
 
 
 def test_rn402_dispositivo_sem_id_canonico_fora_da_base(indice: IndiceBase) -> None:
@@ -371,32 +371,32 @@ def test_rn402_dispositivo_sem_id_canonico_fora_da_base(indice: IndiceBase) -> N
     mesmo com texto citado que existe na base (nunca CONFERIDA nem CORRIGIDA)."""
     for texto in (None, F_ART3):
         r = _r(indice, _cit("CC", None, texto, chained_suffix=True))
-        assert (r.estado, r.erros, r.avisos, r.correcao) == (
+        assert (r.state, r.errors, r.warnings, r.correction) == (
             C.FORA_DA_BASE,
             (),
             (ValidationWarning.VERIFICACAO_INCOMPLETA,),
             None,
         )
-        assert r.dispositivo_id is None and r.explicacao
+        assert r.provision_id is None and r.explanation
     # O passo 2 vem antes: diploma revogado continua T6.
     r = _r(indice, _cit("CC_1916", None, chained_suffix=True))
-    assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T6,))
+    assert (r.state, r.errors) == (C.DIVERGENTE, (T.T6,))
 
 
 def test_rn402_bloqueio_por_estrutura_fora_do_padrao() -> None:
     """RN-402 v1.6: o achado é de estrutura fora do padrão (RN-105): sem correção."""
     indice = IndiceBase(replace(_repo(), estrutura={"CC:art3": "CC:art2.alia"}))
     r = _r(indice, _cit("CC", "art99", F_ART3))  # passo 3b
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T3,), None)
-    assert r.candidatos == ("CC:art3",)
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T3,), None)
+    assert r.candidates == ("CC:art3",)
     r = _r(indice, _cit("CC", "art1", F_ART3))  # passo 5b
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T3,), None)
-    assert r.candidatos == ("CC:art3",)
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T3,), None)
+    assert r.candidates == ("CC:art3",)
     r = _r(indice, _cit("CPC", "art1", F_ART3))  # T4
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T4,), None)
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T4,), None)
     # Sem a lista, o mesmo caso corrige (controle).
     r = _r(IndiceBase(_repo()), _cit("CC", "art99", F_ART3))
-    assert r.estado is C.CORRIGIDA
+    assert r.state is C.CORRIGIDA
 
 
 def test_rn402_v17_bloqueio_do_ancestral_de_dispositivo_listado() -> None:
@@ -404,10 +404,10 @@ def test_rn402_v17_bloqueio_do_ancestral_de_dispositivo_listado() -> None:
     citado = F_ART1 + " " + F_ART1_INC1  # o achado é o art. 1º, pai do listado
     for caminho in ("art99", "art2"):  # passos 3b e 5b
         r = _r(indice, _cit("CC", caminho, citado))
-        assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T3,), None), caminho
-        assert r.candidatos == ("CC:art1",)
+        assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T3,), None), caminho
+        assert r.candidates == ("CC:art1",)
     r = _r(IndiceBase(_repo()), _cit("CC", "art99", citado))  # controle
-    assert r.estado is C.CORRIGIDA
+    assert r.state is C.CORRIGIDA
 
 
 def test_rn402_v17_citacao_de_estrutura_fora_do_padrao_fora_da_base() -> None:
@@ -419,37 +419,37 @@ def test_rn402_v17_citacao_de_estrutura_fora_do_padrao_fora_da_base() -> None:
         ("art1.alia.inc1", F_ART3),
     ):
         r = _r(indice, _cit("CC", caminho, texto))
-        assert (r.estado, r.erros, r.avisos, r.correcao) == (
+        assert (r.state, r.errors, r.warnings, r.correction) == (
             C.FORA_DA_BASE,
             (),
             (ValidationWarning.VERIFICACAO_INCOMPLETA,),
             None,
         ), caminho
-    assert _r(indice, _cit("CC", "art1.inc2")).estado is C.CONFERIDA  # vizinho não listado
+    assert _r(indice, _cit("CC", "art1.inc2")).state is C.CONFERIDA  # vizinho não listado
 
 
 def test_rn402_v17_passo_3a_nao_corrige_para_listado() -> None:
     indice = IndiceBase(replace(_repo(), estrutura={"CC:art1.inc2": "CC:art1.alia.inc2"}))
     n = _cit("CC", "art1.par2", impossible_hierarchy=True, alternative_path="art1.inc2")
     r = _r(indice, n)
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T7,), None)
-    assert r.candidatos == ("CC:art1.inc2",)
-    assert _r(IndiceBase(_repo()), n).estado is C.CORRIGIDA  # controle
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T7,), None)
+    assert r.candidates == ("CC:art1.inc2",)
+    assert _r(IndiceBase(_repo()), n).state is C.CORRIGIDA  # controle
 
 
 def test_rn402_v17_duas_leituras_nao_corrige_para_listado() -> None:
     """Hierarquia impossível com as duas leituras na base e texto da leitura listada."""
     indice = IndiceBase(replace(_repo(), estrutura={"CC:art9.inc2": "CC:art9.alia.inc2"}))
     r = _r(indice, _duas(F_INC_NOVE))
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T7,), None)
-    assert r.candidatos == ("CC:art9.inc2",)
-    assert "não existe" not in r.explicacao  # o escrito existe (RN-608: explicação fiel)
-    assert _r(IndiceBase(_repo()), _duas(F_INC_NOVE)).estado is C.CORRIGIDA  # controle
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T7,), None)
+    assert r.candidates == ("CC:art9.inc2",)
+    assert "não existe" not in r.explanation  # o escrito existe (RN-608: explicação fiel)
+    assert _r(IndiceBase(_repo()), _duas(F_INC_NOVE)).state is C.CORRIGIDA  # controle
 
 
 def test_rn304_romano_invalido_e_t2(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", None, invalid_roman=True))
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T2,), None)
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T2,), None)
 
 
 # --- Passos 4 a 7 ----------------------------------------------------------------------------
@@ -461,90 +461,90 @@ def _duas(texto: str | None = None) -> NormalizedCitation:
 
 def test_rn402_duas_leituras_sem_texto_e_t7_divergente(indice: IndiceBase) -> None:
     r = _r(indice, _duas())
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T7,), None)
-    assert r.candidatos == ("CC:art9.par2", "CC:art9.inc2")
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T7,), None)
+    assert r.candidates == ("CC:art9.par2", "CC:art9.inc2")
 
 
 def test_rn402_duas_leituras_texto_da_leitura_correta_corrige_t7(indice: IndiceBase) -> None:
     r = _r(indice, _duas(_cinco(F_INC_NOVE)))
-    assert (r.estado, r.erros, r.dispositivo_id) == (C.CORRIGIDA, (T.T7,), "CC:art9.inc2")
+    assert (r.state, r.errors, r.provision_id) == (C.CORRIGIDA, (T.T7,), "CC:art9.inc2")
 
 
 def test_rn402_duas_leituras_texto_do_escrito_segue_os_passos(indice: IndiceBase) -> None:
     r = _r(indice, _duas(_cinco(F_PAR_NOVE)))
-    assert (r.estado, r.erros, r.dispositivo_id) == (C.CONFERIDA, (), "CC:art9.par2")
+    assert (r.state, r.errors, r.provision_id) == (C.CONFERIDA, (), "CC:art9.par2")
 
 
 def test_rn402_duas_leituras_texto_de_nenhuma_e_t7_divergente(indice: IndiceBase) -> None:
     r = _r(indice, _duas(F_OUTRO))
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T7,), None)
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T7,), None)
 
 
 def test_rn402_5c_palavras_inventadas_nao_corrigem(indice: IndiceBase) -> None:
     """Seção 12: três palavras oficiais entre quatro inventadas (M ÷ maior lado = 3/7)."""
     tres = " ".join(F_ART3.split()[1:4])
     r = _r(indice, _cit("CC", "art3", f"zebra listrada {tres} trovao distante"))
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T5,), None)
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T5,), None)
 
 
 def test_rn402_4_dispositivo_revogado(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art4"))
-    assert (r.estado, r.erros, r.dispositivo_id) == (C.DIVERGENTE, (T.T6,), "CC:art4")
-    assert "Lei nº 2/2010" in r.explicacao
+    assert (r.state, r.errors, r.provision_id) == (C.DIVERGENTE, (T.T6,), "CC:art4")
+    assert "Lei nº 2/2010" in r.explanation
 
 
 def test_rn402_4_filho_de_revogado_tambem_e_t6(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art4.inc1", F_ART4))
-    assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T6,))
+    assert (r.state, r.errors) == (C.DIVERGENTE, (T.T6,))
 
 
 def test_rn402_5a_texto_do_descendente_confere(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art1", F_ART1_INC2))
-    assert (r.estado, r.dispositivo_id, r.dispositivo_trecho_id) == (
+    assert (r.state, r.provision_id, r.quoted_text_provision_id) == (
         C.CONFERIDA,
         "CC:art1",
         "CC:art1.inc2",
     )
     r = _r(indice, _cit("CC", "art1", "“" + F_ART1.capitalize() + ".”"))
-    assert (r.estado, r.dispositivo_trecho_id) == (C.CONFERIDA, "CC:art1")
+    assert (r.state, r.quoted_text_provision_id) == (C.CONFERIDA, "CC:art1")
 
 
 def test_rn402_5a_texto_curto_confirma_o_proprio(indice: IndiceBase) -> None:
-    assert _r(indice, _cit("CC", "art3", "peixe")).estado is C.CONFERIDA
+    assert _r(indice, _cit("CC", "art3", "peixe")).state is C.CONFERIDA
 
 
 def test_rn402_5a_vem_antes_do_5b_no_trecho_repetido(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art5", F_REPETIDA))
-    assert (r.estado, r.erros) == (C.CONFERIDA, ())
+    assert (r.state, r.errors) == (C.CONFERIDA, ())
 
 
 def test_rn402_5b_texto_de_outro_dispositivo_corrige(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art3", F_ART2_PAR1))
-    assert (r.estado, r.erros, r.dispositivo_id) == (C.CORRIGIDA, (T.T3,), "CC:art2.par1")
+    assert (r.state, r.errors, r.provision_id) == (C.CORRIGIDA, (T.T3,), "CC:art2.par1")
     r = _r(indice, _cit("CC", "art3", F_OUTRO))
-    assert (r.estado, r.erros, r.dispositivo_id) == (C.CORRIGIDA, (T.T4,), "CPC:art1")
+    assert (r.state, r.errors, r.provision_id) == (C.CORRIGIDA, (T.T4,), "CPC:art1")
 
 
 def test_rn402_5b_com_dois_outros_cai_no_5d(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art1", F_REPETIDA))
-    assert (r.estado, r.erros, r.dispositivo_id) == (C.DIVERGENTE, (T.T5,), "CC:art1")
-    assert r.candidatos[:2] == ("CC:art3", "CC:art5")
+    assert (r.state, r.errors, r.provision_id) == (C.DIVERGENTE, (T.T5,), "CC:art1")
+    assert r.candidates[:2] == ("CC:art3", "CC:art5")
 
 
 def test_rn402_5c_alteracao_leve_corrige_o_texto(indice: IndiceBase) -> None:
     palavras = F_ART3.split()
     leve = " ".join(palavras[:4] + palavras[5:])  # uma palavra interna removida
     r = _r(indice, _cit("CC", "art3", leve))
-    assert (r.estado, r.erros, r.avisos) == (C.CORRIGIDA, (T.T5,), ())
-    assert r.correcao is not None
-    assert (r.correcao.original, r.correcao.novo, r.correcao.motivo) == (leve, F_ART3, T.T5)
+    assert (r.state, r.errors, r.warnings) == (C.CORRIGIDA, (T.T5,), ())
+    assert r.correction is not None
+    assert (r.correction.original, r.correction.new, r.correction.reason) == (leve, F_ART3, T.T5)
 
 
 def test_rn402_5c_com_alterado_por_leva_t6_e_redacao_alterada(indice: IndiceBase) -> None:
     palavras = F_ART2.split()
     leve = " ".join(palavras[:3] + palavras[4:])
     r = _r(indice, _cit("CC", "art2", leve))
-    assert (r.estado, r.erros, r.avisos) == (
+    assert (r.state, r.errors, r.warnings) == (
         C.CORRIGIDA,
         (T.T5, T.T6),
         (ValidationWarning.REDACAO_ALTERADA,),
@@ -557,31 +557,31 @@ def test_rn402_5c_trecho_que_atravessa_dispositivos_nao_corrige(indice: IndiceBa
     inicio_do_inciso = F_ART1_INC1.split()
     alterado = " ".join(inicio_do_inciso[:2] + inicio_do_inciso[3:6])
     r = _r(indice, _cit("CC", "art1", f"{fim_do_caput} {alterado}"))
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T5,), None)
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T5,), None)
 
 
 def test_rn402_5c_exige_minimo_de_palavras(indice: IndiceBase) -> None:
     quase = "o peixe dourado nadava"
     r = _r(indice, _cit("CC", "art3", quase))
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T5,), None)
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T5,), None)
 
 
 def test_rn402_5d_alteracao_pesada_e_divergente(indice: IndiceBase) -> None:
     pesada = "o peixe verde voa em quadrados sobre o telhado torto da cozinha velha"
     r = _r(indice, _cit("CC", "art3", pesada))
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (T.T5,), None)
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (T.T5,), None)
 
 
 def test_rn402_5c_limiar_vem_da_config(indice: IndiceBase) -> None:
     palavras = F_ART3.split()
     leve = " ".join(palavras[:4] + palavras[5:])
     r = _r(indice, _cit("CC", "art3", leve), limiar_similaridade_t5=0.99)
-    assert (r.estado, r.erros) == (C.DIVERGENTE, (T.T5,))
+    assert (r.state, r.errors) == (C.DIVERGENTE, (T.T5,))
 
 
 def test_rn402_6_sem_texto_citado_confere(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art1.inc1"))
-    assert (r.estado, r.erros, r.dispositivo_id, r.avisos) == (
+    assert (r.state, r.errors, r.provision_id, r.warnings) == (
         C.CONFERIDA,
         (),
         "CC:art1.inc1",
@@ -591,14 +591,14 @@ def test_rn402_6_sem_texto_citado_confere(indice: IndiceBase) -> None:
 
 def test_rn303_caput_canonizado(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art1.cpt"))
-    assert (r.estado, r.dispositivo_id) == (C.CONFERIDA, "CC:art1")
+    assert (r.state, r.provision_id) == (C.CONFERIDA, "CC:art1")
 
 
 def test_rn402_7_alteracao_recente_conta_da_data_da_base(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", "art7"))
-    assert (r.estado, r.avisos) == (C.CONFERIDA, (ValidationWarning.ALTERACAO_RECENTE,))
+    assert (r.state, r.warnings) == (C.CONFERIDA, (ValidationWarning.ALTERACAO_RECENTE,))
     r = _r(indice, _cit("CC", "art7"), dias_alteracao_recente=100)
-    assert r.avisos == ()
+    assert r.warnings == ()
 
 
 # --- RN-401, RN-503, RN-608 ------------------------------------------------------------------
@@ -619,13 +619,13 @@ def test_rn503_excecao_vira_divergente(
     n = _cit(None, "art1", norm=WrittenNorm(StatuteType.LAW, 1, 2000))
     with caplog.at_level(logging.WARNING):
         r = Validador(indice, Quebrada(), Config()).validar(n)
-    assert (r.estado, r.correcao) == (C.DIVERGENTE, None)
+    assert (r.state, r.correction) == (C.DIVERGENTE, None)
     assert "segredo" not in caplog.text  # RN-701
 
 
 def test_rn503_dispositivo_ilegivel_e_divergente(indice: IndiceBase) -> None:
     r = _r(indice, _cit("CC", None, unreadable_provision=True))
-    assert (r.estado, r.erros, r.correcao) == (C.DIVERGENTE, (), None)
+    assert (r.state, r.errors, r.correction) == (C.DIVERGENTE, (), None)
 
 
 def test_rn605_rn608_templates_sem_vocabulario_proibido() -> None:
@@ -636,13 +636,13 @@ def test_rn605_rn608_templates_sem_vocabulario_proibido() -> None:
 
 def test_rn608_explicacao_tem_ate_200_caracteres(indice: IndiceBase) -> None:
     longa = "Lei nº 1/2000 " * 30
-    d = replace(indice.dispositivos["CC:art4"], revogado_por=longa)
+    d = replace(indice.dispositivos["CC:art4"], repealed_by=longa)
     indice.dispositivos["CC:art4"] = d
     try:
         r = _r(indice, _cit("CC", "art4"))
     finally:
-        indice.dispositivos["CC:art4"] = replace(d, revogado_por="Lei nº 2/2010")
-    assert len(r.explicacao) <= LIMITE
+        indice.dispositivos["CC:art4"] = replace(d, repealed_by="Lei nº 2/2010")
+    assert len(r.explanation) <= LIMITE
 
 
 # --- v1.6 na base real ------------------------------------------------------------------------
@@ -657,16 +657,16 @@ def test_rn402_v16_casos_da_revisao_na_base_real(indice_base: IndiceBase) -> Non
     v = _validador(indice_base, consulta=None)
     (c,) = extract_by_rule("O art. 359-M-A do CP diz.")
     r = v.validar(normalize_citation(c, today=BASE))
-    assert (r.estado, r.avisos) == (C.FORA_DA_BASE, (ValidationWarning.VERIFICACAO_INCOMPLETA,))
-    vizinho = indice_base.dispositivos["CP:art359N"].texto
+    assert (r.state, r.warnings) == (C.FORA_DA_BASE, (ValidationWarning.VERIFICACAO_INCOMPLETA,))
+    vizinho = indice_base.dispositivos["CP:art359N"].text
     for escrito in ("359-M–A", "359-M -A", "359-M-AB"):  # nunca CORRIGIDA para o vizinho
         (c,) = extract_by_rule(f"O CP, art. {escrito}, diz “{vizinho}”.")
         r = v.validar(normalize_citation(c, today=BASE))
-        assert (r.estado, r.correcao) == (C.FORA_DA_BASE, None), escrito
+        assert (r.state, r.correction) == (C.FORA_DA_BASE, None), escrito
     assert set(indice_base.estrutura_fora_do_padrao) == {f"CLT:art652.inc{i}" for i in range(1, 6)}
     d = indice_base.dispositivos
-    inc1, inc2 = d["CLT:art652.inc1"].texto, d["CLT:art652.inc2"].texto
-    alia = d["CLT:art652.alia"].texto
+    inc1, inc2 = d["CLT:art652.inc1"].text, d["CLT:art652.inc2"].text
+    alia = d["CLT:art652.alia"].text
     casos = [  # (escrito, texto citado, estado, erros, candidatos)
         ("art. 652, alínea a", inc1, C.DIVERGENTE, (T.T3,), ("CLT:art652.inc1",)),
         ("art. 652, alínea a", f"{alia} {inc1}", C.DIVERGENTE, (T.T3,), ("CLT:art652",)),
@@ -681,5 +681,5 @@ def test_rn402_v16_casos_da_revisao_na_base_real(indice_base: IndiceBase) -> Non
         aspas = f" “{texto}”" if texto else ""
         (c,) = extract_by_rule(f"O {escrito}, da CLT diz{aspas}.")
         r = v.validar(normalize_citation(c, today=BASE))
-        assert (r.estado, r.erros, r.correcao) == (estado, erros, None), (escrito, texto)
-        assert r.candidatos[: len(candidatos)] == candidatos, (escrito, texto)
+        assert (r.state, r.errors, r.correction) == (estado, erros, None), (escrito, texto)
+        assert r.candidates[: len(candidatos)] == candidatos, (escrito, texto)

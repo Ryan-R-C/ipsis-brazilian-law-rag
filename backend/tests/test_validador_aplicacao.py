@@ -33,18 +33,18 @@ def test_rn505_texto_so_muda_nas_correcoes() -> None:
     errada = "art. 1º do CC"
     texto = inicio + f"Depois, o {errada} diz “{F_ART2}”.  Fim."
     v = _validador().verificar_texto(texto)
-    estados = [r.estado for r in v.resultados]
+    estados = [r.state for r in v.resultados]
     assert estados == [C.CONFERIDA, C.CORRIGIDA]
-    correcao = v.resultados[1].correcao
-    assert correcao is not None and correcao.motivo is ErrorType.T3
-    esperado = inicio + f"Depois, o {correcao.novo} diz “{F_ART2}”.  Fim."
+    correcao = v.resultados[1].correction
+    assert correcao is not None and correcao.reason is ErrorType.T3
+    esperado = inicio + f"Depois, o {correcao.new} diz “{F_ART2}”.  Fim."
     assert v.texto_corrigido == esperado
 
 
 def test_rn505_sem_correcao_o_texto_nao_muda() -> None:
     texto = "Veja o art. 1º do CC e o art. 99 do CC.\n\n  Nada mais."
     v = _validador().verificar_texto(texto)
-    assert C.CORRIGIDA not in [r.estado for r in v.resultados]
+    assert C.CORRIGIDA not in [r.state for r in v.resultados]
     assert v.texto_corrigido == texto
 
 
@@ -54,10 +54,10 @@ def test_rn505_t5_troca_so_o_texto_entre_aspas() -> None:
     texto = f"O art. 1º do CC diz “{alterado}”, e segue."
     v = _validador().verificar_texto(texto)
     (r,) = v.resultados
-    assert r.estado is C.CORRIGIDA and r.correcao is not None
-    assert r.correcao.motivo is ErrorType.T5
-    assert r.correcao.original == alterado
-    assert v.texto_corrigido == f"O art. 1º do CC diz “{r.correcao.novo}”, e segue."
+    assert r.state is C.CORRIGIDA and r.correction is not None
+    assert r.correction.reason is ErrorType.T5
+    assert r.correction.original == alterado
+    assert v.texto_corrigido == f"O art. 1º do CC diz “{r.correction.new}”, e segue."
 
 
 def _corrigida(inicio: int, fim: int, texto: str, novo: str) -> ValidationResult:
@@ -75,8 +75,8 @@ def _corrigida(inicio: int, fim: int, texto: str, novo: str) -> ValidationResult
         c,
         C.CORRIGIDA,
         (ErrorType.T3,),
-        dispositivo_id="CC:art2",
-        correcao=Correction(c.trecho, novo, ErrorType.T3, "CC:art2"),
+        provision_id="CC:art2",
+        correction=Correction(c.span, novo, ErrorType.T3, "CC:art2"),
     )
 
 
@@ -85,11 +85,11 @@ def test_rn503_correcoes_sobrepostas_viram_divergente() -> None:
     a = _corrigida(4, 16, texto, "art. 2 do CC")
     b = _corrigida(9, 16, texto, "art. 2 do CC")
     resultados, corrigido = aplicar_correcoes(texto, [a, b], max_candidatos=3)
-    assert [r.estado for r in resultados] == [C.DIVERGENTE, C.DIVERGENTE]
-    assert all(r.correcao is None and r.candidatos == ("CC:art2",) for r in resultados)
+    assert [r.state for r in resultados] == [C.DIVERGENTE, C.DIVERGENTE]
+    assert all(r.correction is None and r.candidates == ("CC:art2",) for r in resultados)
     novo = write_id("CC:art2")
     assert all(
-        r.explicacao == explicar(Motivo.CORRECAO_NAO_APLICAVEL, novo=novo) for r in resultados
+        r.explanation == explicar(Motivo.CORRECAO_NAO_APLICAVEL, novo=novo) for r in resultados
     )
     assert corrigido == texto
 
@@ -98,14 +98,14 @@ def test_rn503_original_que_nao_bate_com_o_texto_vira_divergente() -> None:
     texto = "abc art. 1 do CC def"
     r = _corrigida(4, 16, texto, "art. 2 do CC")
     r = r.__class__(
-        r.citacao,
-        r.estado,
-        r.erros,
-        dispositivo_id=r.dispositivo_id,
-        correcao=Correction("outra coisa", "art. 2 do CC", ErrorType.T3, "CC:art2"),
+        r.citation,
+        r.state,
+        r.errors,
+        provision_id=r.provision_id,
+        correction=Correction("outra coisa", "art. 2 do CC", ErrorType.T3, "CC:art2"),
     )
     (saida,), corrigido = aplicar_correcoes(texto, [r], max_candidatos=3)
-    assert saida.estado is C.DIVERGENTE and corrigido == texto
+    assert saida.state is C.DIVERGENTE and corrigido == texto
 
 
 def test_rn503_t5_sem_posicao_do_texto_citado_vira_divergente() -> None:
@@ -117,8 +117,8 @@ def test_rn503_t5_sem_posicao_do_texto_citado_vira_divergente() -> None:
         c,
         C.CORRIGIDA,
         (ErrorType.T5,),
-        dispositivo_id="CC:art1",
-        correcao=Correction("frase", "frase oficial", ErrorType.T5, "CC:art1"),
+        provision_id="CC:art1",
+        correction=Correction("frase", "frase oficial", ErrorType.T5, "CC:art1"),
     )
     (saida,), corrigido = aplicar_correcoes(texto, [r], max_candidatos=3)
-    assert saida.estado is C.DIVERGENTE and corrigido == texto
+    assert saida.state is C.DIVERGENTE and corrigido == texto

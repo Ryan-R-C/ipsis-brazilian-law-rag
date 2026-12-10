@@ -52,19 +52,19 @@ def _d(
     ordem: int,
     texto: str | None = None,
     status: ProvisionStatus = V,
-    alterado_por: str | None = None,
+    amended_by: str | None = None,
 ) -> Provision:
     pai = id_.rsplit(".", 1)[0] if "." in id_ else None
     return Provision(
         id=id_,
-        diploma_id=id_.split(":")[0],
-        pai_id=pai,
-        ordem=ordem,
-        rotulo="",
-        texto=texto if texto is not None else _texto(id_.replace(":", "").replace(".", "")),
+        statute_id=id_.split(":")[0],
+        parent_id=pai,
+        order=ordem,
+        label="",
+        text=texto if texto is not None else _texto(id_.replace(":", "").replace(".", "")),
         status=status,
-        alterado_por=alterado_por,
-        nivel=ProvisionLevel.ARTICLE if pai is None else ProvisionLevel.CLAUSE,
+        amended_by=amended_by,
+        level=ProvisionLevel.ARTICLE if pai is None else ProvisionLevel.CLAUSE,
     )
 
 
@@ -72,7 +72,7 @@ def _base() -> list[Provision]:
     return [
         _d("CC:art1", 1),
         _d("CC:art1.inc1", 2),
-        _d("CC:art2", 3, alterado_por="Lei nº 12.345 de 01/02/2010"),
+        _d("CC:art2", 3, amended_by="Lei nº 12.345 de 01/02/2010"),
         _d("CC:art2.inc3", 4),
         _d("CC:art3", 5),
         _d("CC:art3.par2", 6),
@@ -84,7 +84,7 @@ def _base() -> list[Provision]:
 
 def _gerador(dispositivos: list[Provision] | None = None, existe: bool | None = False) -> Gerador:
     disps = dispositivos if dispositivos is not None else _base()
-    indice = IndiceBase.montar(disps, sorted({d.diploma_id for d in disps}))
+    indice = IndiceBase.montar(disps, sorted({d.statute_id for d in disps}))
     return Gerador(indice, ConsultaLexmlFalsa(existe))
 
 
@@ -114,7 +114,7 @@ def test_rn404_trecho_unico_vem_do_texto_proprio() -> None:
     g = _gerador()
     trecho = g.indice.trecho_unico("CC:art1", random.Random(0), 10, 12)
     assert trecho is not None
-    assert normalizar_forte(trecho) in normalizar_forte(g.indice.dispositivos["CC:art1"].texto)
+    assert normalizar_forte(trecho) in normalizar_forte(g.indice.dispositivos["CC:art1"].text)
 
 
 def test_rn404_trecho_repetido_em_outro_dispositivo_nao_serve() -> None:
@@ -126,7 +126,7 @@ def test_rn404_trecho_repetido_em_outro_dispositivo_nao_serve() -> None:
 
 def test_rn404_trecho_presente_em_bloco_de_alteracao_nao_serve() -> None:
     disps = [_d("CC:art1", 1)]
-    indice = IndiceBase.montar(disps, ["CC"], textos_blocos=[disps[0].texto])
+    indice = IndiceBase.montar(disps, ["CC"], textos_blocos=[disps[0].text])
     assert indice.trecho_unico("CC:art1", random.Random(0), 10, 14) is None
 
 
@@ -134,7 +134,7 @@ def test_rn404_unicidade_ignora_acento_e_pontuacao() -> None:
     a = _d("CC:art1", 1, "Ação " + _texto("a"))
     b = _d("CC:art2", 2, "acao, " + _texto("a"))
     indice = IndiceBase.montar([a, b], ["CC"])
-    assert not indice.unico_em(normalizar_forte(a.texto), "CC:art1")
+    assert not indice.unico_em(normalizar_forte(a.text), "CC:art1")
 
 
 @pytest.mark.parametrize(
@@ -245,7 +245,7 @@ def test_rn803_t3_troca_numero_mantem_trecho_e_aponta_original() -> None:
         caso.origem,
     )
     assert c.texto_citado is not None
-    texto_origem = g.indice.dispositivos[caso.origem or ""].texto
+    texto_origem = g.indice.dispositivos[caso.origem or ""].text
     assert normalizar_forte(c.texto_citado) in normalizar_forte(texto_origem)
 
 
@@ -302,7 +302,7 @@ def test_rn803_t5_leve_altera_palavra_interna_e_corrige() -> None:
     assert c.estado is CitationState.CORRIGIDA and c.dispositivo_correto == caso.origem
     assert c.texto_citado is not None
     assert not g.indice.ocorre(normalizar_forte(c.texto_citado))
-    com_alteracao = g.indice.dispositivos[caso.origem or ""].alterado_por
+    com_alteracao = g.indice.dispositivos[caso.origem or ""].amended_by
     assert c.erros == ((ErrorType.T5, ErrorType.T6) if com_alteracao else (ErrorType.T5,))
 
 
@@ -447,7 +447,7 @@ def test_rn802_gerar_produz_corretas_iguais_a_erradas() -> None:
     disps = [_d(f"CC:art{n}", n) for n in range(1, 30)]
     disps += [_d(f"CC:art{n}.inc1", 100 + n) for n in range(1, 30)]
     disps += [_d("CC:art40", 200, "(Revogado)", R), _d("CF:art1", 1), _d("CF:art2", 2)]
-    disps += [_d("CC:art41", 201, _texto("q"), alterado_por="Lei nº 12.345 de 01/02/2010")]
+    disps += [_d("CC:art41", 201, _texto("q"), amended_by="Lei nº 12.345 de 01/02/2010")]
     disps += [_d("CC:art42", 202, _texto("rep")), _d("CF:art3", 3, _texto("rep"))]
     disps += [_d("CC:art43", 203, _texto("blo"))]
     indice = IndiceBase.montar(disps, ["CC", "CF"], textos_blocos=[_texto("blo")])

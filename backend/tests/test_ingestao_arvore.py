@@ -103,15 +103,15 @@ def test_rn103_urn_vem_da_fonte(recorte_cc: dict[str, Any], resultado: Resultado
 def test_rn105_hierarquia_ordem_e_ids_unicos(resultado: ResultadoConversao) -> None:
     ids = [d.id for d in resultado.dispositivos]
     assert len(ids) == len(set(ids))
-    assert [d.ordem for d in resultado.dispositivos] == list(range(1, len(ids) + 1))
+    assert [d.order for d in resultado.dispositivos] == list(range(1, len(ids) + 1))
     vistos: set[str] = set()
     for d in resultado.dispositivos:
-        assert d.diploma_id == "CC" and d.id.startswith("CC:")
-        if d.nivel is ProvisionLevel.ARTICLE:
-            assert d.pai_id is None
+        assert d.statute_id == "CC" and d.id.startswith("CC:")
+        if d.level is ProvisionLevel.ARTICLE:
+            assert d.parent_id is None
         else:
-            assert d.pai_id in vistos  # o pai vem antes, na ordem do documento
-            assert d.id.startswith(d.pai_id + ".")
+            assert d.parent_id in vistos  # o pai vem antes, na ordem do documento
+            assert d.id.startswith(d.parent_id + ".")
         vistos.add(d.id)
 
 
@@ -119,14 +119,14 @@ def test_rn303_caput_sem_no_proprio_e_incisos_no_artigo(
     recorte_cc: dict[str, Any], por_id: dict[str, Provision]
 ) -> None:
     assert not any(".cpt" in i for i in por_id)
-    assert por_id["CC:art3"].texto == texto_vigente_da_fonte(recorte_cc, "art3_cpt")
-    assert por_id["CC:art3.inc1"].pai_id == "CC:art3"
-    assert por_id["CC:art3.inc1"].nivel is ProvisionLevel.CLAUSE
+    assert por_id["CC:art3"].text == texto_vigente_da_fonte(recorte_cc, "art3_cpt")
+    assert por_id["CC:art3.inc1"].parent_id == "CC:art3"
+    assert por_id["CC:art3.inc1"].level is ProvisionLevel.CLAUSE
 
 
 def test_rn303_rotulo_vigente_define_id_em_renumeracao(por_id: dict[str, Provision]) -> None:
     # Na fonte, o nó "art44_par1u" tem versão de renumeração para § 1º.
-    assert por_id["CC:art44.par1"].id_fonte == "art44_par1u"
+    assert por_id["CC:art44.par1"].source_id == "art44_par1u"
     assert "CC:art44.parunico" not in por_id
 
 
@@ -143,12 +143,12 @@ def test_rn303_rotulo_diferente_do_id_da_fonte_sem_renumeracao_vira_erro() -> No
 
 
 def test_rn303_artigo_acrescido_recebe_letra(por_id: dict[str, Provision]) -> None:
-    assert por_id["CC:art48A"].id_fonte.startswith("art48-1")
-    assert por_id["CC:art48A"].nivel is ProvisionLevel.ARTICLE
+    assert por_id["CC:art48A"].source_id.startswith("art48-1")
+    assert por_id["CC:art48A"].level is ProvisionLevel.ARTICLE
 
 
 def test_rn303_paragrafo_unico(por_id: dict[str, Provision]) -> None:
-    assert por_id["CC:art227.parunico"].nivel is ProvisionLevel.PARAGRAPH
+    assert por_id["CC:art227.parunico"].level is ProvisionLevel.PARAGRAPH
 
 
 def test_rn303_rotulo_ausente_usa_o_ultimo_rotulo_da_fonte_e_e_contado() -> None:
@@ -163,8 +163,8 @@ def test_rn303_rotulo_ausente_usa_o_ultimo_rotulo_da_fonte_e_e_contado() -> None
     caput = _caput("art1_cpt", [_versao("Original_Version", "texto sintético")], filhos=[inc])
     r = converter_arvore(_arvore_sintetica(_artigo("art1", [caput])), CC)
     d = {x.id: x for x in r.dispositivos}["CC:art1.inc2"]
-    assert d.rotulo == "II –"
-    assert d.texto == "texto sintético novo"
+    assert d.label == "II –"
+    assert d.text == "texto sintético novo"
     assert r.relatorio.rotulos_ausentes == ["art1_cpt_inc2"]
 
 
@@ -188,8 +188,8 @@ def test_rn108_versao_efetiva_ambigua_vira_erro() -> None:
 
 def test_rn108_so_texto_vigente(recorte_cc: dict[str, Any], por_id: dict[str, Provision]) -> None:
     vs = versoes(no_da_fonte(recorte_cc, "art3_cpt"))
-    assert por_id["CC:art3"].texto == texto_vigente_da_fonte(recorte_cc, "art3_cpt")
-    assert por_id["CC:art3"].texto != vs[0]["text"]
+    assert por_id["CC:art3"].text == texto_vigente_da_fonte(recorte_cc, "art3_cpt")
+    assert por_id["CC:art3"].text != vs[0]["text"]
 
 
 # --- RN-106: status --------------------------------------------------------------------------
@@ -200,8 +200,8 @@ def test_rn106_revogado_com_revogado_por(
 ) -> None:
     inc = por_id["CC:art3.inc1"]
     assert inc.status is ProvisionStatus.REPEALED
-    assert inc.revogado_por == norma_vigente_da_fonte(recorte_cc, "art3_cpt_inc1")[0]
-    assert inc.alterado_por is None
+    assert inc.repealed_by == norma_vigente_da_fonte(recorte_cc, "art3_cpt_inc1")[0]
+    assert inc.amended_by is None
 
 
 def test_rn106_vetado(por_id: dict[str, Provision]) -> None:
@@ -211,7 +211,7 @@ def test_rn106_vetado(por_id: dict[str, Provision]) -> None:
 def test_rn106_veto_de_alteracao_mantem_vigente(por_id: dict[str, Provision]) -> None:
     art = por_id["CC:art981"]
     assert art.status is ProvisionStatus.IN_FORCE
-    assert art.alterado_por is None
+    assert art.amended_by is None
 
 
 def test_rn106_caput_revogado_com_paragrafo_vigente_e_reportado(
@@ -229,13 +229,13 @@ def test_rn106_status_do_caput_vigente_prevalece_sobre_o_do_artigo(
     # Decisão de 01/12/2026: vale sempre o status do caput vigente.
     art = por_id["CC:art1768"]
     assert art.status is ProvisionStatus.IN_FORCE
-    assert art.revogado_por is None
-    assert art.texto == texto_vigente_da_fonte(recorte_cc, "art1768_cpt")
-    assert (art.alterado_por, art.data_ultima_alteracao) == norma_vigente_da_fonte(
+    assert art.repealed_by is None
+    assert art.text == texto_vigente_da_fonte(recorte_cc, "art1768_cpt")
+    assert (art.amended_by, art.last_amended_on) == norma_vigente_da_fonte(
         recorte_cc, "art1768_cpt"
     )
     nota = _vigente(recorte_cc, "art1768_cpt").get("publisherNote")
-    assert nota and nota in art.anotacoes
+    assert nota and nota in art.annotations
     assert not _erros_de(resultado, "art1768")
     assert "CC:art1768" in resultado.relatorio.conflitos_artigo_caput
 
@@ -249,7 +249,7 @@ def test_rn106_status_do_caput_prevalece_tambem_entre_revogado_e_vetado() -> Non
     r = converter_arvore(_arvore_sintetica(artigo), CC)
     (d,) = r.dispositivos
     assert d.status is ProvisionStatus.REPEALED
-    assert d.revogado_por == "Norma sintética"
+    assert d.repealed_by == "Norma sintética"
     assert r.relatorio.conflitos_artigo_caput == ["CC:art1"]
 
 
@@ -257,10 +257,10 @@ def test_rn106_decisao_judicial_ignorada(
     recorte_cc: dict[str, Any], resultado: ResultadoConversao, por_id: dict[str, Provision]
 ) -> None:
     art = por_id["CC:art186"]
-    assert art.texto == texto_vigente_da_fonte(recorte_cc, "art186_cpt")
+    assert art.text == texto_vigente_da_fonte(recorte_cc, "art186_cpt")
     assert art.status is ProvisionStatus.IN_FORCE
-    assert art.alterado_por is None
-    assert art.anotacoes == ()  # a nota da decisão judicial não é guardada
+    assert art.amended_by is None
+    assert art.annotations == ()  # a nota da decisão judicial não é guardada
     assert resultado.relatorio.versoes_judiciais_ignoradas >= 1
 
 
@@ -282,9 +282,7 @@ def test_rn107_redacao_dada_preenche_alterado_por_e_data(
     recorte_cc: dict[str, Any], por_id: dict[str, Provision]
 ) -> None:
     art = por_id["CC:art3"]
-    assert (art.alterado_por, art.data_ultima_alteracao) == norma_vigente_da_fonte(
-        recorte_cc, "art3_cpt"
-    )
+    assert (art.amended_by, art.last_amended_on) == norma_vigente_da_fonte(recorte_cc, "art3_cpt")
 
 
 def test_rn107_incluido_preenche_alterado_por(
@@ -292,7 +290,7 @@ def test_rn107_incluido_preenche_alterado_por(
 ) -> None:
     inc = por_id["CC:art44.inc5"]  # na fonte, só a versão de inclusão
     esperado = norma_vigente_da_fonte(recorte_cc, "art44_cpt_inc5,lei-10825-2003-12-22")
-    assert (inc.alterado_por, inc.data_ultima_alteracao) == esperado
+    assert (inc.amended_by, inc.last_amended_on) == esperado
 
 
 def test_rn107_artigo_incluido_com_caput_alterado_vale_a_mais_recente(
@@ -302,7 +300,7 @@ def test_rn107_artigo_incluido_com_caput_alterado_vale_a_mais_recente(
     inclusao = norma_vigente_da_fonte(recorte_cc, "art48-1,lei-14195-2021-08-26")
     caput = norma_vigente_da_fonte(recorte_cc, "art48-1_cpt,lei-14195-2021-08-26")
     assert caput[1] > inclusao[1]
-    assert (art.alterado_por, art.data_ultima_alteracao) == caput
+    assert (art.amended_by, art.last_amended_on) == caput
 
 
 def test_rn107_norma_so_com_urn_na_fonte(
@@ -312,7 +310,7 @@ def test_rn107_norma_so_com_urn_na_fonte(
     art = {d.id: d for d in resultado.dispositivos}["CC:art50"]
     esperado = norma_vigente_da_fonte(recorte_cc, "art50_cpt")
     assert esperado[0].startswith("urn:lex:")
-    assert (art.alterado_por, art.data_ultima_alteracao) == esperado
+    assert (art.amended_by, art.last_amended_on) == esperado
     assert "CC:art50" not in resultado.relatorio.sem_data_alteracao
 
 
@@ -344,7 +342,7 @@ def test_rn107_redacao_restaurada_fica_com_a_norma_que_deu_a_redacao(
     # A norma da versão de restauração não é a que deu a redação.
     assert esperado[0] != norma_vigente_da_fonte(recorte_cc, id_fonte)[0]
     art = por_id["CC:art206A"]
-    assert (art.alterado_por, art.data_ultima_alteracao) == esperado
+    assert (art.amended_by, art.last_amended_on) == esperado
 
 
 def test_rn107_redacao_restaurada_nao_fica_com_a_mp_que_perdeu_eficacia(
@@ -355,7 +353,7 @@ def test_rn107_redacao_restaurada_nao_fica_com_a_mp_que_perdeu_eficacia(
     esperado = _norma_da_redacao_restaurada(recorte_cc, id_fonte)
     assert esperado is not None and "Medida Provisória" not in esperado[0]
     par = por_id["CC:art1142.par1"]
-    assert (par.alterado_por, par.data_ultima_alteracao) == esperado
+    assert (par.amended_by, par.last_amended_on) == esperado
 
 
 def test_rn107_restauracao_sem_mp_imediatamente_antes_vira_erro() -> None:
@@ -374,7 +372,7 @@ def test_rn107_redacao_restaurada_original_fica_vazia(
 ) -> None:
     assert _norma_da_redacao_restaurada(recorte_cc, "art423_cpt") is None
     art = por_id["CC:art423"]
-    assert (art.alterado_por, art.data_ultima_alteracao) == (None, None)
+    assert (art.amended_by, art.last_amended_on) == (None, None)
 
 
 def test_rn107_restauracao_sem_redacao_anterior_igual_vira_erro() -> None:
@@ -395,8 +393,8 @@ def test_rn107_restauracao_sem_redacao_anterior_igual_vira_erro() -> None:
 def test_rn107_data_ausente_e_contada_no_relatorio() -> None:
     versao = _versao("Text_Change_Version", "texto sintético", norma="Norma sem data")
     r = converter_arvore(_arvore_sintetica(_artigo("art1", [_caput("art1_cpt", [versao])])), CC)
-    assert r.dispositivos[0].alterado_por == "Norma sem data"
-    assert r.dispositivos[0].data_ultima_alteracao is None
+    assert r.dispositivos[0].amended_by == "Norma sem data"
+    assert r.dispositivos[0].last_amended_on is None
     assert r.relatorio.sem_data_alteracao == ["CC:art1"]
 
 
@@ -451,8 +449,8 @@ def test_rn106_conflito_usa_so_norma_e_anotacoes_do_caput() -> None:
     r = converter_arvore(_arvore_sintetica(artigo), CC)
     (d,) = r.dispositivos
     assert d.status is ProvisionStatus.IN_FORCE
-    assert (d.alterado_por, d.data_ultima_alteracao) == ("Lei nº 3 de 02/01/2022", date(2022, 1, 2))
-    assert d.anotacoes == ("nota sintética do caput",)
+    assert (d.amended_by, d.last_amended_on) == ("Lei nº 3 de 02/01/2022", date(2022, 1, 2))
+    assert d.annotations == ("nota sintética do caput",)
     assert r.relatorio.conflitos_artigo_caput == ["CC:art1"]
 
 
@@ -464,8 +462,8 @@ def test_rn106_anotacao_da_fonte_fica_fora_do_texto() -> None:
     versao["publisherNote"] = "nota sintética"
     r = converter_arvore(_arvore_sintetica(_artigo("art1", [_caput("art1_cpt", [versao])])), CC)
     (d,) = r.dispositivos
-    assert d.anotacoes == ("nota sintética",)
-    assert "nota" not in d.texto
+    assert d.annotations == ("nota sintética",)
+    assert "nota" not in d.text
 
 
 # --- Nós de MP caducada ou convertida (decisão de 30/11/2026) --------------------------------
@@ -478,8 +476,8 @@ def test_mp_caducada_ou_convertida_excluida_e_contada(
     assert "art50_par1,mpv-881-2019-04-30" in excluidos
     assert "art206-1,mpv-1040-2021-03-29" in excluidos
     assert all(",mpv-" in e for e in excluidos)
-    assert por_id["CC:art50.par1"].id_fonte == "art50_par1,lei-13874-2019-09-20"
-    assert not any(",mpv-" in d.id_fonte for d in por_id.values())
+    assert por_id["CC:art50.par1"].source_id == "art50_par1,lei-13874-2019-09-20"
+    assert not any(",mpv-" in d.source_id for d in por_id.values())
 
 
 def test_exclusao_de_mp_so_atinge_nos_suprimidos(

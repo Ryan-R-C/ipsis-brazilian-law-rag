@@ -92,18 +92,18 @@ class ProvisionBuilder:
         amended_by, amendment_date = self._amended_by(node, status, restored, amendments)
         return Provision(
             id=node.id,
-            diploma_id=self.statute_id,
-            pai_id=node.parent_id,
-            ordem=order,
-            rotulo=node.label,
-            texto=text or _EMPTY_MARK.get(status, ""),
+            statute_id=self.statute_id,
+            parent_id=node.parent_id,
+            order=order,
+            label=node.label,
+            text=text or _EMPTY_MARK.get(status, ""),
             status=status,
-            revogado_por=repealed_by,
-            alterado_por=amended_by,
-            data_ultima_alteracao=amendment_date,
-            nivel=node.level,
-            id_fonte=node.source_id,
-            anotacoes=tuple(dict.fromkeys(a.texto for a in node.annotations)),
+            repealed_by=repealed_by,
+            amended_by=amended_by,
+            last_amended_on=amendment_date,
+            level=node.level,
+            source_id=node.source_id,
+            annotations=tuple(dict.fromkeys(a.texto for a in node.annotations)),
         )
 
     def _amended_by(
@@ -227,13 +227,13 @@ def sequence_gaps(provisions: list[Provision]) -> list[str]:
     groups: dict[tuple[str, str], set[int]] = {}
     for d in provisions:
         m = _CHILD_SEGMENT.search(d.id)
-        if m is None or d.pai_id is None:
+        if m is None or d.parent_id is None:
             continue
         if m[2] == "unico":
-            groups.setdefault((d.pai_id, "par"), set()).add(1)  # "Parágrafo único" and "§ 2º"
+            groups.setdefault((d.parent_id, "par"), set()).add(1)  # "Parágrafo único" and "§ 2º"
             continue
         v = m[2]
-        groups.setdefault((d.pai_id, m[1]), set()).add(ord(v) - 96 if v.isalpha() else int(v))
+        groups.setdefault((d.parent_id, m[1]), set()).add(ord(v) - 96 if v.isalpha() else int(v))
     out: list[str] = []
     for (parent, seg), numbers in groups.items():
         for i in range(1, max(numbers)):

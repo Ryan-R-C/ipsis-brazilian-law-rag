@@ -72,16 +72,16 @@ def ingerir(
     assert meta.tipo is not None  # garantido pela conferência
     diploma = Statute(
         id=entrada.id,
-        nome=entrada.nome,
-        tipo=meta.tipo,
-        numero=meta.numero,
-        data=meta.data,
+        name=entrada.nome,
+        type=meta.tipo,
+        number=meta.numero,
+        enacted_on=meta.data,
         urn=meta.urn,
-        revogado=meta.revogado,
-        fonte=entrada.fonte,
+        repealed=meta.revogado,
+        source=entrada.fonte,
         url=coleta.url,
-        data_coleta=coleta.data_coleta,
-        hash_fonte=coleta.hash_sha256,
+        collected_on=coleta.data_coleta,
+        source_hash=coleta.hash_sha256,
     )
     write_statute(
         dir_base,

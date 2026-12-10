@@ -50,7 +50,7 @@ def relatorio(diploma_id: str) -> dict[str, Any]:
 
 
 def _numero_artigo(d: Provision) -> int:
-    m = re.match(rf"^{d.diploma_id}:art(\d+)[A-Z]*$", d.id)
+    m = re.match(rf"^{d.statute_id}:art(\d+)[A-Z]*$", d.id)
     assert m, d.id
     return int(m.group(1))
 
@@ -58,16 +58,16 @@ def _numero_artigo(d: Provision) -> int:
 def test_rn101_rn104_diploma_registrado_com_fonte_oficial(diploma_id: str) -> None:
     (diploma,) = [d for d in read_statutes(DIR_BASE) if d.id == diploma_id]
     e = CATALOGO[diploma_id]
-    assert (diploma.tipo, diploma.numero, diploma.data, diploma.revogado) == (
+    assert (diploma.type, diploma.number, diploma.enacted_on, diploma.repealed) == (
         e.tipo,
         e.numero,
         e.data,
         e.revogado,
     )
-    assert diploma.nome == e.nome
-    assert diploma.url == e.url and diploma.fonte == e.fonte
+    assert diploma.name == e.nome
+    assert diploma.url == e.url and diploma.source == e.fonte
     assert diploma.urn.startswith("urn:lex:br:federal:")
-    assert len(diploma.hash_fonte) == 64
+    assert len(diploma.source_hash) == 64
 
 
 def test_rn101_base_tem_exatamente_os_diplomas_do_catalogo() -> None:
@@ -76,9 +76,9 @@ def test_rn101_base_tem_exatamente_os_diplomas_do_catalogo() -> None:
 
 def test_rn105_base_artigos_sem_lacunas(base: list[Provision]) -> None:
     """Lacuna só se a fonte não traz o artigo nem como revogado, e o relatório a registra."""
-    numeros = {_numero_artigo(d) for d in base if d.nivel is ProvisionLevel.ARTICLE}
+    numeros = {_numero_artigo(d) for d in base if d.level is ProvisionLevel.ARTICLE}
     relatorio = json.loads((DIR_BASE / "relatorio_ingestao.json").read_text(encoding="utf-8"))
-    ausentes = set(relatorio[base[0].diploma_id].get("artigos_ausentes", []))
+    ausentes = set(relatorio[base[0].statute_id].get("artigos_ausentes", []))
     assert numeros | ausentes == set(range(1, max(numeros) + 1))
     assert not numeros & ausentes
 
@@ -86,43 +86,43 @@ def test_rn105_base_artigos_sem_lacunas(base: list[Provision]) -> None:
 def test_rn105_base_hierarquia_ordem_e_ids(base: list[Provision]) -> None:
     ids = {d.id for d in base}
     assert len(ids) == len(base)
-    assert [d.ordem for d in base] == list(range(1, len(base) + 1))
+    assert [d.order for d in base] == list(range(1, len(base) + 1))
     padrao = re.compile(
-        rf"^{base[0].diploma_id}:art\d+[A-Z]*(\.(par\d+[A-Z]*|parunico|inc\d+[A-Z]*|ali[a-z][A-Z]*|item\d+[A-Z]*))*$"
+        rf"^{base[0].statute_id}:art\d+[A-Z]*(\.(par\d+[A-Z]*|parunico|inc\d+[A-Z]*|ali[a-z][A-Z]*|item\d+[A-Z]*))*$"
     )
     for d in base:
         assert padrao.match(d.id), d.id
-        assert (d.pai_id is None) == (d.nivel is ProvisionLevel.ARTICLE)
-        if d.pai_id:
-            assert d.pai_id in ids and d.id.startswith(d.pai_id + ".")
+        assert (d.parent_id is None) == (d.level is ProvisionLevel.ARTICLE)
+        if d.parent_id:
+            assert d.parent_id in ids and d.id.startswith(d.parent_id + ".")
 
 
 def test_rn106_base_status_coerente_com_marcacoes(base: list[Provision]) -> None:
     for d in base:
-        if re.match(r"^\(\s*revogad[oa]", d.texto, re.IGNORECASE):
+        if re.match(r"^\(\s*revogad[oa]", d.text, re.IGNORECASE):
             assert d.status is ProvisionStatus.REPEALED, d.id
-        if re.match(r"^\(\s*vetad[oa]\s*\)", d.texto, re.IGNORECASE):
+        if re.match(r"^\(\s*vetad[oa]\s*\)", d.text, re.IGNORECASE):
             assert d.status is ProvisionStatus.VETOED, d.id
         if d.status is ProvisionStatus.REPEALED:
-            assert d.revogado_por, d.id
+            assert d.repealed_by, d.id
         if d.status is not ProvisionStatus.IN_FORCE:
-            assert d.alterado_por is None, d.id
+            assert d.amended_by is None, d.id
 
 
 def test_rn107_base_data_so_com_norma(base: list[Provision]) -> None:
     for d in base:
-        if d.data_ultima_alteracao is not None:
-            assert d.alterado_por, d.id
+        if d.last_amended_on is not None:
+            assert d.amended_by, d.id
 
 
 @pytest.mark.fonte
 def test_rn109_base_reconstruida_da_fonte_e_identica(
     bruto: dict[str, Any], base: list[Provision]
 ) -> None:
-    diploma_id = base[0].diploma_id
+    diploma_id = base[0].statute_id
     (diploma,) = [d for d in read_statutes(DIR_BASE) if d.id == diploma_id]
     cache = DIR_CACHE / f"{diploma_id}.json"
-    if hashlib.sha256(cache.read_bytes()).hexdigest() != diploma.hash_fonte:
+    if hashlib.sha256(cache.read_bytes()).hexdigest() != diploma.source_hash:
         pytest.skip("cache mais novo que a base versionada")
     assert converter_arvore(bruto, CATALOGO[diploma_id]).dispositivos == base
 
@@ -137,7 +137,7 @@ def test_rn105_todo_dispositivo_da_fonte_esta_na_base_ou_no_relatorio(
         *relatorio["mp_repetidas_pela_lei"],
         *relatorio["em_blocos_de_alteracao"],
     }
-    na_base = {d.id_fonte: d for d in base}
+    na_base = {d.source_id: d for d in base}
     vistos = 0
     for no in nos_da_fonte(bruto):
         tipo = str((no.get("legislationType") or {}).get("@id", "")).rsplit(":", 1)[-1]
@@ -155,7 +155,7 @@ def test_rn105_exclusao_de_mp_na_base_nao_remove_dispositivo_vigente(
     """Cada nó de MP excluído foi suprimido na fonte e, se o texto não diz "(Suprimido)",
     há na base um nó equivalente vindo da lei de conversão."""
     excluidos = set(relatorio["excluidos_mp"])
-    bases_na_base = {d.id_fonte.split(",")[0] for d in base}
+    bases_na_base = {d.source_id.split(",")[0] for d in base}
     for no in nos_da_fonte(bruto):
         if id_fonte(no) not in excluidos:
             continue
@@ -180,17 +180,17 @@ def test_rn106_deslocado_e_mp_repetida_tem_equivalente_vigente_na_base(
 ) -> None:
     """RN-106 v1.3: o que sai da base por deslocamento ou por repetição da MP na lei de
     conversão tem, na base, um dispositivo na mesma posição da fonte."""
-    por_chave = {_chave(d.id_fonte): d for d in base}
+    por_chave = {_chave(d.source_id): d for d in base}
     for id_ in [*relatorio["deslocados"], *relatorio["mp_repetidas_pela_lei"]]:
         equivalente = por_chave.get(_chave(id_))
         assert equivalente is not None, id_
-        assert equivalente.id_fonte != id_
+        assert equivalente.source_id != id_
         assert equivalente.status is ProvisionStatus.IN_FORCE, id_
     for no in nos_da_fonte(bruto):
         if id_fonte(no) in relatorio["mp_repetidas_pela_lei"]:
             (vigente,) = [v for v in versoes(no) if v.get("legislationLegalForce") != "NotInForce"]
             texto = limpar_texto(str(vigente.get("text") or ""))
-            assert por_chave[_chave(id_fonte(no))].texto == texto
+            assert por_chave[_chave(id_fonte(no))].text == texto
 
 
 def test_rn105_blocos_de_alteracao_ligados_a_dispositivo_da_base(
@@ -199,9 +199,9 @@ def test_rn105_blocos_de_alteracao_ligados_a_dispositivo_da_base(
     ids = {d.id for d in base}
     blocos = read_amendment_blocks(DIR_BASE, diploma_id)
     for b in blocos:
-        assert b.diploma_id == diploma_id
-        assert b.dispositivo_id in ids, b.id_fonte
-        assert b.texto, b.id_fonte
+        assert b.statute_id == diploma_id
+        assert b.provision_id in ids, b.source_id
+        assert b.text, b.source_id
     # Há bloco exatamente quando o relatório conta dispositivos em blocos.
     assert bool(blocos) == bool(relatorio["em_blocos_de_alteracao"])
 
@@ -211,8 +211,8 @@ def test_rn105_bloco_do_cpc_reproduz_texto_vigente_do_cc() -> None:
     de artigos do CC. Os textos vêm da base, não são digitados."""
     cc = {d.id: d for d in read_provisions(DIR_BASE, "CC")}
     (bloco,) = [
-        b for b in read_amendment_blocks(DIR_BASE, "CPC") if b.dispositivo_id == "CPC:art1068"
+        b for b in read_amendment_blocks(DIR_BASE, "CPC") if b.provision_id == "CPC:art1068"
     ]
     for id_cc in ("CC:art274", "CC:art2027"):
-        assert cc[id_cc].texto in bloco.texto
+        assert cc[id_cc].text in bloco.text
         assert cc[id_cc].status is ProvisionStatus.IN_FORCE

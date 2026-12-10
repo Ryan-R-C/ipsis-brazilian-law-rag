@@ -117,7 +117,7 @@ def test_rn504_regenera_quando_ha_divergente(indice: IndiceBase) -> None:
     assert len(modelo.chamadas) == 2
     final = eventos[-1]
     assert isinstance(final, Final) and final.version == 2
-    assert [r.estado for r in final.result.checked.resultados] == [C.CONFERIDA]
+    assert [r.state for r in final.result.checked.resultados] == [C.CONFERIDA]
 
 
 def test_rn504_sem_divergente_nao_regenera(indice: IndiceBase) -> None:
@@ -152,13 +152,13 @@ def test_rn504_regeneracao_recebe_explicacoes_e_textos_oficiais(indice: IndiceBa
     eventos = _eventos(_assistente(indice, modelo))
     (r1,) = [e for e in eventos if isinstance(e, Result) and e.version == 1]
     (divergente,) = r1.checked.resultados
-    assert divergente.estado is C.DIVERGENTE and divergente.candidatos
+    assert divergente.state is C.DIVERGENTE and divergente.candidates
     _, mensagens = modelo.chamadas[1]
     assert mensagens[:2] == [modelo.chamadas[0][1][0], ("assistant", ERRADA)]
     papel, retorno = mensagens[2]
     assert papel == "user"
-    assert "art. 99 do CC" in retorno and divergente.explicacao in retorno
-    for candidato in divergente.candidatos:
+    assert "art. 99 do CC" in retorno and divergente.explanation in retorno
+    for candidato in divergente.candidates:
         assert indice.texto_integral(candidato).split()[0] in retorno
 
 

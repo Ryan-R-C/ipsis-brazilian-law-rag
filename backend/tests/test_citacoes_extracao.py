@@ -37,18 +37,18 @@ def single(text: str) -> Citation:
 )
 def test_rn202_article_plus_statute(text: str, span: str, expected: str) -> None:
     c = single(text)
-    assert (c.trecho, c.tipo, c.metodo_extracao) == (
+    assert (c.span, c.type, c.extraction_method) == (
         span,
         CitationType.SPECIFIC,
         ExtractionMethod.RULE,
     )
-    assert text[c.inicio : c.fim] == span
+    assert text[c.start : c.end] == span
     assert ids(text) == [expected]
 
 
 def test_rn202_statute_plus_article() -> None:
     c = single("Segundo a CF/88, art. 5º, o tema é outro.")
-    assert (c.trecho, c.diploma_escrito, c.dispositivo_escrito) == (
+    assert (c.span, c.written_statute, c.written_provision) == (
         "CF/88, art. 5º",
         "CF/88",
         "art. 5º",
@@ -103,7 +103,7 @@ def test_rn202_added_article() -> None:
 def test_rn202_rn203_list_becomes_one_citation_per_provision() -> None:
     text = "Veja os arts. 186 e 187 do CC."
     cits = extract_by_rule(text)
-    assert [c.trecho for c in cits] == ["arts. 186 e 187 do CC"] * 2
+    assert [c.span for c in cits] == ["arts. 186 e 187 do CC"] * 2
     assert ids(text) == ["CC:art186", "CC:art187"]
     assert ids("Veja os arts. 186, 187 e 188 do CC.") == ["CC:art186", "CC:art187", "CC:art188"]
     assert ids("Veja o art. 5º, incisos I e II, da CF.") == ["CF:art5.inc1", "CF:art5.inc2"]
@@ -140,7 +140,7 @@ def test_rn203_range_above_maximum_only_ends() -> None:
 )
 def test_rn202_law_by_number(text: str, statute: str) -> None:
     c = single(text)
-    assert (c.tipo, c.diploma_escrito, c.dispositivo_escrito) == (
+    assert (c.type, c.written_statute, c.written_provision) == (
         CitationType.GENERIC,
         statute,
         None,
@@ -167,7 +167,7 @@ def test_rn204_inherits_the_last_statute_of_the_paragraph() -> None:
 
 def test_rn204_no_statute_in_the_paragraph_stays_without_statute() -> None:
     c = single("A questão está no art. 1.832.")
-    assert c.diploma_escrito is None
+    assert c.written_statute is None
     n = normalize_citation(c, today=TODAY)
     assert (n.statute_id, n.path) == (None, "art1832")
 
@@ -200,31 +200,31 @@ def test_rn204_anaphora_inherits() -> None:
 
 def test_rn206_quotes_after_and_before() -> None:
     c = single("Conforme o art. 186 do CC, “frase qualquer entre aspas”.")
-    assert c.texto_citado == "frase qualquer entre aspas"
+    assert c.quoted_text == "frase qualquer entre aspas"
     c = single("“frase qualquer entre aspas” (art. 186 do CC).")
-    assert c.texto_citado == "frase qualquer entre aspas"
+    assert c.quoted_text == "frase qualquer entre aspas"
     c = single('Segundo o art. 186 do CC: "frase com aspas retas".')
-    assert c.texto_citado == "frase com aspas retas"
+    assert c.quoted_text == "frase com aspas retas"
 
 
 def test_rn206_quotes_in_another_sentence_do_not_count() -> None:
     c = single("O art. 186 do CC vale. Ele diz “frase qualquer”.")
-    assert c.texto_citado is None
+    assert c.quoted_text is None
 
 
 def test_rn206_quotes_between_two_citations_have_no_owner() -> None:
     cits = extract_by_rule("O art. 186 do CC diz “frase qualquer” e o art. 187 do CC também.")
-    assert [c.texto_citado for c in cits] == [None, None]
+    assert [c.quoted_text for c in cits] == [None, None]
 
 
 def test_rn206_list_gets_no_quoted_text() -> None:
     cits = extract_by_rule("Os arts. 186 e 187 do CC dizem “frase qualquer”.")
-    assert [c.texto_citado for c in cits] == [None, None]
+    assert [c.quoted_text for c in cits] == [None, None]
 
 
 def test_rn206_citation_inside_quotes_is_not_extracted() -> None:
     c = single("Conforme o art. 186 do CC, “frase que remete ao art. 5º da CF”.")
-    assert c.trecho == "art. 186 do CC"
+    assert c.span == "art. 186 do CC"
 
 
 # RN-207: generic reference.
@@ -232,7 +232,7 @@ def test_rn206_citation_inside_quotes_is_not_extracted() -> None:
 
 def test_rn207_generic_reference() -> None:
     c = single("Conforme o Código Civil, o tema é privado.")
-    assert (c.tipo, c.diploma_escrito, c.dispositivo_escrito) == (
+    assert (c.type, c.written_statute, c.written_provision) == (
         CitationType.GENERIC,
         "Código Civil",
         None,
@@ -261,7 +261,7 @@ def test_rn201_llm_only_gets_sentence_with_unrecognized_hint() -> None:
     text = "Aplica-se o art. 186 do CC. Veja a lei de licitações. Nada mais."
     r = extract_citations(text, llm_extractor=llm)
     assert llm.spans == ["Veja a lei de licitações."]
-    assert [c.trecho for c in r.citations] == ["art. 186 do CC"]
+    assert [c.span for c in r.citations] == ["art. 186 do CC"]
 
 
 def test_rn201_llm_citation_records_method() -> None:
@@ -270,7 +270,7 @@ def test_rn201_llm_citation_records_method() -> None:
     )
     r = extract_citations("O artigo quinto da CF diz isso.", llm_extractor=llm)
     (c,) = r.citations
-    assert (c.trecho, c.metodo_extracao, c.inicio) == (
+    assert (c.span, c.extraction_method, c.start) == (
         "artigo quinto da CF",
         ExtractionMethod.LLM,
         2,
@@ -291,13 +291,13 @@ def test_rn208_llm_failure_does_not_block_the_rules(llm: FakeExtractor) -> None:
     text = "O art. 186 do CC vale. O artigo quinto da CF diz isso."
     r = extract_citations(text, llm_extractor=llm)
     # The generic "CF" is found by rule; the "artigo quinto" would be left to the LLM.
-    assert [c.trecho for c in r.citations] == ["art. 186 do CC", "CF"]
+    assert [c.span for c in r.citations] == ["art. 186 do CC", "CF"]
     assert r.llm_failures == 1
 
 
 def test_rn208_without_llm_extractor_only_rules() -> None:
     r = extract_citations("O artigo quinto da CF diz isso.")
-    assert [c.tipo for c in r.citations] == [CitationType.GENERIC]
+    assert [c.type for c in r.citations] == [CitationType.GENERIC]
     assert (r.llm_failures, r.spans_without_llm) == (0, 1)
 
 
@@ -324,15 +324,15 @@ def test_rn110_lowercase_cf_abbreviation_is_not_the_cf() -> None:
     ],
 )
 def test_rn301_qualifier_or_name_outside_the_dictionary_does_not_resolve(text: str) -> None:
-    specific = [c for c in extract_by_rule(text) if c.tipo is CitationType.SPECIFIC]
+    specific = [c for c in extract_by_rule(text) if c.type is CitationType.SPECIFIC]
     (c,) = specific
     n = normalize_citation(c, today=TODAY)
-    assert (n.statute_id, n.unknown_alias) == (None, True), c.diploma_escrito
+    assert (n.statute_id, n.unknown_alias) == (None, True), c.written_statute
 
 
 def test_rn206_quotes_of_another_sentence_do_not_count() -> None:
     text = 'Veja-se: "um texto qualquer de cinco palavras." O art. 187 do CC trata de outra coisa.'
-    assert single(text).texto_citado is None
+    assert single(text).quoted_text is None
 
 
 def test_rn204_statute_before_and_list_after() -> None:
@@ -347,7 +347,7 @@ def test_rn203_list_with_singular_article_and_statute() -> None:
 
 def test_rn301_norm_name_does_not_cross_the_sentence() -> None:
     cits = extract_by_rule("O art. 1º da Lei 8.078. O CC, art. 186, diz.")
-    assert [c.diploma_escrito for c in cits] == ["Lei 8.078", "CC"]
+    assert [c.written_statute for c in cits] == ["Lei 8.078", "CC"]
     assert [normalize_citation(c, today=TODAY).provision_id for c in cits] == [
         "CDC:art1",
         "CC:art186",
@@ -379,7 +379,7 @@ def test_rn302_chained_suffix_is_not_cut(text: str, written: str | None) -> None
     """RN-302 v1.6: "-M-A" has no ID in RN-303; the citation stays whole and without a canonical
     ID."""
     *_, c = extract_by_rule(text)
-    assert written is None or c.dispositivo_escrito == written
+    assert written is None or c.written_provision == written
     n = normalize_citation(c, today=TODAY)
     assert n.chained_suffix and n.path is None and n.provision_id is None
     assert n.statute_id in {"CP", "CF"}
@@ -405,7 +405,7 @@ def test_rn206_llm_quoted_text_must_be_quoted_in_the_sentence() -> None:
         response=[LLMCitation("artigo quinto da CF", "CF", "art. 5º", "frase entre aspas")]
     )
     (c,) = extract_citations(text, llm_extractor=good).citations
-    assert c.texto_citado == "frase entre aspas"
+    assert c.quoted_text == "frase entre aspas"
     for bad in (
         LLMCitation("artigo quinto da CF", "CF", "art. 5º", "frase completada pelo modelo"),
         LLMCitation("artigo quinto da CF", "CC", "art. 5º", None),
@@ -433,8 +433,8 @@ def test_rn203_plural_articles_with_subdivision_and_loose_number() -> None:
     decision)."""
     text = "Ver arts. 5º, § 2º e 6º da CF."
     cits = extract_by_rule(text)
-    assert [c.trecho for c in cits] == ["arts. 5º, § 2º e 6º da CF"] * 2
-    assert [c.tipo for c in cits] == [CitationType.SPECIFIC] * 2
+    assert [c.span for c in cits] == ["arts. 5º, § 2º e 6º da CF"] * 2
+    assert [c.type for c in cits] == [CitationType.SPECIFIC] * 2
     assert ids(text) == ["CF:art5.par2", "CF:art6"]
     assert ids("Ver arts. 5º, LXXVIII, 6º e 7º da CF.") == ["CF:art5.inc78", "CF:art6", "CF:art7"]
     assert ids("Ver arts. 5º, § LXXVIII e 6º da CF.") == ["CF:art5.par78", "CF:art6"]
@@ -454,10 +454,10 @@ def test_rn206_extraction_keeps_the_quoted_text_position() -> None:
         "“frase qualquer” (art. 186 do CC).",
     ):
         c = single(text)
-        assert c.inicio_texto_citado is not None and c.fim_texto_citado is not None
-        assert text[c.inicio_texto_citado : c.fim_texto_citado] == c.texto_citado
+        assert c.quoted_text_start is not None and c.quoted_text_end is not None
+        assert text[c.quoted_text_start : c.quoted_text_end] == c.quoted_text
     c = single("O art. 186 do CC vale.")
-    assert (c.inicio_texto_citado, c.fim_texto_citado) == (None, None)
+    assert (c.quoted_text_start, c.quoted_text_end) == (None, None)
 
 
 def test_rn206_llm_quoted_text_with_position() -> None:
@@ -468,10 +468,10 @@ def test_rn206_llm_quoted_text_with_position() -> None:
     (c,) = [
         c
         for c in extract_citations(text, llm_extractor=llm).citations
-        if c.metodo_extracao is ExtractionMethod.LLM
+        if c.extraction_method is ExtractionMethod.LLM
     ]
-    assert c.inicio_texto_citado is not None and c.fim_texto_citado is not None
-    assert text[c.inicio_texto_citado : c.fim_texto_citado] == "frase qualquer"
+    assert c.quoted_text_start is not None and c.quoted_text_end is not None
+    assert text[c.quoted_text_start : c.quoted_text_end] == "frase qualquer"
 
 
 def test_rn206_mixed_list_with_statute_before_gets_no_quoted_text() -> None:
@@ -479,10 +479,10 @@ def test_rn206_mixed_list_with_statute_before_gets_no_quoted_text() -> None:
     cits = extract_by_rule(
         "Na forma do CC, arts. 5º, parágrafo único e 6º do CC, “frase qualquer”."
     )
-    specific = [c for c in cits if c.tipo is CitationType.SPECIFIC]
+    specific = [c for c in cits if c.type is CitationType.SPECIFIC]
     assert len(specific) == 2
-    assert [c.texto_citado for c in specific] == [None, None]
-    assert len({(c.inicio, c.fim) for c in specific}) == 1
+    assert [c.quoted_text for c in specific] == [None, None]
+    assert len({(c.start, c.end) for c in specific}) == 1
 
 
 def test_rn203_loose_number_with_thousands_or_suffix_but_not_year() -> None:
@@ -529,7 +529,7 @@ def test_rn208_llm_provision_with_the_span_numbers_is_accepted(
     r = extract_citations(sentence, llm_extractor=llm)
     assert r.llm_failures == 0
     assert [
-        c.dispositivo_escrito for c in r.citations if c.metodo_extracao is ExtractionMethod.LLM
+        c.written_provision for c in r.citations if c.extraction_method is ExtractionMethod.LLM
     ] == [provision]
 
 
@@ -551,4 +551,4 @@ def test_rn208_llm_provision_outside_the_span_ignores_the_sentence(
         sentence, llm_extractor=FakeExtractor(response=[LLMCitation(span, "CC", provision, None)])
     )
     assert r.llm_failures == 1
-    assert all(c.metodo_extracao is ExtractionMethod.RULE for c in r.citations)
+    assert all(c.extraction_method is ExtractionMethod.RULE for c in r.citations)

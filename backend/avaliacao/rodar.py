@@ -72,11 +72,11 @@ class Contagens:
 
 
 def _alvo(r: ValidationResult) -> str | None:
-    return r.correcao.dispositivo_id if r.correcao else r.dispositivo_id
+    return r.correction.provision_id if r.correction else r.provision_id
 
 
 def _comparar(ouro: CitacaoOuro, r: ValidationResult | None, k: Contagens) -> bool:
-    previstos = set(r.erros) if r else set()
+    previstos = set(r.errors) if r else set()
     for t in TIPOS:
         c = k.por_tipo.setdefault(t.value, Counter())
         esperado = t in ouro.erros
@@ -86,12 +86,12 @@ def _comparar(ouro: CitacaoOuro, r: ValidationResult | None, k: Contagens) -> bo
             c["fn"] += 1
         elif t in previstos:
             c["fp"] += 1
-    estado = r.estado.value if r else "NAO_EXTRAIDA"
+    estado = r.state.value if r else "NAO_EXTRAIDA"
     k.confusao[(ouro.estado.value, estado)] += 1
     if ouro.estado is CORRIGIDA:
         k.corrigidas_esperadas += 1
-    certo = r is not None and r.estado is ouro.estado and set(r.erros) == set(ouro.erros)
-    if r is not None and r.estado is CORRIGIDA:
+    certo = r is not None and r.state is ouro.estado and set(r.errors) == set(ouro.erros)
+    if r is not None and r.state is CORRIGIDA:
         k.corrigidas += 1
         alvo = _alvo(r)
         if not ouro.erros:
@@ -113,12 +113,12 @@ def avaliar(casos: list[Caso], validador: Validador) -> Contagens:
         inicio = time.perf_counter()
         resultados = validador.validar_texto(caso.texto)
         k.latencias_ms.append((time.perf_counter() - inicio) * 1000)
-        por_posicao = {(r.citacao.inicio, r.citacao.fim): r for r in resultados}
+        por_posicao = {(r.citation.start, r.citation.end): r for r in resultados}
         posicoes_ouro = {(o.inicio, o.fim) for o in caso.citacoes}
         for extraida in resultados:
-            if (extraida.citacao.inicio, extraida.citacao.fim) not in posicoes_ouro:
+            if (extraida.citation.start, extraida.citation.end) not in posicoes_ouro:
                 k.extras += 1
-                k.extras_corrigidas += extraida.estado is CORRIGIDA
+                k.extras_corrigidas += extraida.state is CORRIGIDA
         caso_certo = True
         for ouro in caso.citacoes:
             k.citacoes_ouro += 1

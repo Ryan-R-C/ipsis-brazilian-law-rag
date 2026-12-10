@@ -13,8 +13,8 @@ def incomplete_out_of_base(citation: Citation, explanation: str) -> ValidationRe
     return ValidationResult(
         citation,
         CitationState.FORA_DA_BASE,
-        avisos=(ValidationWarning.VERIFICACAO_INCOMPLETA,),
-        explicacao=explanation,
+        warnings=(ValidationWarning.VERIFICACAO_INCOMPLETA,),
+        explanation=explanation,
     )
 
 
@@ -30,16 +30,16 @@ def demote_correction(
     to CONFERIDA and CORRIGIDA, RN-402 step 7) and the explanation says why there is no
     correction. `new` is the target as shown in the explanation; by default, the target's ID
     written out (`write_id`)."""
-    if result.correcao is None:  # kept under `python -O`; `validar` turns it into DIVERGENTE
+    if result.correction is None:  # kept under `python -O`; `validar` turns it into DIVERGENTE
         raise ValueError("demote_correction needs a CORRIGIDA")
-    target = result.correcao.dispositivo_id
+    target = result.correction.provision_id
     return replace(
         result,
-        estado=CitationState.DIVERGENTE,
-        dispositivo_id=None,
-        dispositivo_trecho_id=None,
-        correcao=None,
-        candidatos=(target,)[:max_candidates],
-        avisos=tuple(a for a in result.avisos if a is not ValidationWarning.ALTERACAO_RECENTE),
-        explicacao=explicar(reason, novo=write_id(target) if new is None else new),
+        state=CitationState.DIVERGENTE,
+        provision_id=None,
+        quoted_text_provision_id=None,
+        correction=None,
+        candidates=(target,)[:max_candidates],
+        warnings=tuple(a for a in result.warnings if a is not ValidationWarning.ALTERACAO_RECENTE),
+        explanation=explicar(reason, novo=write_id(target) if new is None else new),
     )

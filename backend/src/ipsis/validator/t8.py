@@ -37,18 +37,18 @@ def aplicar_t8(
         return verificado
     results = []
     for r in verificado.resultados:
-        if r.estado is not CitationState.CONFERIDA or r.dispositivo_id is None:
+        if r.state is not CitationState.CONFERIDA or r.provision_id is None:
             results.append(r)
             continue
-        claim = frase_da_afirmacao(texto, r.citacao).strip()
+        claim = frase_da_afirmacao(texto, r.citation).strip()
         if not any(ch.isalnum() for ch in claim):  # no claim, nothing to judge
             results.append(r)
             continue
         try:
             t8 = juiz.julgar(
                 claim,
-                r.dispositivo_id,
-                indice.texto_integral(r.dispositivo_id),
+                r.provision_id,
+                indice.texto_integral(r.provision_id),
             )
         except Exception as e:
             log_failure(log, "T8 judge failed", e)  # RN-701

@@ -57,35 +57,35 @@ def test_rn405_busca_recebe_a_frase_sem_a_citacao_e_o_diploma(indice: IndiceBase
     busca = BuscaFalsa(["CC:art6"])
     texto = "Antes. Segundo o art. 99 do CC, a coruja voa de noite. Depois."
     (r,) = _validador(indice, busca).validar_texto(texto)
-    assert (r.estado, r.erros) == (C.DIVERGENTE, (ErrorType.T2,))
+    assert (r.state, r.errors) == (C.DIVERGENTE, (ErrorType.T2,))
     assert busca.pedidos == [("Segundo o , a coruja voa de noite.", "CC")]
 
 
 def test_rn405_busca_da_afirmacao_vem_antes_dos_vizinhos(indice: IndiceBase) -> None:
     sem = _validador(indice, None).validar_texto("O art. 99 do CC diz algo.")[0]
-    assert sem.candidatos == ("CC:art9", "CC:art8")
+    assert sem.candidates == ("CC:art9", "CC:art8")
     com = _validador(indice, BuscaFalsa(["CC:art6"])).validar_texto("O art. 99 do CC diz algo.")
-    assert com[0].candidatos == ("CC:art6", "CC:art9", "CC:art8")
+    assert com[0].candidates == ("CC:art6", "CC:art9", "CC:art8")
 
 
 def test_rn405_similaridade_com_o_texto_citado_vem_antes_da_busca(indice: IndiceBase) -> None:
     texto = f"O art. 99 do CC diz “{F_REPETIDA}”."
     (r,) = _validador(indice, BuscaFalsa(["CC:art6"])).validar_texto(texto)
-    assert r.estado is C.DIVERGENTE
-    assert r.candidatos == ("CC:art3", "CC:art5", "CC:art6")
+    assert r.state is C.DIVERGENTE
+    assert r.candidates == ("CC:art3", "CC:art5", "CC:art6")
 
 
 def test_rn405_busca_fica_no_mesmo_diploma(indice: IndiceBase) -> None:
     (r,) = _validador(indice, BuscaFalsa(["CPC:art1", "CC:art6"])).validar_texto(
         "O art. 99 do CC diz algo."
     )
-    assert r.candidatos == ("CC:art6", "CC:art9", "CC:art8")
+    assert r.candidates == ("CC:art6", "CC:art9", "CC:art8")
 
 
 def test_rn405_candidato_da_busca_nunca_vira_correcao(indice: IndiceBase) -> None:
     (r,) = _validador(indice, BuscaFalsa(["CC:art1"])).validar_texto("O art. 99 do CC diz algo.")
-    assert (r.estado, r.correcao) == (C.DIVERGENTE, None)
-    assert r.candidatos[0] == "CC:art1"
+    assert (r.state, r.correction) == (C.DIVERGENTE, None)
+    assert r.candidates[0] == "CC:art1"
 
 
 def test_rn405_busca_que_falha_so_tira_os_candidatos_dela(
@@ -94,14 +94,14 @@ def test_rn405_busca_que_falha_so_tira_os_candidatos_dela(
     texto = "O art. 99 do CC diz algo sigiloso."
     with caplog.at_level(logging.WARNING):
         (r,) = _validador(indice, BuscaFalsa([], erro=True)).validar_texto(texto)
-    assert (r.estado, r.candidatos) == (C.DIVERGENTE, ("CC:art9", "CC:art8"))
+    assert (r.state, r.candidates) == (C.DIVERGENTE, ("CC:art9", "CC:art8"))
     assert "sigiloso" not in caplog.text  # RN-701
 
 
 def test_rn405_busca_nao_roda_fora_de_divergente(indice: IndiceBase) -> None:
     busca = BuscaFalsa(["CC:art6"])
     (r,) = _validador(indice, busca).validar_texto("O art. 1º do CC diz algo.")
-    assert r.estado is C.CONFERIDA and busca.pedidos == []
+    assert r.state is C.CONFERIDA and busca.pedidos == []
 
 
 def test_rn201_validar_texto_usa_o_extrator_llm(indice: IndiceBase) -> None:
@@ -109,12 +109,12 @@ def test_rn201_validar_texto_usa_o_extrator_llm(indice: IndiceBase) -> None:
     trecho = "primeiro artigo do CC"
     llm = ExtratorFalso([LLMCitation(trecho, "CC", "art. 1", None)])
     v = _validador(indice, None)
-    assert [r.estado for r in v.validar_texto(texto)] == [C.REFERENCIA_GENERICA]
+    assert [r.state for r in v.validar_texto(texto)] == [C.REFERENCIA_GENERICA]
     (r,) = v.validar_texto(texto, extrator_llm=llm)
     assert llm.trechos == [texto]
-    assert r.citacao.metodo_extracao is ExtractionMethod.LLM
-    assert (r.estado, r.dispositivo_id) == (C.CONFERIDA, "CC:art1")
-    assert v.verificar_texto(texto, extrator_llm=llm).resultados[0].estado is C.CONFERIDA
+    assert r.citation.extraction_method is ExtractionMethod.LLM
+    assert (r.state, r.provision_id) == (C.CONFERIDA, "CC:art1")
+    assert v.verificar_texto(texto, extrator_llm=llm).resultados[0].state is C.CONFERIDA
 
 
 # --- Citação extraída por LLM nunca vira CORRIGIDA (decisão do usuário, etapa 7; RN-503) ------
@@ -127,10 +127,10 @@ def test_rn503_citacao_do_llm_que_seria_corrigida_vira_divergente(indice: Indice
     llm = ExtratorFalso([LLMCitation("primeiro artigo do CC", "CC", "art. 1", F_ART2)])
     v = _validador(indice, None).verificar_texto(texto, extrator_llm=llm)
     (r,) = v.resultados
-    assert (r.estado, r.correcao, r.dispositivo_id) == (C.DIVERGENTE, None, None)
-    assert r.erros == (ErrorType.T3,) and r.candidatos == ("CC:art2",)
-    assert "LLM" in r.explicacao and len(r.explicacao) <= 200
-    assert r.explicacao == explicar(Motivo.CORRECAO_LLM, novo=write_id("CC:art2"))
+    assert (r.state, r.correction, r.provision_id) == (C.DIVERGENTE, None, None)
+    assert r.errors == (ErrorType.T3,) and r.candidates == ("CC:art2",)
+    assert "LLM" in r.explanation and len(r.explanation) <= 200
+    assert r.explanation == explicar(Motivo.CORRECAO_LLM, novo=write_id("CC:art2"))
     assert v.texto_corrigido == texto
 
 
@@ -142,12 +142,12 @@ def test_rn503_t5_do_llm_tambem_nao_corrige(indice: IndiceBase) -> None:
     texto = f"Conforme o primeiro artigo do CC, “{alterado}”."
     llm = ExtratorFalso([LLMCitation("primeiro artigo do CC", "CC", "art. 1", alterado)])
     (r,) = _validador(indice, None).validar_texto(texto, extrator_llm=llm)
-    assert (r.estado, r.correcao) == (C.DIVERGENTE, None)
-    assert ErrorType.T5 in r.erros and r.candidatos == ("CC:art1",)
+    assert (r.state, r.correction) == (C.DIVERGENTE, None)
+    assert ErrorType.T5 in r.errors and r.candidates == ("CC:art1",)
 
 
 def test_rn503_a_mesma_citacao_por_regra_continua_corrigida(indice: IndiceBase) -> None:
     from tests.test_validador import F_ART2
 
     (r,) = _validador(indice, None).validar_texto(f"Conforme o art. 1º do CC, “{F_ART2}”.")
-    assert r.estado is C.CORRIGIDA
+    assert r.state is C.CORRIGIDA

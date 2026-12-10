@@ -63,7 +63,7 @@ class IndiceBase:
             for id_ in self.estrutura_fora_do_padrao
             for k in range(1, id_.count(".") + 1)
         )
-        self._normalized_blocks = [normalizar_peca(b.texto) for b in self.blocos]
+        self._normalized_blocks = [normalizar_peca(b.text) for b in self.blocos]
         self.data_base: date | None = date_of_base(self.diplomas.values())
         self._full_texts: dict[str, str] = {}
         self._by_word: dict[str, list[str]] | None = None
@@ -72,21 +72,23 @@ class IndiceBase:
         corpus = _Corpus()
         pieces: list[str] = []
         pos = 0
-        for d in sorted(provisions, key=lambda d: d.ordem):
+        for d in sorted(provisions, key=lambda d: d.order):
             self.dispositivos[d.id] = d
             self.filhos.setdefault(d.id, [])
-            if d.pai_id is not None:
-                self.filhos.setdefault(d.pai_id, []).append(d.id)
-            if d.nivel is ProvisionLevel.ARTICLE:
+            if d.parent_id is not None:
+                self.filhos.setdefault(d.parent_id, []).append(d.id)
+            if d.level is ProvisionLevel.ARTICLE:
                 self.artigos.setdefault(statute_id, []).append(d.id)
-            piece = normalizar_peca(d.texto)
+            piece = normalizar_peca(d.text)
             if pieces:
                 pos += 1  # separator
             self._position[d.id] = (statute_id, len(corpus.ids))
             corpus.starts.append(pos)
             corpus.ends.append(pos + len(piece))
             corpus.ids.append(d.id)
-            corpus.parents.append(self._position[d.pai_id][1] if d.pai_id in self._position else -1)
+            corpus.parents.append(
+                self._position[d.parent_id][1] if d.parent_id in self._position else -1
+            )
             pieces.append(piece)
             pos += len(piece)
         for k in range(len(corpus.ids) - 1, -1, -1):  # full text ends where its last descendant's
@@ -101,10 +103,10 @@ class IndiceBase:
     def ascendentes(self, dispositivo_id: str) -> list[str]:
         """From the parent up to the root."""
         output = []
-        parent = self.dispositivos[dispositivo_id].pai_id
+        parent = self.dispositivos[dispositivo_id].parent_id
         while parent is not None:
             output.append(parent)
-            parent = self.dispositivos[parent].pai_id
+            parent = self.dispositivos[parent].parent_id
         return output
 
     def primeiro_nao_vigente(self, dispositivo_id: str) -> Provision | None:
@@ -121,7 +123,7 @@ class IndiceBase:
         return ascendente_id in self.ascendentes(dispositivo_id)
 
     def diploma_revogado(self, dispositivo_id: str) -> bool:
-        return self.diplomas[self.dispositivos[dispositivo_id].diploma_id].revogado
+        return self.diplomas[self.dispositivos[dispositivo_id].statute_id].repealed
 
     # --- Text ----------------------------------------------------------------------------------
 
@@ -129,7 +131,7 @@ class IndiceBase:
         """RN-404: own text followed by the descendants' text, in base order (not
         normalized)."""
         if dispositivo_id not in self._full_texts:
-            parts = [self.dispositivos[dispositivo_id].texto]
+            parts = [self.dispositivos[dispositivo_id].text]
             parts += [self.texto_integral(f) for f in self.filhos.get(dispositivo_id, [])]
             self._full_texts[dispositivo_id] = " ".join(p for p in parts if p)
         return self._full_texts[dispositivo_id]
@@ -139,7 +141,7 @@ class IndiceBase:
         stack = [dispositivo_id]
         while stack:
             i = stack.pop()
-            if trecho in self.dispositivos[i].texto:
+            if trecho in self.dispositivos[i].text:
                 return True
             stack.extend(self.filhos.get(i, []))
         return False
@@ -235,7 +237,7 @@ class IndiceBase:
             for id_, d in self.dispositivos.items():
                 if not self.vigente_na_linha(id_):
                     continue
-                for word in set(_WORD.findall(normalizar_peca(d.texto))):
+                for word in set(_WORD.findall(normalizar_peca(d.text))):
                     self._by_word.setdefault(word, []).append(id_)
         shared_words: dict[str, int] = {}
         for word in set(_WORD.findall(citado)):
@@ -243,7 +245,7 @@ class IndiceBase:
                 shared_words[id_] = shared_words.get(id_, 0) + 1
         order = {id_: i for i, id_ in enumerate(self.dispositivos)}
         pre = sorted(shared_words, key=lambda i: (-shared_words[i], order[i]))[:_PRESELECTION]
-        scores = [(similaridade(citado, self.dispositivos[i].texto).razao, i) for i in pre]
+        scores = [(similaridade(citado, self.dispositivos[i].text).razao, i) for i in pre]
         return [i for r, i in sorted(scores, key=lambda x: (-x[0], order[x[1]])) if r >= minimo]
 
 
