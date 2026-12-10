@@ -270,7 +270,7 @@ class StoredDates:
 
 
 class LexmlNormLookup:
-    """The validator's `ConsultaNormas` (RN-402, step 1) over a `LexmlLookup`.
+    """The validator's `NormLookup` (RN-402, step 1) over a `LexmlLookup`.
 
     Only laws can be looked up for now; another type, a norm without a year, an inconclusive
     answer or a failed lookup return None, which the validator treats as LexML unavailable

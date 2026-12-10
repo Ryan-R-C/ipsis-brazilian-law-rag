@@ -2,7 +2,7 @@
 
 Lexical search (BM25) and semantic search (local embeddings) combined by reciprocal rank fusion
 (RRF). Deterministic: same base, same query, same order; ties broken by the ID. It also serves as
-the validator's `BuscaAfirmacao` (RN-405), where it only orders candidates.
+the validator's `ClaimSearch` (RN-405), where it only orders candidates.
 """
 
 import hashlib

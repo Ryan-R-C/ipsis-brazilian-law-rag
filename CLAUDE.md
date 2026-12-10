@@ -110,9 +110,9 @@ npm run gen:api                                 # regenera openapi.json e src/ap
   - os campos JSON da API. Traduzi-los exige mudar o frontend no mesmo PR, com decisão própria.
   - Isso vale para as chaves, não para o código: campos de dataclass, propriedades e parâmetros vão para o inglês (decisão do usuário em 09/12/2026), e a chave em português fica num mapeamento explícito onde o dado é lido ou gravado (ex.: alias do pydantic).
 - **Documentação:** os documentos que já existem em português ficam em português e não são traduzidos: RN, questões de produto, memórias, README bilíngue e este arquivo. Os novos documentos, o corpo dos PRs e as mensagens de commit são escritos em inglês.
-- **Validador sem I/O direto.** Ele recebe a citação e interfaces injetadas: `BaseRepository` e `ConsultaNormas`, que consulta os metadados do LexML para T1. Nos testes, essas interfaces são substituídas por versões falsas.
+- **Validador sem I/O direto.** Ele recebe a citação e interfaces injetadas: `BaseRepository` e `NormLookup`, que consulta os metadados do LexML para T1. Nos testes, essas interfaces são substituídas por versões falsas.
 - **Rastreabilidade.** A função que implementa uma regra cita o ID na docstring (`"""RN-402, step 3b."""`), e o teste também, no nome: `test_rn402_3b_quoted_text_in_another_article_corrects`. Os testes antigos, em português, mudam de nome quando o módulo deles for traduzido.
-- **Parâmetros** (RN seção 12) vêm de `config.py` e de variáveis de ambiente, nunca fixos no código.
+- **Parâmetros** (RN seção 12) vêm de `config.py` e de variáveis de ambiente, nunca fixos no código. Os campos de `Config` estão em inglês; a variável continua `IPSIS_<nome na RN>`, pelo mapeamento `config.RN_NAMES`.
 - **Explicações ao usuário** vêm de templates, não de LLM (RN-608).
 - **Segredos** ficam só em `.env`, fora do git.
 
@@ -126,7 +126,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
   - `ingestion` só escreve a base e não é importada pelo resto. Utilitários de que outros módulos precisam, como a data no fuso do Brasil, ficam em módulos neutros na raiz do pacote (`clock.py`, `official_sources.py`, `environment.py`). Um teste (`tests/test_layers.py`) barra import na direção errada.
   - Nada em `src/` importa de `api`. A `avaliacao` não importa função privada (`_nome`) de nenhum módulo.
 - **Montagem num só lugar.** Índice, validador, busca e clientes de LLM são ligados em `ipsis/assembly.py`, usado pela API, pela avaliação, pelas linhas de base e por `ipsis.rag`. Ninguém monta o validador à mão fora dela, salvo os testes.
-- **Interfaces como `Protocol`:** `BaseRepository`, `ConsultaNormas`, `BuscaAfirmacao`, `TextModel` e `LLMCitationExtractor`. Quem usa recebe a interface no construtor, e os testes passam versões falsas, compartilhadas no `conftest.py`.
+- **Interfaces como `Protocol`:** `BaseRepository`, `NormLookup`, `ClaimSearch`, `T8Judge`, `TextModel` e `LLMCitationExtractor`. Quem usa recebe a interface no construtor, e os testes passam versões falsas, compartilhadas no `conftest.py`.
 - **SDKs externos só no módulo dono:** Anthropic e OpenAI em `llm/`, importados sob demanda, e fastembed em `rag/`. Um provedor novo entra em `llm/providers.py`, com o nome, a variável da chave e os recursos da API.
 - **Validador puro.**
   - Sem relógio: datas contam a partir da data da base.
@@ -205,6 +205,8 @@ A seção 4 das RN fica em português. No código, os campos estão em inglês; 
 | `Correcao` → `Correction` | `original` → `original`, `novo` → `new`, `motivo` → `reason`, `dispositivo_id` → `provision_id` |
 | bloco de alteração (RN-105 v1.4) → `AmendmentBlock` | `diploma_id` → `statute_id`, `dispositivo_id` → `provision_id`, `id_fonte` → `source_id`, `texto` → `text` |
 
+Parâmetros da RN seção 12 → campos de `Config` (mapeados em `config.RN_NAMES`, que dá o nome da variável `IPSIS_*`): `INTERVALO_ATUALIZACAO_DIAS` → `update_interval_days`, `MAX_INTERVALO` → `max_range`, `MIN_PALAVRAS_TEXTO_CITADO` → `min_quoted_text_words`, `LIMIAR_SIMILARIDADE_T5` → `t5_similarity_threshold`, `MAX_CANDIDATOS` → `max_candidates`, `DIAS_ALTERACAO_RECENTE` → `recent_amendment_days`, `T8_EXPERIMENTAL` → `t8_experimental`, `MAX_REGENERACOES` → `max_regenerations`, `LIMITE_REQUISICOES_POR_IP_DIA` → `max_requests_per_ip_per_day`, `LIMITE_CARACTERES_ENTRADA` → `max_input_characters`, `TETO_CUSTO_MENSAL_USD` → `monthly_cost_cap_usd`, `MIN_CASOS_POR_TIPO` → `min_cases_per_type`, `LIMITE_CORRECAO_INDEVIDA` → `wrongful_correction_limit`.
+
 Os valores dos enums (`ESPECIFICA`, `REGRA`, `VIGENTE`…) não mudam; os membros seguem a tabela da fase 8b (`CitationType.SPECIFIC`, `ExtractionMethod.RULE`, `ProvisionStatus.IN_FORCE`…).
 
 ## Ordem de implementação
@@ -242,7 +244,7 @@ Antes da onda de fases em paralelo, um PR só com a renomeação dos pacotes (`d
 7. **Frontend:** tipos gerados do OpenAPI; `Perguntar` com `useReducer` e um hook para o SSE.
 8. **Tradução do que sobrar:** módulos que nenhuma fase tocou (`ingestion/arvore_normas.py`, `avaliacao/gerador/`, `rag/`, `llm/` e afins) e o código do frontend.
 
-Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e adotar um framework de LLM.
+Fora do plano: reescrever o `BaseIndex` (antes `IndiceBase`), tirar as tabelas fechadas do código e adotar um framework de LLM.
 
 ## Como trabalhar aqui
 
@@ -364,6 +366,7 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
 - 05/12/2026: **refatoração, fase 8b concluída** (tradução de `domain/` e `base/`): `Statute`, `Provision`, `Citation`, `ValidationResult`, `AmendmentBlock`, `Correction`; enums `StatuteType`, `ProvisionStatus` (`IN_FORCE`…), `ProvisionLevel`, `CitationType`, `ExtractionMethod`, `CitationState`, `ErrorType`, `ValidationWarning`; módulos `base/aliases.py`, `files.py`, `rn_statutes.py`, `repository.py` (`BaseRepository`, `SqliteRepository`) e as classes do LexML. Ficam iguais os campos das dataclasses (chaves de `dados/base/`), os valores dos enums e os membros com nome das RN (estados, T1–T9, avisos). Base reconstruída idêntica byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas); respostas da API idênticas. No OpenAPI mudam só os nomes de tipo dos quatro enums. Detalhes em `docs/memoria/refactoring.md`.
 - 05/12/2026: **refatoração, fase 8c concluída** (tradução de `citations/`): módulos `statutes.py`, `provisions.py`, `writing.py`, `extraction.py`, `normalization.py`, `numerals.py` e `text.py`, com `extract_by_rule`, `extract_citations`, `normalize_citation`, `NormalizedCitation`, `LLMCitationExtractor` (método `extract`), `ProvisionReader`, `StatuteReader`, `write_id` e afins. Decisão do usuário (09/12/2026): campos e propriedades também vão para o inglês (`NormalizedCitation.citation`, `statute_id`, `path`, `provision_id`…; `LLMCitation.span`); as chaves gravadas em `dados/` e as da API ficam iguais, mapeadas na leitura e na escrita. Ficam para as próximas fases os campos do domínio (`Citation.inicio`…) e os parâmetros do validador. Ficam iguais as expressões regulares e as mensagens de log. Saída da extração e da normalização idêntica em mais de 30 mil textos; avaliação igual (440/440, 75 correções, 0 indevidas). Testes: 832 no backend. Detalhes em `docs/memoria/refactoring.md`.
 - 10/12/2026: **refatoração, fase 8b, complemento: campos do domínio em inglês** (`Statute.name`, `Provision.statute_id`, `text`, `order`…, `Citation.start`, `span`, `quoted_text`…, `ValidationResult.state`, `errors`, `correction`…). As chaves de `dados/base/` continuam as da RN, mapeadas em `base/files.py` (`STATUTE_KEYS`, `PROVISION_KEYS`, `BLOCK_KEYS`); as da API também não mudam. Nova tabela "Campos da RN seção 4 → campos no código" no glossário. Base reconstruída idêntica byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas); respostas da API idênticas; OpenAPI igual. Testes: 836 no backend (novos: ida e volta de toda a base pelas chaves da RN e recusa de campo sem chave). Detalhes em `docs/memoria/refactoring.md`.
+- 10/12/2026: **refatoração, fase 8d concluída** (tradução de `validator/` e de `config.py`): módulos `validation.py`, `index.py`, `corrections.py`, `comparison.py` e `explanations.py`; `Validator` (`index`, `lookup`, `search`; `check_text`, `validate_text`, `validate`), `BaseIndex`, `CheckedText`, `NormLookup.exists`, `ClaimSearch.search`, `T8Judge.judge`, `apply_t8`, `apply_corrections`, `Reason`, `explain`, `load_config`. Os campos de `Config` foram para o inglês, e as variáveis `IPSIS_*` continuam com os nomes da RN seção 12 (`config.RN_NAMES`, conferido por teste contra a tabela da RN). Ficam iguais os templates e os textos ao usuário. Saída do `/api/verificar` idêntica em 3.131 textos; base reconstruída idêntica byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas); OpenAPI igual. Testes: 838 no backend. Detalhes em `docs/memoria/refactoring.md`.
 
 ## Fora de escopo agora
 
