@@ -182,3 +182,5 @@ User decision (09/12/2026): fields and properties also go to English. The RN sec
 - The API keeps its JSON fields: the serialization already built each response field by name.
 - Still in Portuguese, owned by later phases: the evaluation's own types (`Caso`, `CitacaoOuro`), the ingestion report (`RelatorioIngestao`), the API schemas, the validator's own names and `Config`.
 - Method: the mypy-driven field renamer of 8c, then a second loop driven by pytest's `AttributeError`/`TypeError` for the untyped test helpers.
+- Tests (after the revisor-rn review): `tests/test_base_file_keys.py` reads every line of `dados/base/` and writes it back with the same keys and values (a reader that forgets a field fails), and checks that a field without a key is refused.
+- Safety net: 836 tests, ruff and mypy; evaluation 440/440, 75 corrections, 0 wrongful, `resumo.json` unchanged; the base rebuilt from main and from the branch (all 12 statutes) is byte-identical; `/api/base` and `/api/verificar` responses identical; OpenAPI unchanged.
