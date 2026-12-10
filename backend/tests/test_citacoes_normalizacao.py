@@ -23,7 +23,11 @@ def norm(diploma: str | None, dispositivo: str | None = "art. 1º") -> Normalize
 def test_rn301_diplomas_rn_conferem_com_a_base() -> None:
     rn = {d.id: d for d in RN_STATUTES}
     for d in read_statutes(DIR_BASE):
-        assert (rn[d.id].type, rn[d.id].number, rn[d.id].year) == (d.tipo, d.numero, d.data.year)
+        assert (rn[d.id].type, rn[d.id].number, rn[d.id].year) == (
+            d.type,
+            d.number,
+            d.enacted_on.year,
+        )
 
 
 @pytest.mark.parametrize(

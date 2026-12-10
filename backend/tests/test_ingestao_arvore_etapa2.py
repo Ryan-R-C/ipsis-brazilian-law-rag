@@ -123,7 +123,7 @@ def test_rn106_supressao_por_emenda_e_revogado_com_a_norma(
     d = por_id["CF:art40.inc1"]
     supressao = _versao_do_tipo(recortes["CF"], "art40_cpt_inc1", "Suppression_Version")
     assert d.status is ProvisionStatus.REPEALED
-    assert d.revogado_por == supressao["legislationConsolidates"]["name"]
+    assert d.repealed_by == supressao["legislationConsolidates"]["name"]
     assert "art40_cpt_inc1" in resultados["CF"].relatorio.supressoes_fora_de_mp
 
 
@@ -131,19 +131,19 @@ def test_rn106_supressao_por_lei_e_revogado_com_a_norma(
     recortes: dict[str, dict[str, Any]], por_id: dict[str, Provision]
 ) -> None:
     d = por_id["CPC:art1042.par1.inc2.alia"]
-    supressao = _versao_do_tipo(recortes["CPC"], d.id_fonte, "Suppression_Version")
+    supressao = _versao_do_tipo(recortes["CPC"], d.source_id, "Suppression_Version")
     assert d.status is ProvisionStatus.REPEALED
-    assert d.revogado_por == supressao["legislationConsolidates"]["name"]
+    assert d.repealed_by == supressao["legislationConsolidates"]["name"]
 
 
 def test_rn106_supressao_de_aplicabilidade_mantem_vigente(
     recortes: dict[str, dict[str, Any]], por_id: dict[str, Provision]
 ) -> None:
     d = por_id["CPC:art833.inc10"]
-    vigente = _versao_do_tipo(recortes["CPC"], d.id_fonte, "Applicability_Suppression_Version")
+    vigente = _versao_do_tipo(recortes["CPC"], d.source_id, "Applicability_Suppression_Version")
     assert d.status is ProvisionStatus.IN_FORCE
-    assert d.texto == limpar_texto(vigente["text"])
-    assert d.alterado_por is None  # a supressão de aplicabilidade não dá redação
+    assert d.text == limpar_texto(vigente["text"])
+    assert d.amended_by is None  # a supressão de aplicabilidade não dá redação
 
 
 # --- RN-106 e RN-107: deslocamento -----------------------------------------------------------
@@ -153,11 +153,11 @@ def test_rn106_deslocado_fica_so_na_posicao_nova_e_e_contado(
     resultados: dict[str, ResultadoConversao], por_id: dict[str, Provision]
 ) -> None:
     rel = resultados["CF"].relatorio
-    assert por_id["CF:art134"].id_fonte == "art134,emc-80-2014-06-04"
-    assert por_id["CF:art135"].id_fonte == "art135,emc-80-2014-06-04"
+    assert por_id["CF:art134"].source_id == "art134,emc-80-2014-06-04"
+    assert por_id["CF:art135"].source_id == "art135,emc-80-2014-06-04"
     assert {"art134", "art134_par1u", "art135"} <= set(rel.deslocados)
     assert all("," not in i or ",emc-80" not in i for i in rel.deslocados)
-    ids_fonte = {d.id_fonte for d in resultados["CF"].dispositivos}
+    ids_fonte = {d.source_id for d in resultados["CF"].dispositivos}
     assert not ids_fonte & set(rel.deslocados)
 
 
@@ -170,14 +170,14 @@ def test_rn107_deslocamento_nao_conta_como_alteracao_e_mantem_historico(
         _versao_do_tipo(cf, "art134_par2,emc-45-2004-12-08", "Insertion_Version")
     )
     par2 = por_id["CF:art134.par2"]
-    assert (par2.alterado_por, par2.data_ultima_alteracao) == (norma, data)
+    assert (par2.amended_by, par2.last_amended_on) == (norma, data)
     # § 1º: original renumerado antes do deslocamento; nenhum dos dois dá redação.
     par1 = por_id["CF:art134.par1"]
-    assert par1.alterado_por is None and par1.data_ultima_alteracao is None
+    assert par1.amended_by is None and par1.last_amended_on is None
     # Caput do art. 135: redação dada antes do deslocamento, guardada no nó antigo.
     norma, data = _norma_e_data(_versao_do_tipo(cf, "art135_cpt", "Text_Change_Version"))
     art135 = por_id["CF:art135"]
-    assert (art135.alterado_por, art135.data_ultima_alteracao) == (norma, data)
+    assert (art135.amended_by, art135.last_amended_on) == (norma, data)
 
 
 def _deslocamento_sintetico(texto_novo: str) -> dict[str, Any]:
@@ -220,7 +220,7 @@ def test_rn106_deslocamento_sintetico_sem_alteracao() -> None:
     r = converter_arvore(_deslocamento_sintetico("texto sintético"), CC)
     assert r.relatorio.erros == []
     (d,) = r.dispositivos
-    assert (d.id, d.id_fonte, d.alterado_por) == ("CC:art2", "art2,emc-1-2020-01-01", None)
+    assert (d.id, d.source_id, d.amended_by) == ("CC:art2", "art2,emc-1-2020-01-01", None)
     assert r.relatorio.deslocados == ["art2"]
 
 
@@ -261,12 +261,12 @@ def test_rn106_mp_repetida_pela_lei_de_conversao_fica_uma_vez(
     por_id: dict[str, Provision],
 ) -> None:
     d = por_id["LGPD:art55C.inc5B"]
-    assert ",lei-" in d.id_fonte
+    assert ",lei-" in d.source_id
     repetidas = resultados["LGPD"].relatorio.mp_repetidas_pela_lei
     assert len(repetidas) == 1 and ",mpv-" in repetidas[0]
-    assert repetidas[0].split(",")[0] == d.id_fonte.split(",")[0]
-    norma, data = _norma_e_data(_versao_do_tipo(recortes["LGPD"], d.id_fonte, "Insertion_Version"))
-    assert (d.alterado_por, d.data_ultima_alteracao) == (norma, data)
+    assert repetidas[0].split(",")[0] == d.source_id.split(",")[0]
+    norma, data = _norma_e_data(_versao_do_tipo(recortes["LGPD"], d.source_id, "Insertion_Version"))
+    assert (d.amended_by, d.last_amended_on) == (norma, data)
 
 
 def _mp_e_lei(texto_mp: str) -> dict[str, Any]:
@@ -299,8 +299,8 @@ def test_rn106_mp_repetida_sintetica_fica_a_da_lei() -> None:
     r = converter_arvore(_mp_e_lei("texto sintético"), CC)
     assert r.relatorio.erros == []
     inc = {d.id: d for d in r.dispositivos}["CC:art1.inc1A"]
-    assert inc.id_fonte == "art1_cpt_inc1-1,lei-2-2020-06-01"
-    assert inc.alterado_por == "Lei sintética"
+    assert inc.source_id == "art1_cpt_inc1-1,lei-2-2020-06-01"
+    assert inc.amended_by == "Lei sintética"
     assert r.relatorio.mp_repetidas_pela_lei == ["art1_cpt_inc1-1,mpv-1-2020-01-01"]
 
 
@@ -323,8 +323,8 @@ def test_rn107_veto_rejeitado_vale_a_lei_vetada(
     for id_ in ("LGPD:art52.inc10", "LGPD:art52.par3"):
         d = por_id[id_]
         assert d.status is ProvisionStatus.IN_FORCE, id_
-        assert (d.alterado_por, d.data_ultima_alteracao) == (norma, data), id_
-    assert por_id["LGPD:art52.inc10"].texto == limpar_texto(rejeitado["text"])
+        assert (d.amended_by, d.last_amended_on) == (norma, data), id_
+    assert por_id["LGPD:art52.inc10"].text == limpar_texto(rejeitado["text"])
 
 
 def test_rn107_veto_rejeitado_sem_lei_identificavel_vira_erro() -> None:
@@ -346,8 +346,8 @@ def test_rn107_retificacao_vale_a_norma_retificada(
     norma, data = _norma_e_data(_versao_do_tipo(cf, "art7_cpt_inc29", "Text_Change_Version"))
     retificada = _versao_do_tipo(cf, "art7_cpt_inc29", "Text_Rectification_Version")
     d = por_id["CF:art7.inc29"]
-    assert d.texto == limpar_texto(retificada["text"])
-    assert (d.alterado_por, d.data_ultima_alteracao) == (norma, data)
+    assert d.text == limpar_texto(retificada["text"])
+    assert (d.amended_by, d.last_amended_on) == (norma, data)
 
 
 def test_rn107_retificacao_sem_norma_identificavel_vira_erro() -> None:
@@ -398,7 +398,7 @@ def test_rn105_bloco_de_alteracao_fica_fora_e_guardado_a_parte() -> None:
         CC,
     )
     assert [d.id for d in r.dispositivos] == ["CC:art2"]
-    assert r.dispositivos[0].texto == "texto sintético"
+    assert r.dispositivos[0].text == "texto sintético"
     assert r.relatorio.em_blocos_de_alteracao == [
         "art2_cpt_alt1_art7",
         "art2_cpt_alt1_art7_cpt_inc1",
@@ -406,10 +406,10 @@ def test_rn105_bloco_de_alteracao_fica_fora_e_guardado_a_parte() -> None:
     assert r.relatorio.erros == []
     assert r.blocos == [
         AmendmentBlock(
-            diploma_id="CC",
-            dispositivo_id="CC:art2",
-            id_fonte="art2_cpt_alt1",
-            texto="texto sintético do caput texto sintético do inciso",
+            statute_id="CC",
+            provision_id="CC:art2",
+            source_id="art2_cpt_alt1",
+            text="texto sintético do caput texto sintético do inciso",
         )
     ]
 
@@ -469,7 +469,7 @@ def test_rn107_alteracao_indireta_conta_como_alteracao(recorte_cc: dict[str, Any
     norma, data = _norma_e_data(
         _versao_do_tipo(recorte_cc, "art44_cpt_inc3", "Text_Indirect_Change_Version")
     )
-    assert (d.alterado_por, d.data_ultima_alteracao) == (norma, data)
+    assert (d.amended_by, d.last_amended_on) == (norma, data)
 
 
 @pytest.mark.parametrize("tipo", ["Text_Rectification_Version", "Rejected_Veto_Version"])

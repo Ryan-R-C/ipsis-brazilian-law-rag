@@ -109,11 +109,11 @@ class IndiceBase:
         textos_blocos: list[str] = []
         for d in diplomas:
             disps.extend(read_provisions(dir_base, d.id))
-            textos_blocos.extend(b.texto for b in read_amendment_blocks(dir_base, d.id))
+            textos_blocos.extend(b.text for b in read_amendment_blocks(dir_base, d.id))
         return cls.montar(
             disps,
             [d.id for d in diplomas],
-            {d.id for d in diplomas if d.revogado},
+            {d.id for d in diplomas if d.repealed},
             textos_blocos,
         )
 
@@ -127,8 +127,8 @@ class IndiceBase:
     ) -> "IndiceBase":
         por_id = {d.id: d for d in dispositivos}
         filhos: dict[str | None, list[str]] = defaultdict(list)
-        for d in sorted(dispositivos, key=lambda x: (x.diploma_id, x.ordem)):
-            filhos[d.pai_id].append(d.id)
+        for d in sorted(dispositivos, key=lambda x: (x.statute_id, x.order)):
+            filhos[d.parent_id].append(d.id)
         indice = cls(por_id, dict(filhos), list(diplomas), set(diplomas_revogados or ()))
         indice._montar_corpus(textos_blocos or [])
         return indice
@@ -154,7 +154,7 @@ class IndiceBase:
             pilha = list(reversed(raizes))
             while pilha:
                 id_ = pilha.pop()
-                forte = normalizar_forte(self.dispositivos[id_].texto)
+                forte = normalizar_forte(self.dispositivos[id_].text)
                 inicio = anexar(forte, sep)
                 self.spans[id_] = (inicio, inicio + len(forte))
                 sep = " "
@@ -169,10 +169,10 @@ class IndiceBase:
 
     def ascendentes(self, id_: str) -> list[str]:
         resultado = []
-        pai = self.dispositivos[id_].pai_id
+        pai = self.dispositivos[id_].parent_id
         while pai is not None:
             resultado.append(pai)
-            pai = self.dispositivos[pai].pai_id
+            pai = self.dispositivos[pai].parent_id
         return resultado
 
     def vigente_na_linha(self, id_: str) -> bool:
@@ -216,7 +216,7 @@ class IndiceBase:
 
     def integral_forte(self, id_: str) -> str:
         """Texto integral (RN-404) do dispositivo, normalizado forte."""
-        partes = [self.dispositivos[i].texto for i in [id_, *self.descendentes(id_)]]
+        partes = [self.dispositivos[i].text for i in [id_, *self.descendentes(id_)]]
         return normalizar_forte(" ".join(partes))
 
     def relacionados(self, a: str, b: str) -> bool:
@@ -245,7 +245,7 @@ class IndiceBase:
         O trecho tem de `min_palavras` a `max_palavras` palavras, sem aspas, parênteses nem
         indício de citação (RN-201), e sem pontuação no fim.
         """
-        texto = self.dispositivos[id_].texto
+        texto = self.dispositivos[id_].text
         palavras = list(_PALAVRA.finditer(texto))
         if len(palavras) < min_palavras:
             return None
@@ -293,7 +293,7 @@ def _achar_armadilhas(ix: IndiceBase, palavras: int) -> Armadilhas:
         # cópia de um texto no CC/1916 ou no CPC/1973 não torna o trecho ambíguo.
         if not ix.vigente_na_linha(id_) or id_.split(":")[0] in ix.diplomas_revogados:
             continue
-        ws = d.texto.split()
+        ws = d.text.split()
         for k in range(len(ws) - palavras + 1):
             bruto = " ".join(ws[k : k + palavras]).rstrip(_PONTUACAO_FINAL).rstrip()
             if len(bruto.split()) != palavras or not trecho_aceitavel(bruto):

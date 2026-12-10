@@ -116,7 +116,7 @@ class Rodada:
             return self.assistente.draft(pergunta), Counter()
         final = next(e for e in self.assistente.answer(pergunta) if isinstance(e, Final))
         v = final.result.checked
-        marcados = Counter(r.citacao.trecho for r in v.resultados if r.estado is E.DIVERGENTE)
+        marcados = Counter(r.citation.span for r in v.resultados if r.state is E.DIVERGENTE)
         return v.texto_corrigido, marcados
 
     def _medir(self, versao: Versao, pergunta: Pergunta) -> Medida:
@@ -137,13 +137,13 @@ class Rodada:
         m.texto_exibido = texto
         m.resultados = tuple(self.assistente.validator.validar_texto(texto))  # só regras
         for r in m.resultados:
-            if r.estado is E.REFERENCIA_GENERICA:
+            if r.state is E.REFERENCIA_GENERICA:
                 continue
-            m.estados[r.estado.name] += 1
-            if r.estado in PROBLEMAS:
+            m.estados[r.state.name] += 1
+            if r.state in PROBLEMAS:
                 m.problemas += 1
-                if marcados[r.citacao.trecho] > 0:
-                    marcados[r.citacao.trecho] -= 1
+                if marcados[r.citation.span] > 0:
+                    marcados[r.citation.span] -= 1
                 else:
                     m.sem_aviso += 1
         return m
@@ -266,21 +266,21 @@ def amostra_t8(medidas: list[Medida], indice: IndiceBase) -> list[dict[str, Any]
     vistos: set[tuple[str, str]] = set()  # a mesma afirmação, no mesmo dispositivo, uma vez só
     for m in medidas:
         for i, r in enumerate(m.resultados):
-            if r.estado is not E.CONFERIDA or r.dispositivo_id is None:
+            if r.state is not E.CONFERIDA or r.provision_id is None:
                 continue
-            afirmacao = frase_da_afirmacao(m.texto_exibido, r.citacao).strip()
+            afirmacao = frase_da_afirmacao(m.texto_exibido, r.citation).strip()
             sem_palavras = not any(ch.isalnum() for ch in afirmacao)
-            if sem_palavras or (r.dispositivo_id, afirmacao) in vistos:
+            if sem_palavras or (r.provision_id, afirmacao) in vistos:
                 continue
-            vistos.add((r.dispositivo_id, afirmacao))
+            vistos.add((r.provision_id, afirmacao))
             linhas.append(
                 {
                     "id": f"{m.pergunta_id}-{m.versao.name.lower()}-{i}",
                     "versao": m.versao.value,
                     "pergunta_id": m.pergunta_id,
-                    "dispositivo_id": r.dispositivo_id,
+                    "dispositivo_id": r.provision_id,
                     "afirmacao": afirmacao,
-                    "texto_oficial": indice.texto_integral(r.dispositivo_id),
+                    "texto_oficial": indice.texto_integral(r.provision_id),
                     "rotulo": None,
                 }
             )

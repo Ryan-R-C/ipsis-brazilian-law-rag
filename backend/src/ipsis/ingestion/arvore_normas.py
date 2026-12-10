@@ -702,18 +702,18 @@ class _Conversor:
         self.dispositivos.append(
             Provision(
                 id=id_canonico,
-                diploma_id=self.diploma_id,
-                pai_id=pai_id,
-                ordem=len(self.dispositivos) + 1,
-                rotulo=rotulo,
-                texto=limpar_texto(texto),
+                statute_id=self.diploma_id,
+                parent_id=pai_id,
+                order=len(self.dispositivos) + 1,
+                label=rotulo,
+                text=limpar_texto(texto),
                 status=status.status,
-                revogado_por=status.revogado_por,
-                alterado_por=alteracao.norma,
-                data_ultima_alteracao=alteracao.data,
-                nivel=nivel,
-                id_fonte=id_fonte,
-                anotacoes=tuple(dict.fromkeys(limpar_texto(str(n)) for n in notas if n)),
+                repealed_by=status.revogado_por,
+                amended_by=alteracao.norma,
+                last_amended_on=alteracao.data,
+                level=nivel,
+                source_id=id_fonte,
+                annotations=tuple(dict.fromkeys(limpar_texto(str(n)) for n in notas if n)),
             )
         )
         netos = _filhos(caput) if caput is not None else []
@@ -723,7 +723,7 @@ class _Conversor:
     def fechar(self) -> RelatorioIngestao:
         r = self.relatorio
         r.total_dispositivos = len(self.dispositivos)
-        r.por_nivel = dict(sorted(Counter(d.nivel.value for d in self.dispositivos).items()))
+        r.por_nivel = dict(sorted(Counter(d.level.value for d in self.dispositivos).items()))
         r.por_status = dict(sorted(Counter(d.status.value for d in self.dispositivos).items()))
         vigentes = [d.id for d in self.dispositivos if d.status is ProvisionStatus.IN_FORCE]
         r.revogados_com_filhos_vigentes = [

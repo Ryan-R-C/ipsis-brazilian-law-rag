@@ -29,8 +29,8 @@ def test_rn804_recall_da_extracao_no_conjunto_injetado(casos: list[Caso]) -> Non
     for caso in casos:
         (ouro,) = caso.citacoes
         (c,) = extract_by_rule(caso.texto)
-        assert (c.inicio, c.fim, c.trecho) == (ouro.inicio, ouro.fim, ouro.trecho), caso.id
-        assert c.texto_citado == ouro.texto_citado, caso.id
+        assert (c.start, c.end, c.span) == (ouro.inicio, ouro.fim, ouro.trecho), caso.id
+        assert c.quoted_text == ouro.texto_citado, caso.id
         n = normalize_citation(c, today=HOJE)
         if caso.transformacao is Transformacao.T9:
             assert n.statute_id is None and n.norm is None and not n.unknown_alias
@@ -56,7 +56,7 @@ def test_rn303_ida_e_volta_de_todo_dispositivo_da_base() -> None:
             for forma in Forma:
                 cit, _ = escrever_citacao(d.id, apelido, forma, por_extenso=bool(i % 2))
                 (c,) = extract_by_rule(f"Veja {cit}.")
-                assert c.trecho == cit, (d.id, forma)
+                assert c.span == cit, (d.id, forma)
                 assert normalize_citation(c, today=HOJE).provision_id == d.id, (d.id, cit)
 
 

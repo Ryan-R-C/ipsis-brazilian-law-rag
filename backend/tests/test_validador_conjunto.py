@@ -43,10 +43,14 @@ def test_rn503_correcao_em_item_de_lista_vira_divergente(validador: Validador) -
     resultados = validador.validar_texto("Ver art. 5º, §§ LXXVIII e LXXIX, da CF.")
     assert len(resultados) == 2
     for r, alvo in zip(resultados, ("CF:art5.inc78", "CF:art5.inc79"), strict=True):
-        assert (r.estado, r.erros, r.correcao) == (CitationState.DIVERGENTE, (ErrorType.T7,), None)
-        assert r.candidatos == (alvo,)
+        assert (r.state, r.errors, r.correction) == (
+            CitationState.DIVERGENTE,
+            (ErrorType.T7,),
+            None,
+        )
+        assert r.candidates == (alvo,)
         prefixo = explicar(Motivo.CORRECAO_EM_LISTA, novo="\0").split("\0")[0]
-        assert r.explicacao.startswith(prefixo)
+        assert r.explanation.startswith(prefixo)
 
 
 def test_rn804_conjunto_injetado_igual_ao_ouro(validador: Validador, casos: list[Caso]) -> None:

@@ -673,7 +673,7 @@ def converter_planalto(
         converter.state.sequence
     )
     report.total_dispositivos = len(provisions)
-    report.por_nivel = dict(sorted(Counter(d.nivel.value for d in provisions).items()))
+    report.por_nivel = dict(sorted(Counter(d.level.value for d in provisions).items()))
     report.por_status = dict(sorted(Counter(d.status.value for d in provisions).items()))
     in_force = [d.id for d in provisions if d.status is ProvisionStatus.IN_FORCE]
     report.revogados_com_filhos_vigentes = [
@@ -686,7 +686,7 @@ def converter_planalto(
     numbers = {
         int(m.group(1))
         for d in provisions
-        if d.nivel is ProvisionLevel.ARTICLE and (m := re.search(r":art(\d+)", d.id))
+        if d.level is ProvisionLevel.ARTICLE and (m := re.search(r":art(\d+)", d.id))
     }
     # An article the page simply does not have (not even as repealed): it stays out of the base.
     report.artigos_ausentes = [i for i in range(1, max(numbers, default=0)) if i not in numbers]

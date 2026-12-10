@@ -137,7 +137,7 @@ def test_rn106_planalto_texto_riscado_ignorado_vale_a_ultima_ocorrencia() -> Non
         "Art. 2º Texto B.",
     )
     d = _por_id(r)
-    assert d["TESTE:art1.inc1"].texto == "versão nova;"
+    assert d["TESTE:art1.inc1"].text == "versão nova;"
     assert not r.relatorio.erros
 
 
@@ -148,11 +148,11 @@ def test_rn107_planalto_redacao_dada_mais_recente() -> None:
         "Art. 2º Texto B. (Incluído pela Lei nº 3.333, de 2020)",
     )
     d = _por_id(r)
-    assert d["TESTE:art1"].alterado_por == "Lei nº 2.222, de 7.8.2015"
-    assert d["TESTE:art1"].data_ultima_alteracao == date(2015, 8, 7)
-    assert d["TESTE:art1"].texto == "Texto A."
+    assert d["TESTE:art1"].amended_by == "Lei nº 2.222, de 7.8.2015"
+    assert d["TESTE:art1"].last_amended_on == date(2015, 8, 7)
+    assert d["TESTE:art1"].text == "Texto A."
     # Só o ano: a data fica vazia e o caso é contado (RN-107).
-    assert d["TESTE:art2"].data_ultima_alteracao is None
+    assert d["TESTE:art2"].last_amended_on is None
     assert r.relatorio.sem_data_alteracao == ["TESTE:art2"]
 
 
@@ -170,7 +170,7 @@ def _converter_com_datas(datas, *corpo: str):  # type: ignore[no-untyped-def]
 def test_rn107_planalto_data_completa_na_fonte(norma: str, esperada: date) -> None:
     """A fonte traz a data completa: ela vale, sem consulta ao LexML."""
     r = _converter_com_datas(lambda *_: None, f"Art. 1º Texto A. (Redação dada pela {norma})")
-    assert _por_id(r)["TESTE:art1"].data_ultima_alteracao == esperada
+    assert _por_id(r)["TESTE:art1"].last_amended_on == esperada
     assert not r.relatorio.sem_data_alteracao and not r.relatorio.datas_pelo_lexml
 
 
@@ -191,8 +191,8 @@ def test_rn107_planalto_data_so_com_ano_vem_do_lexml() -> None:
         "Art. 5º Texto E. (Redação dada pela Lei nº 6.666, de 7.8.2015)",
     )
     d = _por_id(r)
-    assert {d[f"TESTE:art{i}"].data_ultima_alteracao for i in range(1, 5)} == {date(2020, 3, 4)}
-    assert d["TESTE:art1"].alterado_por == "Lei nº 3.333, de 2020"  # como na fonte
+    assert {d[f"TESTE:art{i}"].last_amended_on for i in range(1, 5)} == {date(2020, 3, 4)}
+    assert d["TESTE:art1"].amended_by == "Lei nº 3.333, de 2020"  # como na fonte
     assert pedidas == [  # a data completa da fonte não é consultada
         ("lei", "3333", 2020),
         ("lei.complementar", "44", 2020),
@@ -219,7 +219,7 @@ def test_rn107_planalto_lexml_inconclusivo_deixa_a_data_vazia(
     resposta: date | None, anotacao: str
 ) -> None:
     r = _converter_com_datas(lambda *_: resposta, f"Art. 1º Texto A. {anotacao}")
-    assert _por_id(r)["TESTE:art1"].data_ultima_alteracao is None
+    assert _por_id(r)["TESTE:art1"].last_amended_on is None
     assert r.relatorio.sem_data_alteracao == ["TESTE:art1"]
     assert not r.relatorio.datas_pelo_lexml
 
@@ -245,7 +245,7 @@ def test_rn107_planalto_grafias_da_norma_consultadas_no_lexml(
 
     r = _converter_com_datas(datas, f"Art. 1º Texto A. {anotacao}")
     assert pedidas == [chave]
-    assert _por_id(r)["TESTE:art1"].data_ultima_alteracao == date(2020, 3, 4)
+    assert _por_id(r)["TESTE:art1"].last_amended_on == date(2020, 3, 4)
 
 
 CLT_TESTE = replace(ENTRADA, id="CLT")
@@ -257,7 +257,7 @@ def test_rn107_planalto_restabelecida_pelo_dl_8987a_e_redacao_original() -> None
     lacuna no relatório, só a contagem informativa."""
     r = _converter(f"Art. 1º Texto A. {_RESTAB}", entrada=CLT_TESTE)
     d = _por_id(r)["CLT:art1"]
-    assert d.alterado_por is None and d.data_ultima_alteracao is None
+    assert d.amended_by is None and d.last_amended_on is None
     assert r.relatorio.redacao_original_restaurada == 1
     assert not r.relatorio.sem_data_alteracao and not r.relatorio.erros
 
@@ -272,8 +272,8 @@ def test_rn107_planalto_restabelecida_na_lista_do_dl_8080_vale_o_dl_8080() -> No
     )
     for id_ in ("CLT:art532", "CLT:art532.par1"):
         d = _por_id(r)[id_]
-        assert d.alterado_por == "Decreto-lei nº 8.080, de 11.10.1945", id_
-        assert d.data_ultima_alteracao == date(1945, 10, 11), id_
+        assert d.amended_by == "Decreto-lei nº 8.080, de 11.10.1945", id_
+        assert d.last_amended_on == date(1945, 10, 11), id_
     assert r.relatorio.redacao_original_restaurada == 0 and not r.relatorio.erros
 
 
@@ -283,8 +283,8 @@ def test_rn107_planalto_restabelecida_com_alteracao_posterior_vale_a_mais_recent
         entrada=CLT_TESTE,
     )
     d = _por_id(r)["CLT:art1"]
-    assert d.alterado_por == "Lei nº 2.222, de 7.8.2015"
-    assert d.data_ultima_alteracao == date(2015, 8, 7)
+    assert d.amended_by == "Lei nº 2.222, de 7.8.2015"
+    assert d.last_amended_on == date(2015, 8, 7)
     assert r.relatorio.redacao_original_restaurada == 0
 
 
@@ -299,7 +299,7 @@ def test_rn107_clt_os_20_restabelecidos_pelo_dl_8987a_tem_a_redacao_original() -
     restabelecidos = [
         d
         for d in read_provisions(DIR_BASE, "CLT")
-        if any("restabelecida" in a and "8.987-A" in a for a in d.anotacoes)
+        if any("restabelecida" in a and "8.987-A" in a for a in d.annotations)
     ]
     assert [d.id.split(":")[1] for d in restabelecidos] == [
         "art511", "art511.par1", "art511.par2", "art511.par3", "art511.par4",
@@ -311,7 +311,7 @@ def test_rn107_clt_os_20_restabelecidos_pelo_dl_8987a_tem_a_redacao_original() -
     ]  # fmt: skip
     for d in restabelecidos:
         assert d.status is ProvisionStatus.IN_FORCE, d.id
-        assert d.alterado_por is None and d.data_ultima_alteracao is None, d.id
+        assert d.amended_by is None and d.last_amended_on is None, d.id
     relatorio = json.loads((DIR_BASE / "relatorio_ingestao.json").read_text())["CLT"]
     assert relatorio["redacao_original_restaurada"] == 20
     assert not set(relatorio["sem_data_alteracao"]) & {d.id for d in restabelecidos}
@@ -327,11 +327,11 @@ def test_rn106_planalto_revogado_e_vetado() -> None:
     )
     d = _por_id(r)
     assert d["TESTE:art1.inc1"].status is ProvisionStatus.REPEALED
-    assert d["TESTE:art1.inc1"].revogado_por == "Lei nº 5.555, de 2.3.2017"
+    assert d["TESTE:art1.inc1"].repealed_by == "Lei nº 5.555, de 2.3.2017"
     assert d["TESTE:art1.inc2"].status is ProvisionStatus.VETOED
     assert d["TESTE:art2"].status is ProvisionStatus.IN_FORCE
     assert d["TESTE:art3"].status is ProvisionStatus.REPEALED
-    assert d["TESTE:art3"].revogado_por == "Lei nº 6.666, de 1.2.2003"
+    assert d["TESTE:art3"].repealed_by == "Lei nº 6.666, de 1.2.2003"
 
 
 def test_rn106_planalto_rotulo_coletivo_revogado() -> None:
@@ -356,9 +356,9 @@ def test_planalto_pena_completa_o_dispositivo_e_epigrafe_fica_fora() -> None:
         "Art. 2º Texto B.",
     )
     d = _por_id(r)
-    assert d["TESTE:art1"].texto == "Texto A. Pena - sanção X."
-    assert d["TESTE:art1"].alterado_por == "Lei nº 1.111, de 5.6.2001"
-    assert d["TESTE:art2"].texto == "Texto B."
+    assert d["TESTE:art1"].text == "Texto A. Pena - sanção X."
+    assert d["TESTE:art1"].amended_by == "Lei nº 1.111, de 5.6.2001"
+    assert d["TESTE:art2"].text == "Texto B."
 
 
 def test_rn105_planalto_bloco_de_alteracao_fica_fora() -> None:
@@ -370,8 +370,8 @@ def test_rn105_planalto_bloco_de_alteracao_fica_fora() -> None:
     )
     assert set(_por_id(r)) == {"TESTE:art1", "TESTE:art2"}
     (bloco,) = r.blocos
-    assert bloco.dispositivo_id == "TESTE:art1"
-    assert "Texto de outra norma" in bloco.texto and "(NR)" not in bloco.texto
+    assert bloco.provision_id == "TESTE:art1"
+    assert "Texto de outra norma" in bloco.text and "(NR)" not in bloco.text
 
 
 def test_rn105_planalto_bloco_sem_aspas_so_com_norma_nomeada() -> None:
@@ -415,7 +415,7 @@ def test_rn102_planalto_ultima_redacao_do_revogado() -> None:
         entrada=entrada,
     )
     d = _por_id(r)
-    assert d["TESTE:art1.inc1"].texto == "versão nova;"
+    assert d["TESTE:art1.inc1"].text == "versão nova;"
     assert "TESTE:art1.inc2" not in d  # a lista recomeçou: a versão anterior sai inteira
     assert not r.relatorio.erros
 
@@ -466,12 +466,12 @@ def test_rn109_planalto_base_reconstruida_dos_arquivos_e_identica(diploma_id: st
     assert r.dispositivos == read_provisions(DIR_BASE, diploma_id)
     assert r.blocos == read_amendment_blocks(DIR_BASE, diploma_id)
     (diploma,) = [d for d in read_statutes(DIR_BASE) if d.id == diploma_id]
-    assert diploma.hash_fonte == fonte.texto.hash_sha256 and diploma.urn == meta.urn
-    assert diploma.revogado == e.revogado
+    assert diploma.source_hash == fonte.texto.hash_sha256 and diploma.urn == meta.urn
+    assert diploma.repealed == e.revogado
 
 
 def test_rn102_planalto_diplomas_de_diagnostico_revogados() -> None:
-    revogados = {d.id for d in read_statutes(DIR_BASE) if d.revogado}
+    revogados = {d.id for d in read_statutes(DIR_BASE) if d.repealed}
     assert revogados == {"CPC_1973", "CC_1916"}
 
 
@@ -479,7 +479,7 @@ def test_planalto_clt_e_cc_1916_comecam_no_articulado_certo() -> None:
     """CLT: os arts. 1º e 2º do decreto-lei de aprovação não entram; CC/1916: a Introdução não."""
     for diploma_id in ("CLT", "CC_1916"):
         artigos = [
-            d for d in read_provisions(DIR_BASE, diploma_id) if d.nivel is ProvisionLevel.ARTICLE
+            d for d in read_provisions(DIR_BASE, diploma_id) if d.level is ProvisionLevel.ARTICLE
         ]
         numeros = [int(d.id.split(":art")[1].rstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) for d in artigos]
         assert numeros.count(1) == 1, diploma_id
@@ -493,7 +493,7 @@ def test_rn303_planalto_romano_com_l_minusculo_vira_i_e_vai_ao_relatorio() -> No
                    "Vl - f;", "Vll - g;", "VlIl - h;")  # fmt: skip
     ids = [d.id for d in r.dispositivos]
     assert ids == ["TESTE:art1"] + [f"TESTE:art1.inc{n}" for n in range(1, 9)]
-    assert _por_id(r)["TESTE:art1.inc2"].texto == "b;"
+    assert _por_id(r)["TESTE:art1.inc2"].text == "b;"
     assert len(r.relatorio.rotulos_corrigidos) == 5 and not r.relatorio.erros
 
 
@@ -524,7 +524,7 @@ def test_rn303_planalto_sufixo_duplo_fica_fora_e_vai_ao_relatorio() -> None:
     )
     d = _por_id(r)
     assert list(d) == ["TESTE:art1", "TESTE:art2", "TESTE:art2A", "TESTE:art3"]
-    assert d["TESTE:art2A"].texto == "Texto C."
+    assert d["TESTE:art2A"].text == "Texto C."
     assert r.relatorio.rotulos_fora_da_rn303 == ["Art. 2º-A-B."]
     assert not r.relatorio.erros and not r.relatorio.rotulos_repetidos
 
@@ -539,8 +539,8 @@ def test_rn105_planalto_pena_depois_de_inciso_vai_ao_dispositivo_da_lista() -> N
         "Art. 2º Texto E.",
     )
     d = _por_id(r)
-    assert d["TESTE:art1.par1"].texto == "Texto B: Pena - sanção X."
-    assert d["TESTE:art1.par1.inc2"].texto == "texto D."
+    assert d["TESTE:art1.par1"].text == "Texto B: Pena - sanção X."
+    assert d["TESTE:art1.par1.inc2"].text == "texto D."
 
 
 def test_rn105_planalto_linha_sem_rotulo_depois_de_dois_pontos_vira_erro() -> None:
@@ -579,10 +579,10 @@ def test_rn105_planalto_trechos_sem_rotulo_conferidos(monkeypatch: pytest.Monkey
         "I - texto J.",
     )
     d = _por_id(r)
-    assert d["TESTE:art1"].texto == "Texto A: Linha B; Linha C."
-    assert "TESTE:art2.alia" not in d and d["TESTE:art2.parunico"].texto == "Texto E."
-    assert "TESTE:art3.par1.alia" not in d and d["TESTE:art3.par2"].texto == "Texto H."
-    assert d["TESTE:art4.inc1"].texto == "texto J."
+    assert d["TESTE:art1"].text == "Texto A: Linha B; Linha C."
+    assert "TESTE:art2.alia" not in d and d["TESTE:art2.parunico"].text == "Texto E."
+    assert "TESTE:art3.par1.alia" not in d and d["TESTE:art3.par2"].text == "Texto H."
+    assert d["TESTE:art4.inc1"].text == "texto J."
     assert r.relatorio.tabelas_fora == ["TESTE:art2", "TESTE:art3.par1"]
     assert not r.relatorio.erros
 
@@ -630,15 +630,15 @@ def test_rn105_planalto_paragrafo_de_continuacao_conferido(
         "Art. 8º Texto V.",
     )
     d = _por_id(r)
-    assert d["TESTE:art1"].texto == "Texto A. Linha B. Linha C:"
-    assert d["TESTE:art1.inc1"].texto == "texto D."
-    assert d["TESTE:art2.par1"].texto == "Texto F. Linha G."
-    assert d["TESTE:art2.par1"].alterado_por == "Lei nº 1.111, de 5.6.2001"
-    assert d["TESTE:art3"].texto == "Texto I."
-    assert d["TESTE:art4.inc1"].texto == "texto M;"
-    assert d["TESTE:art4"].texto == "Texto L:"
-    assert d["TESTE:art5"].texto == "Texto P."
-    assert d["TESTE:art7"].texto == "Texto S. Linha T."  # a epígrafe seguinte fica fora
+    assert d["TESTE:art1"].text == "Texto A. Linha B. Linha C:"
+    assert d["TESTE:art1.inc1"].text == "texto D."
+    assert d["TESTE:art2.par1"].text == "Texto F. Linha G."
+    assert d["TESTE:art2.par1"].amended_by == "Lei nº 1.111, de 5.6.2001"
+    assert d["TESTE:art3"].text == "Texto I."
+    assert d["TESTE:art4.inc1"].text == "texto M;"
+    assert d["TESTE:art4"].text == "Texto L:"
+    assert d["TESTE:art5"].text == "Texto P."
+    assert d["TESTE:art7"].text == "Texto S. Linha T."  # a epígrafe seguinte fica fora
     fora = r.relatorio.linhas_fora_de_dispositivo
     assert fora["nota_de_retificacao"] == 1 and fora["continuacao_sem_dono"] == 1
     assert not r.relatorio.erros
@@ -651,11 +651,11 @@ def test_rn105_planalto_paragrafos_de_continuacao_na_base() -> None:
     assert relatorio["CC_1916"]["linhas_fora_de_dispositivo"]["nota_de_retificacao"] == 3
     assert relatorio["CC_1916"]["linhas_fora_de_dispositivo"]["continuacao_sem_dono"] == 2
     cc = {d.id: d for d in read_provisions(DIR_BASE, "CC_1916")}
-    assert cc["CC_1916:art233"].texto.endswith(":") and "CC_1916:art233.inc1" in cc
+    assert cc["CC_1916:art233"].text.endswith(":") and "CC_1916:art233.inc1" in cc
     cpc = {d.id: d for d in read_provisions(DIR_BASE, "CPC_1973")}
     # O art. 690, § 1º, também está na tabela, mas a redação antiga (com a linha) é substituída.
     for i in ("CPC_1973:art13", "CPC_1973:art99.parunico"):
-        assert cpc[i].texto.endswith(":") and f"{i}.inc1" in cpc, i
+        assert cpc[i].text.endswith(":") and f"{i}.inc1" in cpc, i
 
 
 def test_rn106_planalto_paragrafo_unico_renumerado_fica_so_no_par1() -> None:
@@ -675,10 +675,10 @@ def test_rn106_planalto_paragrafo_unico_renumerado_fica_so_no_par1() -> None:
     d = _por_id(r)
     assert "TESTE:art1.parunico" not in d
     # § 1º vetado: a renumeração caiu com o veto, e o parágrafo único continua.
-    assert d["TESTE:art3.parunico"].texto == "Texto G."
+    assert d["TESTE:art3.parunico"].text == "Texto G."
     assert d["TESTE:art3.par1"].status is ProvisionStatus.VETOED
-    assert d["TESTE:art1.par1"].texto == "Texto B." and "TESTE:art1.par2" in d
-    assert d["TESTE:art2.parunico"].texto == "Texto E."
+    assert d["TESTE:art1.par1"].text == "Texto B." and "TESTE:art1.par2" in d
+    assert d["TESTE:art2.parunico"].text == "Texto E."
     assert r.relatorio.paragrafos_unicos_renumerados == ["TESTE:art1.parunico"]
     assert not r.relatorio.erros
 
@@ -718,9 +718,9 @@ def test_rn106_planalto_paragrafo_renumerado_leva_o_historico() -> None:
     )
     d = _por_id(r)
     # Outro texto: a página não diz de onde veio o § 1º, e o histórico não passa.
-    assert "TESTE:art3.parunico" not in d and d["TESTE:art3.par1"].alterado_por is None
-    assert d["TESTE:art1.par1"].alterado_por == "Lei nº 1.111, de 5.6.2001"
-    assert d["TESTE:art2.par1"].alterado_por == "Lei nº 2.222, de 7.8.2015"
+    assert "TESTE:art3.parunico" not in d and d["TESTE:art3.par1"].amended_by is None
+    assert d["TESTE:art1.par1"].amended_by == "Lei nº 1.111, de 5.6.2001"
+    assert d["TESTE:art2.par1"].amended_by == "Lei nº 2.222, de 7.8.2015"
     assert r.relatorio.paragrafos_unicos_renumerados == [
         "TESTE:art1.parunico",
         "TESTE:art2.parunico",
@@ -739,7 +739,7 @@ def test_rn107_planalto_ano_errado_na_anotacao_corrigido_pela_tabela(
         {"Lei nº 2.222, de 20150)": "Lei nº 2.222, de 2015)"},
     )
     r = _converter("Art. 1º Texto A. (Redação dada pela Lei nº 2.222, de 20150)")
-    assert _por_id(r)["TESTE:art1"].alterado_por == "Lei nº 2.222, de 2015"
+    assert _por_id(r)["TESTE:art1"].amended_by == "Lei nº 2.222, de 2015"
     assert r.relatorio.anotacoes_corrigidas == [
         "'Lei nº 2.222, de 20150)' → 'Lei nº 2.222, de 2015)'"
     ]
@@ -762,7 +762,7 @@ def test_rn106_planalto_sem_paragrafo_unico_ao_lado_do_par1_na_base() -> None:
 def test_rn106_planalto_revogado_com_ponto_solto_fica_com_a_marca() -> None:
     r = _converter("Art. 1º Texto A.", "Art. 2º (Revogado pela Lei nº 1.111, de 5.6.2001).")
     d = _por_id(r)["TESTE:art2"]
-    assert d.status is ProvisionStatus.REPEALED and d.texto.strip(".") != ""
+    assert d.status is ProvisionStatus.REPEALED and d.text.strip(".") != ""
 
 
 def test_rn105_planalto_sem_lacuna_na_sequencia_dos_irmaos() -> None:
@@ -786,18 +786,18 @@ def test_rn105_planalto_base_sem_os_defeitos_da_revisao() -> None:
     assert "CPP:art78.inc2.alia" in cpp and "CPP:art78.inc1.alia" not in cpp
     cp = {d.id: d for d in read_provisions(DIR_BASE, "CP")}
     # "Art. 359-M-A." não sobrescreve o 359-M (rótulo sem sufixo quebrado).
-    assert cp["CP:art359M"].rotulo.rstrip(".") == "Art. 359-M"
+    assert cp["CP:art359M"].label.rstrip(".") == "Art. 359-M"
     clt = {d.id: d for d in read_provisions(DIR_BASE, "CLT")}
     assert "CLT:art401A" in clt and "CLT:art401B" in clt
     assert clt["CLT:art401"].status is ProvisionStatus.IN_FORCE
-    assert clt["CLT:art401"].rotulo.startswith("Art. 401 ")
+    assert clt["CLT:art401"].label.startswith("Art. 401 ")
     for diploma_id in PLANALTO:
         for d in read_provisions(DIR_BASE, diploma_id):
-            assert not re.search(r"\d-$|-[A-Z]-$", d.rotulo), d.id
-            assert d.texto.strip(" .;,:") or d.status is ProvisionStatus.IN_FORCE, d.id
+            assert not re.search(r"\d-$|-[A-Z]-$", d.label), d.id
+            assert d.text.strip(" .;,:") or d.status is ProvisionStatus.IN_FORCE, d.id
             # Pena em inciso só onde a lista tem pena por inciso (CP, art. 197).
-            if d.nivel in (ProvisionLevel.CLAUSE, ProvisionLevel.SUBCLAUSE) and re.search(
-                r"(?:^|\. )Pena\s*[-–—]", d.texto
+            if d.level in (ProvisionLevel.CLAUSE, ProvisionLevel.SUBCLAUSE) and re.search(
+                r"(?:^|\. )Pena\s*[-–—]", d.text
             ):
                 assert d.id in {"CP:art197.inc1", "CP:art197.inc2"}, d.id
 
@@ -810,7 +810,7 @@ def test_rn303_planalto_alinea_continua_a_lista_depois_de_incisos() -> None:
     r = _converter("Art. 1º Texto A:", "a) texto B:", "I - texto C;", "II - texto D;",
                    "b) texto E.", "Art. 2º Texto F.")  # fmt: skip
     d = _por_id(r)
-    assert d["TESTE:art1.alib"].texto == "texto E." and not r.relatorio.erros
+    assert d["TESTE:art1.alib"].text == "texto E." and not r.relatorio.erros
     # RN-105 v1.6: os incisos da alínea a ficam no artigo e vão para a lista do relatório.
     # RN-105 v1.7: com a posição de cada um na fonte.
     assert r.relatorio.estrutura_fora_do_padrao == {
@@ -839,21 +839,21 @@ def test_rn303_planalto_alinea_que_saltaria_outro_pai_vira_erro() -> None:
 
 def test_rn106_planalto_revogado_com_dois_pontos_soltos_fica_com_a_marca() -> None:
     r = _converter("Art. 1º Texto A.", "Art. 2º (Revogado pela Lei nº 1.111, de 5.6.2001):")
-    assert _por_id(r)["TESTE:art2"].texto == "(Revogado)"
+    assert _por_id(r)["TESTE:art2"].text == "(Revogado)"
 
 
 def test_rn105_planalto_pena_por_inciso_so_quando_o_inciso_termina_em_dois_pontos() -> None:
     positivo = _converter("Art. 1º Texto A:", "I - texto B:", "Pena - sanção X;",
                           "II - texto C:", "Pena - sanção Y.", "Art. 2º Texto D.")  # fmt: skip
     d = _por_id(positivo)
-    assert d["TESTE:art1.inc1"].texto == "texto B: Pena - sanção X;"
-    assert d["TESTE:art1.inc2"].texto == "texto C: Pena - sanção Y."
-    assert d["TESTE:art1"].texto == "Texto A:"
+    assert d["TESTE:art1.inc1"].text == "texto B: Pena - sanção X;"
+    assert d["TESTE:art1.inc2"].text == "texto C: Pena - sanção Y."
+    assert d["TESTE:art1"].text == "Texto A:"
     negativo = _converter("Art. 1º Texto A:", "I - texto B;", "II - texto C.",
                           "Pena - sanção X.", "III - texto D.", "Art. 2º Texto E.")  # fmt: skip
     d = _por_id(negativo)
-    assert d["TESTE:art1"].texto == "Texto A: Pena - sanção X."
-    assert d["TESTE:art1.inc2"].texto == "texto C."
+    assert d["TESTE:art1"].text == "Texto A: Pena - sanção X."
+    assert d["TESTE:art1.inc2"].text == "texto C."
 
 
 def test_planalto_anexo_encerra_o_articulado() -> None:
@@ -863,7 +863,7 @@ def test_planalto_anexo_encerra_o_articulado() -> None:
 
 def test_planalto_medida_administrativa_completa_o_dispositivo() -> None:
     r = _converter("Art. 1º Texto A.", "Medida Administrativa - sanção X.", "Art. 2º Texto B.")
-    assert _por_id(r)["TESTE:art1"].texto == "Texto A. Medida Administrativa - sanção X."
+    assert _por_id(r)["TESTE:art1"].text == "Texto A. Medida Administrativa - sanção X."
 
 
 def test_rn303_planalto_sufixo_duplo_termina_no_titulo_seguinte() -> None:
@@ -871,4 +871,4 @@ def test_rn303_planalto_sufixo_duplo_termina_no_titulo_seguinte() -> None:
                    "(Incluído pela Lei nº 1.111, de 5.6.2001)", "Art. 2º Texto C.")  # fmt: skip
     d = _por_id(r)
     assert list(d) == ["TESTE:art1", "TESTE:art2"]
-    assert d["TESTE:art2"].alterado_por is None and not r.relatorio.erros
+    assert d["TESTE:art2"].amended_by is None and not r.relatorio.erros

@@ -90,7 +90,7 @@ def leis_fora_da_base(indice: IndiceBase) -> list[tuple[int, int]]:
     """Leis ordinárias citadas como alteradoras ou revogadoras na base, fora das RN-101/102."""
     leis: set[tuple[int, int]] = set()
     for d in indice.dispositivos.values():
-        for nome in (d.alterado_por, d.revogado_por):
+        for nome in (d.amended_by, d.repealed_by):
             m = _LEI.match(nome or "")
             if m:
                 numero = int(m[1].replace(".", ""))
@@ -125,7 +125,7 @@ class Gerador:
         self._com_texto = [
             i
             for i in self._vigentes
-            if len(ix.dispositivos[i].texto.split()) >= MIN_PALAVRAS_TRECHO_GERADO
+            if len(ix.dispositivos[i].text.split()) >= MIN_PALAVRAS_TRECHO_GERADO
         ]
         self._leis = leis_fora_da_base(ix)
 
@@ -494,7 +494,7 @@ class Gerador:
             transf, estado = Transformacao.T5_PESADA, CitationState.DIVERGENTE
         else:
             transf, estado = Transformacao.T5_LEVE, CitationState.CORRIGIDA
-            alterado_por = self.indice.dispositivos[id_].alterado_por
+            alterado_por = self.indice.dispositivos[id_].amended_by
             erros = (ErrorType.T5, ErrorType.T6) if alterado_por else (ErrorType.T5,)
         return self._caso(
             rng,
@@ -522,7 +522,7 @@ class Gerador:
         return " ".join(p)
 
     def _alterar_pesado(self, rng: random.Random, palavras: list[str]) -> str | None:
-        doador = self.indice.dispositivos[rng.choice(self._com_texto)].texto.split()
+        doador = self.indice.dispositivos[rng.choice(self._com_texto)].text.split()
         p = list(palavras)
         k = len(p) // 2 + 1
         posicoes = rng.sample(range(1, len(p) - 1), k)

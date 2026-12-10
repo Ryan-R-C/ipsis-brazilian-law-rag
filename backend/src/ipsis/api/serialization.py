@@ -30,20 +30,20 @@ class VerificationSerializer:
         )
 
     def citation(self, result: ValidationResult) -> e.CitacaoSaida:
-        c = result.citacao
+        c = result.citation
         return e.CitacaoSaida(
-            inicio=c.inicio,
-            fim=c.fim,
-            trecho=c.trecho,
-            metodo_extracao=c.metodo_extracao,
-            estado=result.estado,
-            rotulo=ROTULOS_DE_ESTADO[result.estado],
-            erros=[e.Nomeado(codigo=t, nome=NOMES_DE_ERRO[t]) for t in result.erros],
-            avisos=[e.Nomeado(codigo=a, nome=NOMES_DE_AVISO[a]) for a in result.avisos],
-            explicacao=result.explicacao,
-            dispositivo=self.detail(result.dispositivo_id) if result.dispositivo_id else None,
+            inicio=c.start,
+            fim=c.end,
+            trecho=c.span,
+            metodo_extracao=c.extraction_method,
+            estado=result.state,
+            rotulo=ROTULOS_DE_ESTADO[result.state],
+            erros=[e.Nomeado(codigo=t, nome=NOMES_DE_ERRO[t]) for t in result.errors],
+            avisos=[e.Nomeado(codigo=a, nome=NOMES_DE_AVISO[a]) for a in result.warnings],
+            explicacao=result.explanation,
+            dispositivo=self.detail(result.provision_id) if result.provision_id else None,
             correcao=self._correction(result),
-            candidatos=[x for x in map(self.detail, result.candidatos) if x is not None],
+            candidatos=[x for x in map(self.detail, result.candidates) if x is not None],
         )
 
     def detail(self, provision_id: str) -> e.DispositivoDetalhe | None:
@@ -55,18 +55,18 @@ class VerificationSerializer:
     @staticmethod
     def _correction(result: ValidationResult) -> e.CorrecaoSaida | None:
         """RN-502: the span to replace; in T5, only the quoted text."""
-        if result.correcao is None:
+        if result.correction is None:
             return None
-        c = result.citacao
-        start, end = c.inicio, c.fim
-        if result.correcao.motivo is ErrorType.T5:
-            assert c.inicio_texto_citado is not None and c.fim_texto_citado is not None
-            start, end = c.inicio_texto_citado, c.fim_texto_citado
+        c = result.citation
+        start, end = c.start, c.end
+        if result.correction.reason is ErrorType.T5:
+            assert c.quoted_text_start is not None and c.quoted_text_end is not None
+            start, end = c.quoted_text_start, c.quoted_text_end
         return e.CorrecaoSaida(
-            original=result.correcao.original,
-            novo=result.correcao.novo,
-            motivo=result.correcao.motivo,
-            dispositivo_id=result.correcao.dispositivo_id,
+            original=result.correction.original,
+            novo=result.correction.new,
+            motivo=result.correction.reason,
+            dispositivo_id=result.correction.provision_id,
             inicio=start,
             fim=end,
         )
@@ -75,7 +75,7 @@ class VerificationSerializer:
         provision = self.index.dispositivos.get(provision_id)
         if provision is None:
             return None
-        statute = self.index.diplomas[provision.diploma_id]
+        statute = self.index.diplomas[provision.statute_id]
         lines: list[e.Linha] = []
         stack = [(provision_id, 0)]
         total = 0
@@ -84,12 +84,12 @@ class VerificationSerializer:
             total += 1
             if len(lines) < MAX_DETAIL_LINES:
                 x = self.index.dispositivos[current]
-                lines.append(e.Linha(id=current, rotulo=x.rotulo, texto=x.texto, nivel=level))
+                lines.append(e.Linha(id=current, rotulo=x.label, texto=x.text, nivel=level))
             stack.extend((f, level + 1) for f in reversed(self.index.filhos.get(current, [])))
         return e.DispositivoDetalhe(
             id=provision_id,
             escrito=write_id(provision_id),
-            diploma=statute.nome,
+            diploma=statute.name,
             status=provision.status,
             url_fonte=statute.url,
             linhas=lines,

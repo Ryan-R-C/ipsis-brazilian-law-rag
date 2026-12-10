@@ -446,8 +446,8 @@ def extract_citations(
     blocking the rest.
     """
     by_rule = extract_by_rule(text, max_range=max_range)
-    specific = [(c.inicio, c.fim) for c in by_rule if c.tipo is CitationType.SPECIFIC]
-    covered = [(c.inicio, c.fim) for c in by_rule]
+    specific = [(c.start, c.end) for c in by_rule if c.type is CitationType.SPECIFIC]
+    covered = [(c.start, c.end) for c in by_rule]
     folded = fold(text)
     new: list[Citation] = []
     failures = without_llm = 0
@@ -464,15 +464,15 @@ def extract_citations(
             except Exception as e:  # RN-208: any LLM failure only ignores the span
                 failures += 1
                 log_failure(log, "extração por LLM ignorada", e)  # RN-701
-    new = [c for c in new if not any(c.inicio < y and x < c.fim for x, y in specific)]
+    new = [c for c in new if not any(c.start < y and x < c.end for x, y in specific)]
     # A generic citation inside a specific citation from the LLM gives way to it.
     kept = [
         c
         for c in by_rule
-        if c.tipo is CitationType.SPECIFIC
-        or not any(n.inicio <= c.inicio and c.fim <= n.fim for n in new)
+        if c.type is CitationType.SPECIFIC
+        or not any(n.start <= c.start and c.end <= n.end for n in new)
     ]
-    everything = sorted(kept + _inherit(text, kept, new), key=lambda c: c.inicio)
+    everything = sorted(kept + _inherit(text, kept, new), key=lambda c: c.start)
     return ExtractionResult(tuple(everything), failures, without_llm)
 
 
@@ -585,20 +585,20 @@ def _inherit(text: str, by_rule: list[Citation], new: list[Citation]) -> list[Ci
     pars = paragraphs(text)
 
     def paragraph(c: Citation) -> int:
-        return next((i for i, (a, b) in enumerate(pars) if a <= c.inicio < b), -1)
+        return next((i for i, (a, b) in enumerate(pars) if a <= c.start < b), -1)
 
-    everything = sorted(by_rule + new, key=lambda c: c.inicio)
+    everything = sorted(by_rule + new, key=lambda c: c.start)
     result = []
     for c in new:
-        if c.diploma_escrito is None and c.dispositivo_escrito is not None:
+        if c.written_statute is None and c.written_provision is not None:
             previous = [
                 d
                 for d in everything
-                if d.fim <= c.inicio
-                and d.diploma_escrito is not None
+                if d.end <= c.start
+                and d.written_statute is not None
                 and paragraph(d) == paragraph(c)
             ]
             if previous:
-                c = replace(c, diploma_escrito=previous[-1].diploma_escrito)
+                c = replace(c, written_statute=previous[-1].written_statute)
         result.append(c)
     return result

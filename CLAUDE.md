@@ -192,6 +192,21 @@ Complementam as convenções acima. O que ainda não está no código está marc
 
 Os valores de enum gravados em dados, como `VIGENTE` e `ARTIGO`, continuam como estão; muda só o nome do membro, se for o caso.
 
+### Campos da RN seção 4 → campos no código
+
+A seção 4 das RN fica em português. No código, os campos estão em inglês; as chaves de `dados/base/` e da API continuam com o nome da RN, mapeadas em `base/files.py` (`STATUTE_KEYS`, `PROVISION_KEYS`, `BLOCK_KEYS`) e na serialização da API.
+
+| Modelo na RN → no código | Campo na RN → campo no código |
+| --- | --- |
+| `Diploma` → `Statute` | `id` → `id`, `nome` → `name`, `tipo` → `type`, `numero` → `number`, `data` → `enacted_on`, `urn` → `urn`, `revogado` → `repealed`, `fonte` → `source`, `url` → `url`, `data_coleta` → `collected_on`; extra: `hash_fonte` → `source_hash` |
+| `Dispositivo` → `Provision` | `id` → `id`, `diploma_id` → `statute_id`, `pai_id` → `parent_id`, `ordem` → `order`, `rotulo` → `label`, `texto` → `text`, `status` → `status`, `revogado_por` → `repealed_by`, `alterado_por` → `amended_by`, `data_ultima_alteracao` → `last_amended_on`; extras: `nivel` → `level`, `id_fonte` → `source_id`, `anotacoes` → `annotations` |
+| `Citacao` → `Citation` | `inicio` → `start`, `fim` → `end`, `trecho` → `span`, `tipo` → `type`, `diploma_escrito` → `written_statute`, `dispositivo_escrito` → `written_provision`, `texto_citado` → `quoted_text`, `metodo_extracao` → `extraction_method`; extras: `inicio_texto_citado` → `quoted_text_start`, `fim_texto_citado` → `quoted_text_end` |
+| `ResultadoValidacao` → `ValidationResult` | `citacao` → `citation`, `estado` → `state`, `erros` → `errors`, `dispositivo_id` → `provision_id`, `dispositivo_trecho_id` → `quoted_text_provision_id`, `correcao` → `correction`, `candidatos` → `candidates`, `avisos` → `warnings`, `explicacao` → `explanation`, `experimental_t8` → `experimental_t8` |
+| `Correcao` → `Correction` | `original` → `original`, `novo` → `new`, `motivo` → `reason`, `dispositivo_id` → `provision_id` |
+| bloco de alteração (RN-105 v1.4) → `AmendmentBlock` | `diploma_id` → `statute_id`, `dispositivo_id` → `provision_id`, `id_fonte` → `source_id`, `texto` → `text` |
+
+Os valores dos enums (`ESPECIFICA`, `REGRA`, `VIGENTE`…) não mudam; os membros seguem a tabela da fase 8b (`CitationType.SPECIFIC`, `ExtractionMethod.RULE`, `ProvisionStatus.IN_FORCE`…).
+
 ## Ordem de implementação
 
 1. Domínio e ingestão de um diploma (CC), com status de cada dispositivo (RN-101 a RN-110), e testes que comparam a estrutura com a fonte.
@@ -348,6 +363,7 @@ Fora do plano: reescrever o `IndiceBase`, tirar as tabelas fechadas do código e
 - 05/12/2026: **refatoração, fase 8a concluída** (tradução de `llm/` e `rag/`): módulos `llm/client.py`, `providers.py`, `openai_compatible.py`, `extractor.py`, `judge.py`, `rag/assistant.py` e `search.py`, com classes, funções e atributos em inglês (`TextModel`, `AnthropicClient`, `Prices`, `Usage`, `LLMExtractor`, `LLMJudge`, `Assistant`, `HybridSearch`). Ficam iguais os prompts, os nomes de evento e campos do SSE e os métodos dos protocolos ainda em português (`extrair`, `julgar`, `buscar`). Avaliação igual (440/440, 75 correções, 0 indevidas); OpenAPI igual. Testes: 832 no backend. Detalhes em `docs/memoria/refactoring.md`.
 - 05/12/2026: **refatoração, fase 8b concluída** (tradução de `domain/` e `base/`): `Statute`, `Provision`, `Citation`, `ValidationResult`, `AmendmentBlock`, `Correction`; enums `StatuteType`, `ProvisionStatus` (`IN_FORCE`…), `ProvisionLevel`, `CitationType`, `ExtractionMethod`, `CitationState`, `ErrorType`, `ValidationWarning`; módulos `base/aliases.py`, `files.py`, `rn_statutes.py`, `repository.py` (`BaseRepository`, `SqliteRepository`) e as classes do LexML. Ficam iguais os campos das dataclasses (chaves de `dados/base/`), os valores dos enums e os membros com nome das RN (estados, T1–T9, avisos). Base reconstruída idêntica byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas); respostas da API idênticas. No OpenAPI mudam só os nomes de tipo dos quatro enums. Detalhes em `docs/memoria/refactoring.md`.
 - 05/12/2026: **refatoração, fase 8c concluída** (tradução de `citations/`): módulos `statutes.py`, `provisions.py`, `writing.py`, `extraction.py`, `normalization.py`, `numerals.py` e `text.py`, com `extract_by_rule`, `extract_citations`, `normalize_citation`, `NormalizedCitation`, `LLMCitationExtractor` (método `extract`), `ProvisionReader`, `StatuteReader`, `write_id` e afins. Decisão do usuário (09/12/2026): campos e propriedades também vão para o inglês (`NormalizedCitation.citation`, `statute_id`, `path`, `provision_id`…; `LLMCitation.span`); as chaves gravadas em `dados/` e as da API ficam iguais, mapeadas na leitura e na escrita. Ficam para as próximas fases os campos do domínio (`Citation.inicio`…) e os parâmetros do validador. Ficam iguais as expressões regulares e as mensagens de log. Saída da extração e da normalização idêntica em mais de 30 mil textos; avaliação igual (440/440, 75 correções, 0 indevidas). Testes: 832 no backend. Detalhes em `docs/memoria/refactoring.md`.
+- 10/12/2026: **refatoração, fase 8b, complemento: campos do domínio em inglês** (`Statute.name`, `Provision.statute_id`, `text`, `order`…, `Citation.start`, `span`, `quoted_text`…, `ValidationResult.state`, `errors`, `correction`…). As chaves de `dados/base/` continuam as da RN, mapeadas em `base/files.py` (`STATUTE_KEYS`, `PROVISION_KEYS`, `BLOCK_KEYS`); as da API também não mudam. Nova tabela "Campos da RN seção 4 → campos no código" no glossário. Base reconstruída idêntica byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas); respostas da API idênticas; OpenAPI igual. Testes: 836 no backend (novos: ida e volta de toda a base pelas chaves da RN e recusa de campo sem chave). Detalhes em `docs/memoria/refactoring.md`.
 
 ## Fora de escopo agora
 

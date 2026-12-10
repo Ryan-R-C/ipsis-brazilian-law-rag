@@ -45,7 +45,7 @@ def article_text(index: IndiceBase, article_id: str) -> str:
     while stack:
         current = stack.pop()
         d = index.dispositivos[current]
-        lines.append(f"{d.rotulo} {d.texto}".strip())
+        lines.append(f"{d.label} {d.text}".strip())
         stack.extend(reversed(index.filhos.get(current, [])))
     return "\n".join(lines)
 
@@ -76,12 +76,12 @@ class HybridSearch:
         self.ids = [
             a
             for statute_id in sorted(index.artigos)
-            if not index.diplomas[statute_id].revogado
+            if not index.diplomas[statute_id].repealed
             for a in index.artigos[statute_id]
             if index.dispositivos[a].status is ProvisionStatus.IN_FORCE
         ]
         self.texts = [article_text(index, a) for a in self.ids]
-        self._statute = np.array([index.dispositivos[a].diploma_id for a in self.ids])
+        self._statute = np.array([index.dispositivos[a].statute_id for a in self.ids])
         self._bm25_index()
         self._vectors = self._embeddings(cache_dir) if embedder is not None else None
 

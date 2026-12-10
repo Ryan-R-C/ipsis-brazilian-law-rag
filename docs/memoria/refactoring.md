@@ -171,3 +171,16 @@ Phase 8 is split into one PR per package group, in order: rag+llm, domain+base, 
 - Safety net:
   - 832 tests, ruff and mypy; evaluation 440/440, 75 corrections, 0 wrongful, `resumo.json` unchanged;
   - a snapshot of the extraction (with and without a fake LLM extractor), the normalization, `write_id` on every base ID and the numeral functions over 30,748 texts (the evaluation sets, the questions, string literals of the tests and the text of every provision in the base) is identical on main and on the branch.
+
+## Phase 8b, follow-up: domain fields in English (10/12/2026)
+
+User decision (09/12/2026): fields and properties also go to English. The RN section 4 stays in Portuguese; CLAUDE.md now has a table "RN field → code field" so the rules stay traceable.
+
+- Fields: `Statute` (`name`, `type`, `number`, `enacted_on`, `repealed`, `source`, `collected_on`, `source_hash`), `Provision` (`statute_id`, `parent_id`, `order`, `label`, `text`, `repealed_by`, `amended_by`, `last_amended_on`, `level`, `source_id`, `annotations`), `AmendmentBlock` (`statute_id`, `provision_id`, `source_id`, `text`), `Citation` (`start`, `end`, `span`, `type`, `written_statute`, `written_provision`, `quoted_text`, `extraction_method`, `quoted_text_start`, `quoted_text_end`), `Correction` (`new`, `reason`, `provision_id`) and `ValidationResult` (`citation`, `state`, `errors`, `provision_id`, `quoted_text_provision_id`, `correction`, `candidates`, `warnings`, `explanation`).
+  - `data` became `enacted_on` and not `date`: a field named `date` would shadow the type in the class body.
+- Boundary: `base/files.py` maps each field to the key of `dados/base/` (`STATUTE_KEYS`, `PROVISION_KEYS`, `BLOCK_KEYS`), used by the writers (`statute_to_dict`, `provision_to_dict`, `block_to_dict`) and by the SQLite repository; the readers (`statute_from_dict`, `provision_from_dict`, `block_from_dict`) read the Portuguese keys explicitly. A field without a key raises, so a new field cannot reach the files with an English key by accident.
+- The API keeps its JSON fields: the serialization already built each response field by name.
+- Still in Portuguese, owned by later phases: the evaluation's own types (`Caso`, `CitacaoOuro`), the ingestion report (`RelatorioIngestao`), the API schemas, the validator's own names and `Config`.
+- Method: the mypy-driven field renamer of 8c, then a second loop driven by pytest's `AttributeError`/`TypeError` for the untyped test helpers.
+- Tests (after the revisor-rn review): `tests/test_base_file_keys.py` reads every line of `dados/base/` and writes it back with the same keys and values (a reader that forgets a field fails), and checks that a field without a key is refused.
+- Safety net: 836 tests, ruff and mypy; evaluation 440/440, 75 corrections, 0 wrongful, `resumo.json` unchanged; the base rebuilt from main and from the branch (all 12 statutes) is byte-identical; `/api/base` and `/api/verificar` responses identical; OpenAPI unchanged.

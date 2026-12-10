@@ -35,31 +35,31 @@ FIXTURES = Path(__file__).parent / "fixtures"
 def _diploma(id_: str, coleta: date) -> Statute:
     return Statute(
         id=id_,
-        nome=f"diploma sintético {id_}",
-        tipo=StatuteType.LAW,
-        numero=1,
-        data=date(2000, 1, 1),
+        name=f"diploma sintético {id_}",
+        type=StatuteType.LAW,
+        number=1,
+        enacted_on=date(2000, 1, 1),
         urn=f"urn:sintetica:{id_}",
-        revogado=False,
-        fonte="sintética",
+        repealed=False,
+        source="sintética",
         url="https://normas.leg.br/sintetica",
-        data_coleta=coleta,
-        hash_fonte="0" * 64,
+        collected_on=coleta,
+        source_hash="0" * 64,
     )
 
 
 def _disp(id_: str, pai: str | None, ordem: int, nivel: ProvisionLevel) -> Provision:
     return Provision(
         id=id_,
-        diploma_id=id_.split(":")[0],
-        pai_id=pai,
-        ordem=ordem,
-        rotulo=f"rótulo {ordem}",
-        texto=f"texto sintético {ordem}",
+        statute_id=id_.split(":")[0],
+        parent_id=pai,
+        order=ordem,
+        label=f"rótulo {ordem}",
+        text=f"texto sintético {ordem}",
         status=ProvisionStatus.IN_FORCE,
-        nivel=nivel,
-        id_fonte=f"fonte{ordem}",
-        data_ultima_alteracao=date(2020, 1, 2) if ordem == 2 else None,
+        level=nivel,
+        source_id=f"fonte{ordem}",
+        last_amended_on=date(2020, 1, 2) if ordem == 2 else None,
     )
 
 
@@ -137,7 +137,7 @@ def test_arquivos_estaveis_para_diff(dir_base: Path) -> None:
 
 def test_reescrever_um_diploma_preserva_os_outros(dir_base: Path) -> None:
     write_statute(dir_base, _diploma("Y", date(2026, 11, 29)), [], {"total": 0})
-    assert {d.id: d.data_coleta for d in read_statutes(dir_base)} == {
+    assert {d.id: d.collected_on for d in read_statutes(dir_base)} == {
         "X": date(2026, 11, 30),
         "Y": date(2026, 11, 29),
     }
@@ -220,11 +220,11 @@ def test_rn104_rn109_ingestao_grava_diploma_com_fonte(tmp_path: Path) -> None:
     relatorio = ingerir(CATALOGO["CC"], tmp_path, tmp_path / "cache", _baixador_falso(conteudo))
     (diploma,) = read_statutes(tmp_path)
     assert diploma.id == "CC"
-    assert diploma.fonte and diploma.url == CATALOGO["CC"].url
-    assert diploma.data_coleta == date(2026, 11, 30)
-    assert diploma.hash_fonte == "a" * 64
+    assert diploma.source and diploma.url == CATALOGO["CC"].url
+    assert diploma.collected_on == date(2026, 11, 30)
+    assert diploma.source_hash == "a" * 64
     assert diploma.urn == json.loads(conteudo)["legislationIdentifier"]
-    assert diploma.nome == "Código Civil"
+    assert diploma.name == "Código Civil"
     assert relatorio.total_dispositivos == len(read_provisions(tmp_path, "CC")) > 0
 
 
