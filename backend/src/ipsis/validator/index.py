@@ -183,7 +183,7 @@ class BaseIndex:
         return output
 
     def find_in(self, provision_id: str, quoted: str) -> str | None:
-        """RN-402, step 5a: the deepest provision, within the full text of `dispositivo_id`,
+        """RN-402, step 5a: the deepest provision, within the full text of `provision_id`,
         where the quoted text appears (its first occurrence), or None."""
         if not quoted:
             return None
@@ -205,7 +205,7 @@ class BaseIndex:
     # --- Articles ------------------------------------------------------------------------------
 
     def neighbors(self, statute_id: str, path: str, count: int = 2) -> list[str]:
-        """RN-405: neighboring articles (`quantos` before and after) of the cited article, from
+        """RN-405: neighboring articles (`count` before and after) of the cited article, from
         the nearest to the farthest, alternating before and after. The article itself is left
         out."""
         m = _ARTICLE.match(path.split(".", 1)[0])
@@ -230,7 +230,7 @@ class BaseIndex:
     # --- Similarity (RN-405) -------------------------------------------------------------------
 
     def similar(self, quoted: str, minimum: float) -> list[str]:
-        """RN-405: provisions in force whose own text has similarity (section 12) ≥ `minimo`
+        """RN-405: provisions in force whose own text has similarity (section 12) ≥ `minimum`
         with the quoted text, from highest to lowest. Preselection by the words in common."""
         if self._by_word is None:
             self._by_word = {}

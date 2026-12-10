@@ -19,7 +19,7 @@ DIR_CACHE = RAIZ / "dados" / "cache"
 
 
 class ConsultaFalsa:
-    """`ConsultaNormas` (RN-402, step 1) with a fixed answer: True, False or None (inconclusive)."""
+    """`NormLookup` (RN-402, step 1) with a fixed answer: True, False or None (inconclusive)."""
 
     def __init__(self, resposta: bool | None) -> None:
         self.resposta = resposta
