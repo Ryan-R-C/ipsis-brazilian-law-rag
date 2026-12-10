@@ -31,10 +31,10 @@ from ipsis.domain import (
 )
 from ipsis.domain import ValidationResult as Result
 from ipsis.privacy import log_failure
-from ipsis.validator.aplicacao import TextoVerificado, aplicar_correcoes
-from ipsis.validator.comparacao import contar_palavras, normalizar_citado, similaridade
-from ipsis.validator.explicacoes import LIMITE, Motivo, explicar
-from ipsis.validator.indice import IndiceBase, segmentos_sem_ordem
+from ipsis.validator.corrections import TextoVerificado, aplicar_correcoes
+from ipsis.validator.comparison import contar_palavras, normalizar_citado, similaridade
+from ipsis.validator.explanations import LIMITE, Motivo, explicar
+from ipsis.validator.index import IndiceBase, segmentos_sem_ordem
 from ipsis.validator.outcomes import demote_correction, incomplete_out_of_base
 
 log = logging.getLogger(__name__)

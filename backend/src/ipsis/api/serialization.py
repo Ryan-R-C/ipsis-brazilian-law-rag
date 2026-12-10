@@ -8,9 +8,9 @@ from ipsis.api import esquemas as e
 from ipsis.api.textos import ROTULOS_DE_ESTADO
 from ipsis.citations.writing import write_id
 from ipsis.domain import ErrorType, ValidationResult
-from ipsis.validator.aplicacao import TextoVerificado, count_by_state
-from ipsis.validator.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
-from ipsis.validator.indice import IndiceBase
+from ipsis.validator.corrections import TextoVerificado, count_by_state
+from ipsis.validator.explanations import NOMES_DE_AVISO, NOMES_DE_ERRO
+from ipsis.validator.index import IndiceBase
 
 MAX_DETAIL_LINES = 300  # RN-602: official text in the detail (long articles are cut)
 

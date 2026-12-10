@@ -15,7 +15,7 @@ from ipsis.citations.extraction import LLMCitationExtractor
 from ipsis.clock import today_in_brazil
 from ipsis.environment import Environment
 from ipsis.rag.assistant import Assistant
-from ipsis.validator.validador import Validador
+from ipsis.validator.validation import Validador
 
 
 @dataclass(slots=True)

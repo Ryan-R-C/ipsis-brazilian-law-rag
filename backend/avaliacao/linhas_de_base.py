@@ -28,8 +28,8 @@ from typing import Any
 from ipsis.domain import CitationState, ValidationResult
 from ipsis.llm import Message, Prices, Usage
 from ipsis.rag.assistant import Assistant, Final
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import frase_da_afirmacao
+from ipsis.validator.index import IndiceBase
+from ipsis.validator.validation import frase_da_afirmacao
 
 DIR_AVALIACAO = Path(__file__).resolve().parent
 PERGUNTAS = DIR_AVALIACAO / "dados" / "perguntas.jsonl"

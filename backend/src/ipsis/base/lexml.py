@@ -290,7 +290,7 @@ class LexmlNormLookup:
 
 
 class NormLookup(Protocol):
-    """Shape of `validator.validador.ConsultaNormas`, repeated here so `base` does not import
+    """Shape of `validator.validation.ConsultaNormas`, repeated here so `base` does not import
     `validator`.
     None: unavailable or inconclusive (RN-402, 1c)."""
 

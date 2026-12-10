@@ -22,9 +22,9 @@ from ipsis.domain import CitationState, CitationType
 from ipsis.llm import Message, TextModel
 from ipsis.privacy import log_failure
 from ipsis.rag.search import article_text
-from ipsis.validator.aplicacao import TextoVerificado
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import Validador
+from ipsis.validator.corrections import TextoVerificado
+from ipsis.validator.index import IndiceBase
+from ipsis.validator.validation import Validador
 
 log = logging.getLogger(__name__)
 

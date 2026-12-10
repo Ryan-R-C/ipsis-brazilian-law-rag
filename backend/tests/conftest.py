@@ -10,7 +10,7 @@ import pytest
 
 from ipsis.base.lexml import LexmlAnswer, law_urn
 from ipsis.domain import StatuteType
-from ipsis.validator.indice import IndiceBase
+from ipsis.validator.index import IndiceBase
 
 FIXTURES = Path(__file__).parent / "fixtures"
 RAIZ = Path(__file__).resolve().parents[2]

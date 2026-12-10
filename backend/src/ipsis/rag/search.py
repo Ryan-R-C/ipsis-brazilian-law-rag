@@ -19,7 +19,7 @@ from numpy.typing import NDArray
 
 from ipsis.citations.text import fold
 from ipsis.domain import ProvisionStatus
-from ipsis.validator.indice import IndiceBase
+from ipsis.validator.index import IndiceBase
 
 log = logging.getLogger(__name__)
 

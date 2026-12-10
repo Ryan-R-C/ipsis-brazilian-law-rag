@@ -27,8 +27,8 @@ from ipsis.base.lexml import LexmlNormLookup, LexmlResolver, StoredLookup
 from ipsis.clock import today_in_brazil
 from ipsis.config import Config, carregar_config
 from ipsis.domain import CitationState, ErrorType, ValidationResult
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import Validador
+from ipsis.validator.index import IndiceBase
+from ipsis.validator.validation import Validador
 
 RAIZ = Path(__file__).resolve().parents[2]
 DIR_BASE = RAIZ / "dados" / "base"

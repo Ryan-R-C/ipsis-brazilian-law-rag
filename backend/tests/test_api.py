@@ -19,9 +19,9 @@ from ipsis.api.serialization import VerificationSerializer
 from ipsis.config import Config
 from ipsis.domain import CitationState
 from ipsis.environment import Environment, InvalidConfiguration, load_environment
-from ipsis.validator.explicacoes import NOMES_DE_AVISO, NOMES_DE_ERRO
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import Validador
+from ipsis.validator.explanations import NOMES_DE_AVISO, NOMES_DE_ERRO
+from ipsis.validator.index import IndiceBase
+from ipsis.validator.validation import Validador
 from tests.conftest import ConsultaFalsa
 from tests.test_validador import BASE, F_ART1, F_ART2, _repo
 

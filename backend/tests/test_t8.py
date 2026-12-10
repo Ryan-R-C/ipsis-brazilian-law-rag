@@ -12,9 +12,9 @@ from ipsis.api.esquemas import CitacaoSaida
 from ipsis.config import Config
 from ipsis.domain import CitationState
 from ipsis.llm.judge import SCHEMA, LLMJudge
-from ipsis.validator.indice import IndiceBase
+from ipsis.validator.index import IndiceBase
 from ipsis.validator.t8 import aplicar_t8
-from ipsis.validator.validador import Validador
+from ipsis.validator.validation import Validador
 from tests.conftest import ConsultaFalsa
 from tests.test_validador import F_ART1, _repo
 

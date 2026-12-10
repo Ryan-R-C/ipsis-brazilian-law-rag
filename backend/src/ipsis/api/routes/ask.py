@@ -14,7 +14,7 @@ from ipsis.api.serialization import VerificationSerializer
 from ipsis.api.textos import ERRO_PERGUNTAR, PERGUNTAR_DESLIGADO
 from ipsis.privacy import log_failure
 from ipsis.rag.assistant import Checking, Event, Final, Regenerating, Result, TextDelta
-from ipsis.validator.indice import IndiceBase
+from ipsis.validator.index import IndiceBase
 
 log = logging.getLogger(__name__)
 

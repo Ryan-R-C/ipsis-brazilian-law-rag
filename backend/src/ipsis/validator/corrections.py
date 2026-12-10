@@ -4,7 +4,7 @@ kept in the result)."""
 from dataclasses import dataclass
 
 from ipsis.domain import CitationState, ErrorType, ValidationResult
-from ipsis.validator.explicacoes import Motivo
+from ipsis.validator.explanations import Motivo
 from ipsis.validator.outcomes import demote_correction
 
 

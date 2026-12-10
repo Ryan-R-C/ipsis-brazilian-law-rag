@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from ipsis.citations.writing import write_id
 from ipsis.domain import Citation, CitationState, ValidationResult, ValidationWarning
-from ipsis.validator.explicacoes import Motivo, explicar
+from ipsis.validator.explanations import Motivo, explicar
 
 
 def incomplete_out_of_base(citation: Citation, explanation: str) -> ValidationResult:

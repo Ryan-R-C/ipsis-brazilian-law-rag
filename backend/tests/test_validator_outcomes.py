@@ -14,7 +14,7 @@ from ipsis.domain import (
     ValidationResult,
     ValidationWarning,
 )
-from ipsis.validator.explicacoes import Motivo, explicar
+from ipsis.validator.explanations import Motivo, explicar
 from ipsis.validator.outcomes import demote_correction, incomplete_out_of_base
 
 CITATION = Citation(

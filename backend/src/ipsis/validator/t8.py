@@ -13,9 +13,9 @@ from typing import Any, Protocol
 from ipsis.config import Config
 from ipsis.domain import CitationState
 from ipsis.privacy import log_failure
-from ipsis.validator.aplicacao import TextoVerificado
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import frase_da_afirmacao
+from ipsis.validator.corrections import TextoVerificado
+from ipsis.validator.index import IndiceBase
+from ipsis.validator.validation import frase_da_afirmacao
 
 log = logging.getLogger(__name__)
 

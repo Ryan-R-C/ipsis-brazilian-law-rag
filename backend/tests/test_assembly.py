@@ -10,8 +10,8 @@ from ipsis.base.rn_statutes import REPEALED_STATUTES, RN_101_ORDER
 from ipsis.domain import CitationState, StatuteType
 from ipsis.environment import Environment, load_environment, prices_by_model
 from ipsis.llm import AnthropicClient
-from ipsis.validator.aplicacao import count_by_state
-from ipsis.validator.indice import IndiceBase
+from ipsis.validator.corrections import count_by_state
+from ipsis.validator.index import IndiceBase
 
 
 def test_rn101_order_lists_the_ten_statutes_in_force_in_table_order() -> None:

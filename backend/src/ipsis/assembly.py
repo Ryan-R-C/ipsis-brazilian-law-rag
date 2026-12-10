@@ -26,8 +26,8 @@ from ipsis.llm.client import Meter
 from ipsis.privacy import log_failure
 from ipsis.rag.assistant import Assistant
 from ipsis.rag.search import Embedder, FastembedEmbedder, HybridSearch
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import ConsultaNormas, Validador
+from ipsis.validator.index import IndiceBase
+from ipsis.validator.validation import ConsultaNormas, Validador
 
 log = logging.getLogger(__name__)
 

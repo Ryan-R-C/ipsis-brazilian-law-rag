@@ -160,7 +160,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 - **Limites da ferramenta:** linha de até 100 colunas, ruff com as regras do `pyproject.toml` e mypy estrito em `src/` e `avaliacao/`.
 - **Funções curtas.** Uma função com complexidade acima de 15 é dividida. Quando a regra tem passos numerados, cada passo vira uma função ou um método com o número na docstring. O ruff barra isso (C901, máximo 15).
 - **Módulo grande vira pacote** por responsabilidade, como o adaptador do Planalto (`ingestion/planalto_html/`: página, rótulos, anotações, metadados, tabelas, conversor e dispositivos).
-- **Textos ao usuário** ficam em `api/textos.py`, `validator/explicacoes.py` e `frontend/src/textos.ts`, nunca espalhados pelo código.
+- **Textos ao usuário** ficam em `api/textos.py`, `validator/explanations.py` e `frontend/src/textos.ts`, nunca espalhados pelo código.
 
 ### Testes
 

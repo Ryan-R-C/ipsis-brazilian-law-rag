@@ -30,8 +30,8 @@ from ipsis.config import Config
 from ipsis.llm import Message, Prices, Usage
 from ipsis.rag.assistant import Assistant
 from ipsis.rag.search import HybridSearch
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import Validador
+from ipsis.validator.index import IndiceBase
+from ipsis.validator.validation import Validador
 from tests.conftest import ConsultaFalsa
 from tests.test_validador import F_ART1, _repo
 

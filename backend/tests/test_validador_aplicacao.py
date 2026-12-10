@@ -14,10 +14,10 @@ from ipsis.domain import (
     ExtractionMethod,
     ValidationResult,
 )
-from ipsis.validator.aplicacao import aplicar_correcoes
-from ipsis.validator.explicacoes import Motivo, explicar
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import Validador
+from ipsis.validator.corrections import aplicar_correcoes
+from ipsis.validator.explanations import Motivo, explicar
+from ipsis.validator.index import IndiceBase
+from ipsis.validator.validation import Validador
 from tests.conftest import ConsultaFalsa
 from tests.test_validador import F_ART1, F_ART2, _repo
 

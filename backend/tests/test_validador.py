@@ -26,9 +26,9 @@ from ipsis.domain import (
     StatuteType,
     ValidationWarning,
 )
-from ipsis.validator.explicacoes import LIMITE, templates
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import Validador
+from ipsis.validator.explanations import LIMITE, templates
+from ipsis.validator.index import IndiceBase
+from ipsis.validator.validation import Validador
 from tests.conftest import ConsultaFalsa
 
 C = CitationState

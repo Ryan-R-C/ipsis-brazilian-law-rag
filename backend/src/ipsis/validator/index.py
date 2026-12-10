@@ -14,7 +14,7 @@ from datetime import date
 
 from ipsis.base.repository import BaseRepository, date_of_base
 from ipsis.domain import AmendmentBlock, Provision, ProvisionLevel, ProvisionStatus, Statute
-from ipsis.validator.comparacao import normalizar_peca, similaridade
+from ipsis.validator.comparison import normalizar_peca, similaridade
 
 _ARTICLE = re.compile(r"art(\d+)([A-Z]?)$")
 _WORD = re.compile(r"\w{4,}")

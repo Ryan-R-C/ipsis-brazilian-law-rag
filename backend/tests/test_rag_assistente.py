@@ -21,8 +21,8 @@ from ipsis.rag.assistant import (
     TextDelta,
 )
 from ipsis.rag.search import HybridSearch, article_text
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import Validador
+from ipsis.validator.index import IndiceBase
+from ipsis.validator.validation import Validador
 from tests.conftest import ConsultaFalsa
 from tests.test_validador import F_ART1, F_ART1_INC1, _repo
 

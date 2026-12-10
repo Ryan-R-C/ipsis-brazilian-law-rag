@@ -13,9 +13,9 @@ from ipsis.citations.normalization import normalize_citation
 from ipsis.citations.writing import write_id
 from ipsis.config import Config
 from ipsis.domain import CitationState, ErrorType
-from ipsis.validator.explicacoes import Motivo, explicar
-from ipsis.validator.indice import IndiceBase
-from ipsis.validator.validador import Validador
+from ipsis.validator.explanations import Motivo, explicar
+from ipsis.validator.index import IndiceBase
+from ipsis.validator.validation import Validador
 
 
 @pytest.fixture(scope="module")
