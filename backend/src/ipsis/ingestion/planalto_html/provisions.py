@@ -154,6 +154,7 @@ class ProvisionBuilder:
         for a in restorations:
             rule = next((r for r in rules if r.annotation.search(a.text)), None)
             if rule is None:
+                # The message keeps the table's old name: it is written into the report.
                 raise Refusal(
                     "redação restabelecida sem regra em RESTAURACOES: a página não diz que norma "
                     "deu a redação restaurada (RN-107)"

@@ -591,7 +591,7 @@ def test_rn105_planalto_paragrafo_de_continuacao_conferido(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Linha sem rótulo depois de um dispositivo que termina em ponto: só a tabela fechada
-    `SEM_ROTULO` a junta ao texto; fora dela, continua como epígrafe (fora da base)."""
+    `UNLABELED` a junta ao texto; fora dela, continua como epígrafe (fora da base)."""
     from ipsis.ingestion.planalto_html import tables  # where the tables live (setitem)
 
     monkeypatch.setitem(
@@ -646,7 +646,7 @@ def test_rn105_planalto_paragrafo_de_continuacao_conferido(
 
 def test_rn105_planalto_paragrafos_de_continuacao_na_base() -> None:
     """CC/1916 e CPC/1973: as linhas de continuação conferidas na página estão no texto (casos
-    da tabela `SEM_ROTULO`, sem texto de lei)."""
+    da tabela `UNLABELED`, sem texto de lei)."""
     relatorio = json.loads((DIR_BASE / "relatorio_ingestao.json").read_text())
     assert relatorio["CC_1916"]["linhas_fora_de_dispositivo"]["nota_de_retificacao"] == 3
     assert relatorio["CC_1916"]["linhas_fora_de_dispositivo"]["continuacao_sem_dono"] == 2

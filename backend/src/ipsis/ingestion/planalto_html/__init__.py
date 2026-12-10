@@ -22,7 +22,7 @@ Modules, by responsibility:
 - `tables`: the closed, named tables (`UNLABELED`, `LABEL_CORRECTIONS`,
   `ANNOTATION_CORRECTIONS`, `RESTORATIONS`);
 - `converter`: the line-by-line conversion into nodes;
-- `provisions`: from nodes to `Dispositivo`, and the report checks at the end.
+- `provisions`: from nodes to `Provision`, and the report checks at the end.
 """
 
 from ipsis.ingestion.planalto_html.annotations import (
