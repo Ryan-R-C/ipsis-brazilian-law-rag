@@ -1,1 +1,1 @@
-"""Extração (RN-2xx) e normalização (RN-3xx) de citações."""
+"""Citation extraction (RN-2xx) and normalization (RN-3xx)."""

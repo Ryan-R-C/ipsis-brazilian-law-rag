@@ -11,7 +11,7 @@ from datetime import date
 from ipsis.api.custo import ControleDeCusto
 from ipsis.api.limites import LimitePorIP
 from ipsis.api.reportes import Reportes
-from ipsis.citations.extracao import ExtratorLLM
+from ipsis.citations.extraction import LLMCitationExtractor
 from ipsis.clock import today_in_brazil
 from ipsis.environment import Environment
 from ipsis.rag.assistant import Assistant
@@ -28,7 +28,7 @@ class Contexto:
     limite_reportes: LimitePorIP | None = None
     assistente: Assistant | None = None  # Perguntar mode
     custo: ControleDeCusto | None = None  # RN-706
-    extrator: ExtratorLLM | None = None  # RN-201, in Verificar texto
+    extrator: LLMCitationExtractor | None = None  # RN-201, in Verificar texto
 
     def llm_disponivel(self) -> bool:
         """RN-706: with no ceiling set, or with the ceiling reached, no LLM."""

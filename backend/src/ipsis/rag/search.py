@@ -17,7 +17,7 @@ from typing import Protocol
 import numpy as np
 from numpy.typing import NDArray
 
-from ipsis.citations.texto import dobrar
+from ipsis.citations.text import fold
 from ipsis.domain import ProvisionStatus
 from ipsis.validator.indice import IndiceBase
 
@@ -51,7 +51,7 @@ def article_text(index: IndiceBase, article_id: str) -> str:
 
 
 def _words(text: str) -> list[str]:
-    return _WORD.findall(dobrar(text))
+    return _WORD.findall(fold(text))
 
 
 def _normalize(m: NDArray[np.floating]) -> NDArray[np.float32]:

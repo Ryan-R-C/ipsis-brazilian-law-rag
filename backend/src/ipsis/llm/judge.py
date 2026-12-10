@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, StrictStr, ValidationError
 
-from ipsis.citations.escrita import escrever_id
+from ipsis.citations.writing import write_id
 from ipsis.llm.client import TextModel
 
 SYSTEM = """\
@@ -61,7 +61,7 @@ class LLMJudge:
         the returned dict are evaluation data and stay as they are."""
         request = REQUEST.format(
             afirmacao=afirmacao,
-            dispositivo=escrever_id(dispositivo_id),
+            dispositivo=write_id(dispositivo_id),
             texto_oficial=texto_oficial,
         )
         raw = self.model.generate_json(SYSTEM, request, SCHEMA)

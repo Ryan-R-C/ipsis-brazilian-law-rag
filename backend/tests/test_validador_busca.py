@@ -8,8 +8,8 @@ from collections.abc import Sequence
 
 import pytest
 
-from ipsis.citations.escrita import escrever_id
-from ipsis.citations.extracao import CitacaoLLM
+from ipsis.citations.extraction import LLMCitation
+from ipsis.citations.writing import write_id
 from ipsis.config import Config
 from ipsis.domain import CitationState, ErrorType, ExtractionMethod
 from ipsis.validator.explicacoes import Motivo, explicar
@@ -35,11 +35,11 @@ class BuscaFalsa:
 
 
 class ExtratorFalso:
-    def __init__(self, resposta: list[CitacaoLLM]) -> None:
+    def __init__(self, resposta: list[LLMCitation]) -> None:
         self.resposta = resposta
         self.trechos: list[str] = []
 
-    def extrair(self, trecho: str) -> Sequence[CitacaoLLM]:
+    def extract(self, trecho: str) -> Sequence[LLMCitation]:
         self.trechos.append(trecho)
         return self.resposta
 
@@ -107,7 +107,7 @@ def test_rn405_busca_nao_roda_fora_de_divergente(indice: IndiceBase) -> None:
 def test_rn201_validar_texto_usa_o_extrator_llm(indice: IndiceBase) -> None:
     texto = "Conforme o primeiro artigo do CC, vale a regra."
     trecho = "primeiro artigo do CC"
-    llm = ExtratorFalso([CitacaoLLM(trecho, "CC", "art. 1", None)])
+    llm = ExtratorFalso([LLMCitation(trecho, "CC", "art. 1", None)])
     v = _validador(indice, None)
     assert [r.estado for r in v.validar_texto(texto)] == [C.REFERENCIA_GENERICA]
     (r,) = v.validar_texto(texto, extrator_llm=llm)
@@ -124,13 +124,13 @@ def test_rn503_citacao_do_llm_que_seria_corrigida_vira_divergente(indice: Indice
     from tests.test_validador import F_ART2
 
     texto = f"Conforme o primeiro artigo do CC, “{F_ART2}”."
-    llm = ExtratorFalso([CitacaoLLM("primeiro artigo do CC", "CC", "art. 1", F_ART2)])
+    llm = ExtratorFalso([LLMCitation("primeiro artigo do CC", "CC", "art. 1", F_ART2)])
     v = _validador(indice, None).verificar_texto(texto, extrator_llm=llm)
     (r,) = v.resultados
     assert (r.estado, r.correcao, r.dispositivo_id) == (C.DIVERGENTE, None, None)
     assert r.erros == (ErrorType.T3,) and r.candidatos == ("CC:art2",)
     assert "LLM" in r.explicacao and len(r.explicacao) <= 200
-    assert r.explicacao == explicar(Motivo.CORRECAO_LLM, novo=escrever_id("CC:art2"))
+    assert r.explicacao == explicar(Motivo.CORRECAO_LLM, novo=write_id("CC:art2"))
     assert v.texto_corrigido == texto
 
 
@@ -140,7 +140,7 @@ def test_rn503_t5_do_llm_tambem_nao_corrige(indice: IndiceBase) -> None:
     palavras = F_ART1.split()
     alterado = " ".join(palavras[:5] + palavras[6:])
     texto = f"Conforme o primeiro artigo do CC, “{alterado}”."
-    llm = ExtratorFalso([CitacaoLLM("primeiro artigo do CC", "CC", "art. 1", alterado)])
+    llm = ExtratorFalso([LLMCitation("primeiro artigo do CC", "CC", "art. 1", alterado)])
     (r,) = _validador(indice, None).validar_texto(texto, extrator_llm=llm)
     assert (r.estado, r.correcao) == (C.DIVERGENTE, None)
     assert ErrorType.T5 in r.erros and r.candidatos == ("CC:art1",)

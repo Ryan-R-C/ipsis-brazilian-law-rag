@@ -8,19 +8,19 @@ from datetime import date
 
 import pytest
 
-from ipsis.citations.extracao import CitacaoLLM, extrair, extrair_por_regra
-from ipsis.citations.normalizacao import normalizar
+from ipsis.citations.extraction import LLMCitation, extract_by_rule, extract_citations
+from ipsis.citations.normalization import normalize_citation
 from ipsis.domain import Citation, CitationType, ExtractionMethod
 
 TODAY = date(2026, 12, 1)
 
 
 def ids(text: str, **kw: int) -> list[str | None]:
-    return [normalizar(c, hoje=TODAY).dispositivo_id for c in extrair_por_regra(text, **kw)]
+    return [normalize_citation(c, today=TODAY).provision_id for c in extract_by_rule(text, **kw)]
 
 
 def single(text: str) -> Citation:
-    (c,) = extrair_por_regra(text)
+    (c,) = extract_by_rule(text)
     return c
 
 
@@ -102,7 +102,7 @@ def test_rn202_added_article() -> None:
 
 def test_rn202_rn203_list_becomes_one_citation_per_provision() -> None:
     text = "Veja os arts. 186 e 187 do CC."
-    cits = extrair_por_regra(text)
+    cits = extract_by_rule(text)
     assert [c.trecho for c in cits] == ["arts. 186 e 187 do CC"] * 2
     assert ids(text) == ["CC:art186", "CC:art187"]
     assert ids("Veja os arts. 186, 187 e 188 do CC.") == ["CC:art186", "CC:art187", "CC:art188"]
@@ -122,8 +122,8 @@ def test_rn202_rn203_range() -> None:
 
 
 def test_rn203_range_above_maximum_only_ends() -> None:
-    assert ids("Veja os arts. 1º a 30 do CC.", max_intervalo=20) == ["CC:art1", "CC:art30"]
-    assert len(ids("Veja os arts. 1º a 20 do CC.", max_intervalo=20)) == 20
+    assert ids("Veja os arts. 1º a 30 do CC.", max_range=20) == ["CC:art1", "CC:art30"]
+    assert len(ids("Veja os arts. 1º a 20 do CC.", max_range=20)) == 20
     assert ids("Veja os arts. 1.071-A a 1.071-C do CC.") == ["CC:art1071A", "CC:art1071C"]
 
 
@@ -168,8 +168,8 @@ def test_rn204_inherits_the_last_statute_of_the_paragraph() -> None:
 def test_rn204_no_statute_in_the_paragraph_stays_without_statute() -> None:
     c = single("A questão está no art. 1.832.")
     assert c.diploma_escrito is None
-    n = normalizar(c, hoje=TODAY)
-    assert (n.diploma_id, n.caminho) == (None, "art1832")
+    n = normalize_citation(c, today=TODAY)
+    assert (n.statute_id, n.path) == (None, "art1832")
 
 
 def test_rn204_paragraph_ends_at_the_line_break() -> None:
@@ -183,10 +183,10 @@ def test_rn204_loose_lowercase_constituicao_does_not_count() -> None:
 
 
 def test_rn204_statute_outside_the_dictionary_is_also_inherited() -> None:
-    cits = extrair_por_regra("Veja o art. 5º do Decreto nº 9.580/2018. O art. 6º também.")
-    norms = [normalizar(c, hoje=TODAY) for c in cits]
-    assert [n.apelido_desconhecido for n in norms] == [True, True]
-    assert [n.caminho for n in norms] == ["art5", "art6"]
+    cits = extract_by_rule("Veja o art. 5º do Decreto nº 9.580/2018. O art. 6º também.")
+    norms = [normalize_citation(c, today=TODAY) for c in cits]
+    assert [n.unknown_alias for n in norms] == [True, True]
+    assert [n.path for n in norms] == ["art5", "art6"]
 
 
 def test_rn204_anaphora_inherits() -> None:
@@ -213,12 +213,12 @@ def test_rn206_quotes_in_another_sentence_do_not_count() -> None:
 
 
 def test_rn206_quotes_between_two_citations_have_no_owner() -> None:
-    cits = extrair_por_regra("O art. 186 do CC diz “frase qualquer” e o art. 187 do CC também.")
+    cits = extract_by_rule("O art. 186 do CC diz “frase qualquer” e o art. 187 do CC também.")
     assert [c.texto_citado for c in cits] == [None, None]
 
 
 def test_rn206_list_gets_no_quoted_text() -> None:
-    cits = extrair_por_regra("Os arts. 186 e 187 do CC dizem “frase qualquer”.")
+    cits = extract_by_rule("Os arts. 186 e 187 do CC dizem “frase qualquer”.")
     assert [c.texto_citado for c in cits] == [None, None]
 
 
@@ -237,7 +237,7 @@ def test_rn207_generic_reference() -> None:
         "Código Civil",
         None,
     )
-    assert extrair_por_regra("conforme o código civil, nada.") == []
+    assert extract_by_rule("conforme o código civil, nada.") == []
 
 
 # RN-201 and RN-208: LLM only on what the rules did not recognize; a failure does not block.
@@ -249,7 +249,7 @@ class FakeExtractor:
         self.response = response
         self.error = error
 
-    def extrair(self, trecho: str) -> Sequence[CitacaoLLM]:
+    def extract(self, trecho: str) -> Sequence[LLMCitation]:
         self.spans.append(trecho)
         if self.error:
             raise RuntimeError("provider failure")
@@ -259,23 +259,23 @@ class FakeExtractor:
 def test_rn201_llm_only_gets_sentence_with_unrecognized_hint() -> None:
     llm = FakeExtractor(response=[])
     text = "Aplica-se o art. 186 do CC. Veja a lei de licitações. Nada mais."
-    r = extrair(text, extrator_llm=llm)
+    r = extract_citations(text, llm_extractor=llm)
     assert llm.spans == ["Veja a lei de licitações."]
-    assert [c.trecho for c in r.citacoes] == ["art. 186 do CC"]
+    assert [c.trecho for c in r.citations] == ["art. 186 do CC"]
 
 
 def test_rn201_llm_citation_records_method() -> None:
     llm = FakeExtractor(
-        response=[CitacaoLLM("artigo quinto da CF", "CF", "art. 5º", None)],
+        response=[LLMCitation("artigo quinto da CF", "CF", "art. 5º", None)],
     )
-    r = extrair("O artigo quinto da CF diz isso.", extrator_llm=llm)
-    (c,) = r.citacoes
+    r = extract_citations("O artigo quinto da CF diz isso.", llm_extractor=llm)
+    (c,) = r.citations
     assert (c.trecho, c.metodo_extracao, c.inicio) == (
         "artigo quinto da CF",
         ExtractionMethod.LLM,
         2,
     )
-    assert normalizar(c, hoje=TODAY).dispositivo_id == "CF:art5"
+    assert normalize_citation(c, today=TODAY).provision_id == "CF:art5"
 
 
 @pytest.mark.parametrize(
@@ -283,22 +283,22 @@ def test_rn201_llm_citation_records_method() -> None:
     [
         FakeExtractor(error=True),
         FakeExtractor(response="não é lista"),
-        FakeExtractor(response=[CitacaoLLM("trecho ausente", "CF", "art. 5º", None)]),
-        FakeExtractor(response=[CitacaoLLM("artigo quinto da CF", "CF", "quinto", None)]),
+        FakeExtractor(response=[LLMCitation("trecho ausente", "CF", "art. 5º", None)]),
+        FakeExtractor(response=[LLMCitation("artigo quinto da CF", "CF", "quinto", None)]),
     ],
 )
 def test_rn208_llm_failure_does_not_block_the_rules(llm: FakeExtractor) -> None:
     text = "O art. 186 do CC vale. O artigo quinto da CF diz isso."
-    r = extrair(text, extrator_llm=llm)
+    r = extract_citations(text, llm_extractor=llm)
     # The generic "CF" is found by rule; the "artigo quinto" would be left to the LLM.
-    assert [c.trecho for c in r.citacoes] == ["art. 186 do CC", "CF"]
-    assert r.falhas_llm == 1
+    assert [c.trecho for c in r.citations] == ["art. 186 do CC", "CF"]
+    assert r.llm_failures == 1
 
 
 def test_rn208_without_llm_extractor_only_rules() -> None:
-    r = extrair("O artigo quinto da CF diz isso.")
-    assert [c.tipo for c in r.citacoes] == [CitationType.GENERIC]
-    assert (r.falhas_llm, r.trechos_sem_llm) == (0, 1)
+    r = extract_citations("O artigo quinto da CF diz isso.")
+    assert [c.tipo for c in r.citations] == [CitationType.GENERIC]
+    assert (r.llm_failures, r.spans_without_llm) == (0, 1)
 
 
 # Review findings (revisor-rn): each would take the citation to the wrong statute or text.
@@ -324,10 +324,10 @@ def test_rn110_lowercase_cf_abbreviation_is_not_the_cf() -> None:
     ],
 )
 def test_rn301_qualifier_or_name_outside_the_dictionary_does_not_resolve(text: str) -> None:
-    specific = [c for c in extrair_por_regra(text) if c.tipo is CitationType.SPECIFIC]
+    specific = [c for c in extract_by_rule(text) if c.tipo is CitationType.SPECIFIC]
     (c,) = specific
-    n = normalizar(c, hoje=TODAY)
-    assert (n.diploma_id, n.apelido_desconhecido) == (None, True), c.diploma_escrito
+    n = normalize_citation(c, today=TODAY)
+    assert (n.statute_id, n.unknown_alias) == (None, True), c.diploma_escrito
 
 
 def test_rn206_quotes_of_another_sentence_do_not_count() -> None:
@@ -346,14 +346,17 @@ def test_rn203_list_with_singular_article_and_statute() -> None:
 
 
 def test_rn301_norm_name_does_not_cross_the_sentence() -> None:
-    cits = extrair_por_regra("O art. 1º da Lei 8.078. O CC, art. 186, diz.")
+    cits = extract_by_rule("O art. 1º da Lei 8.078. O CC, art. 186, diz.")
     assert [c.diploma_escrito for c in cits] == ["Lei 8.078", "CC"]
-    assert [normalizar(c, hoje=TODAY).dispositivo_id for c in cits] == ["CDC:art1", "CC:art186"]
+    assert [normalize_citation(c, today=TODAY).provision_id for c in cits] == [
+        "CDC:art1",
+        "CC:art186",
+    ]
 
 
 def test_rn302_suffix_only_attached_to_the_hyphen() -> None:
-    c = extrair_por_regra("O art. 5º - a CF garante.")[0]
-    assert normalizar(c, hoje=TODAY).caminho == "art5"
+    c = extract_by_rule("O art. 5º - a CF garante.")[0]
+    assert normalize_citation(c, today=TODAY).path == "art5"
 
 
 @pytest.mark.parametrize(
@@ -375,11 +378,11 @@ def test_rn302_suffix_only_attached_to_the_hyphen() -> None:
 def test_rn302_chained_suffix_is_not_cut(text: str, written: str | None) -> None:
     """RN-302 v1.6: "-M-A" has no ID in RN-303; the citation stays whole and without a canonical
     ID."""
-    *_, c = extrair_por_regra(text)
+    *_, c = extract_by_rule(text)
     assert written is None or c.dispositivo_escrito == written
-    n = normalizar(c, hoje=TODAY)
-    assert n.sufixo_encadeado and n.caminho is None and n.dispositivo_id is None
-    assert n.diploma_id in {"CP", "CF"}
+    n = normalize_citation(c, today=TODAY)
+    assert n.chained_suffix and n.path is None and n.provision_id is None
+    assert n.statute_id in {"CP", "CF"}
 
 
 def test_rn302_dash_and_space_in_simple_suffix() -> None:
@@ -390,25 +393,25 @@ def test_rn302_dash_and_space_in_simple_suffix() -> None:
 
 
 def test_rn302_chained_suffix_in_list_marks_only_the_item() -> None:
-    cits = extrair_por_regra("Os arts. 359-M-A e 359-L do CP dizem.")
-    norms = [normalizar(c, hoje=TODAY) for c in cits]
-    assert [n.sufixo_encadeado for n in norms] == [True, False]
-    assert norms[1].dispositivo_id == "CP:art359L"
+    cits = extract_by_rule("Os arts. 359-M-A e 359-L do CP dizem.")
+    norms = [normalize_citation(c, today=TODAY) for c in cits]
+    assert [n.chained_suffix for n in norms] == [True, False]
+    assert norms[1].provision_id == "CP:art359L"
 
 
 def test_rn206_llm_quoted_text_must_be_quoted_in_the_sentence() -> None:
     text = "O artigo quinto da CF diz “frase entre aspas”."
     good = FakeExtractor(
-        response=[CitacaoLLM("artigo quinto da CF", "CF", "art. 5º", "frase entre aspas")]
+        response=[LLMCitation("artigo quinto da CF", "CF", "art. 5º", "frase entre aspas")]
     )
-    (c,) = extrair(text, extrator_llm=good).citacoes
+    (c,) = extract_citations(text, llm_extractor=good).citations
     assert c.texto_citado == "frase entre aspas"
     for bad in (
-        CitacaoLLM("artigo quinto da CF", "CF", "art. 5º", "frase completada pelo modelo"),
-        CitacaoLLM("artigo quinto da CF", "CC", "art. 5º", None),
+        LLMCitation("artigo quinto da CF", "CF", "art. 5º", "frase completada pelo modelo"),
+        LLMCitation("artigo quinto da CF", "CC", "art. 5º", None),
     ):
-        r = extrair(text, extrator_llm=FakeExtractor(response=[bad]))
-        assert r.falhas_llm == 1
+        r = extract_citations(text, llm_extractor=FakeExtractor(response=[bad]))
+        assert r.llm_failures == 1
 
 
 def test_rn701_llm_failure_does_not_go_to_the_log_with_text(
@@ -417,10 +420,10 @@ def test_rn701_llm_failure_does_not_go_to_the_log_with_text(
     text = "O artigo quinto da CF diz isso."
 
     class Leaker:
-        def extrair(self, trecho: str) -> Sequence[CitacaoLLM]:
+        def extract(self, trecho: str) -> Sequence[LLMCitation]:
             raise RuntimeError(trecho)
 
-    extrair(text, extrator_llm=Leaker())
+    extract_citations(text, llm_extractor=Leaker())
     assert caplog.records and all("quinto" not in r.getMessage() for r in caplog.records)
 
 
@@ -429,7 +432,7 @@ def test_rn203_plural_articles_with_subdivision_and_loose_number() -> None:
     numbers before the statute. The loose numbers are more articles of the list (stage 6
     decision)."""
     text = "Ver arts. 5º, § 2º e 6º da CF."
-    cits = extrair_por_regra(text)
+    cits = extract_by_rule(text)
     assert [c.trecho for c in cits] == ["arts. 5º, § 2º e 6º da CF"] * 2
     assert [c.tipo for c in cits] == [CitationType.SPECIFIC] * 2
     assert ids(text) == ["CF:art5.par2", "CF:art6"]
@@ -460,11 +463,11 @@ def test_rn206_extraction_keeps_the_quoted_text_position() -> None:
 def test_rn206_llm_quoted_text_with_position() -> None:
     text = "O artigo quinto da CF diz “frase qualquer”."
     llm = FakeExtractor(
-        response=[CitacaoLLM("artigo quinto da CF", "CF", "art. 5º", "frase qualquer")]
+        response=[LLMCitation("artigo quinto da CF", "CF", "art. 5º", "frase qualquer")]
     )
     (c,) = [
         c
-        for c in extrair(text, extrator_llm=llm).citacoes
+        for c in extract_citations(text, llm_extractor=llm).citations
         if c.metodo_extracao is ExtractionMethod.LLM
     ]
     assert c.inicio_texto_citado is not None and c.fim_texto_citado is not None
@@ -473,7 +476,7 @@ def test_rn206_llm_quoted_text_with_position() -> None:
 
 def test_rn206_mixed_list_with_statute_before_gets_no_quoted_text() -> None:
     """Stage 6 review finding: the loose item became a simple citation and took the quotes."""
-    cits = extrair_por_regra(
+    cits = extract_by_rule(
         "Na forma do CC, arts. 5º, parágrafo único e 6º do CC, “frase qualquer”."
     )
     specific = [c for c in cits if c.tipo is CitationType.SPECIFIC]
@@ -522,11 +525,11 @@ def test_rn203_loose_number_with_thousands_or_suffix_but_not_year() -> None:
 def test_rn208_llm_provision_with_the_span_numbers_is_accepted(
     sentence: str, span: str, provision: str
 ) -> None:
-    llm = FakeExtractor(response=[CitacaoLLM(span, None, provision, None)])
-    r = extrair(sentence, extrator_llm=llm)
-    assert r.falhas_llm == 0
+    llm = FakeExtractor(response=[LLMCitation(span, None, provision, None)])
+    r = extract_citations(sentence, llm_extractor=llm)
+    assert r.llm_failures == 0
     assert [
-        c.dispositivo_escrito for c in r.citacoes if c.metodo_extracao is ExtractionMethod.LLM
+        c.dispositivo_escrito for c in r.citations if c.metodo_extracao is ExtractionMethod.LLM
     ] == [provision]
 
 
@@ -544,8 +547,8 @@ def test_rn208_llm_provision_outside_the_span_ignores_the_sentence(
     span: str, provision: str
 ) -> None:
     sentence = f"Antes. Conforme o {span}, vale. Depois."
-    r = extrair(
-        sentence, extrator_llm=FakeExtractor(response=[CitacaoLLM(span, "CC", provision, None)])
+    r = extract_citations(
+        sentence, llm_extractor=FakeExtractor(response=[LLMCitation(span, "CC", provision, None)])
     )
-    assert r.falhas_llm == 1
-    assert all(c.metodo_extracao is ExtractionMethod.RULE for c in r.citacoes)
+    assert r.llm_failures == 1
+    assert all(c.metodo_extracao is ExtractionMethod.RULE for c in r.citations)
