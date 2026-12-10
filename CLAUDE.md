@@ -140,7 +140,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 - **Valores do domínio** são `@dataclass(frozen=True, slots=True)`. Uma mudança gera cópia com `dataclasses.replace`, nunca mutação.
 - **Pydantic só nas bordas:** os esquemas da API (`api/esquemas.py`) e a validação estrita da saída do LLM. Uma saída fora do formato descarta o trecho (RN-208).
 - **Tipos do frontend:** gerados do OpenAPI da API (`npm run gen:api` grava `frontend/openapi.json` e `src/api.gen.ts`); `frontend/src/api.ts` os reexporta. Mudou `api/esquemas.py` ou uma rota, rode `gen:api` no mesmo commit; o CI confere.
-- **Casos específicos de uma fonte** entram em tabelas fechadas e nomeadas, como `SEM_ROTULO`, `CORRECOES_DE_ROTULO`, `CORRECOES_DE_ANOTACAO` e `RESTAURACOES`.
+- **Casos específicos de uma fonte** entram em tabelas fechadas e nomeadas, como `UNLABELED`, `LABEL_CORRECTIONS`, `ANNOTATION_CORRECTIONS` e `RESTORATIONS` (em `ingestion/planalto_html/tables.py`).
   - Cada entrada tem um comentário com a origem e a decisão.
   - O adaptador recusa o que não reconhece, e isso vira erro no relatório da ingestão. Nunca adivinhe.
 - **Constantes que não são parâmetro das RN** ficam no topo do módulo, com um comentário do motivo. Os parâmetros das RN vêm de `config.py`.

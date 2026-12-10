@@ -4,10 +4,10 @@ import re
 from datetime import date
 
 from ipsis.domain import StatuteType
-from ipsis.ingestion.catalog import EntradaCatalogo
-from ipsis.ingestion.common import MetadadosDivergentes, MetadadosFonte
+from ipsis.ingestion.catalog import CatalogEntry
+from ipsis.ingestion.common import DivergentMetadata, SourceMetadata
 from ipsis.ingestion.planalto_html.annotations import MONTHS
-from ipsis.ingestion.planalto_html.page import Linha
+from ipsis.ingestion.planalto_html.page import Line
 
 _URN_TYPES = {
     "constituicao": StatuteType.CONSTITUTION,
@@ -28,30 +28,30 @@ _HEADING_TYPES = {
 }
 
 
-def metadados_normas(bruto: dict[str, object]) -> MetadadosFonte:
+def normas_metadata(raw: dict[str, object]) -> SourceMetadata:
     """RN-103: URN, type, number, date and status from the normas.leg.br metadata.
 
     The type comes from the URN segment: for the repealed ones, the source has
     `legislationType` as text ("Lei Ordinária"), not as the type URN.
     """
-    urn = str(bruto["legislationIdentifier"])
+    urn = str(raw["legislationIdentifier"])
     m = re.match(r"^urn:lex:br:federal:([a-z.]+):(\d{4}-\d{2}-\d{2});(\d+)$", urn)
     if not m:
-        raise MetadadosDivergentes(f"URN fora do padrão esperado: {urn!r}")
+        raise DivergentMetadata(f"URN fora do padrão esperado: {urn!r}")
     statute_type = _URN_TYPES.get(m.group(1))
-    return MetadadosFonte(
+    return SourceMetadata(
         urn=urn,
-        tipo=statute_type,
-        numero=int(m.group(3)) if statute_type is not StatuteType.CONSTITUTION else None,
-        data=date.fromisoformat(str(bruto["legislationDate"])),
-        revogado=bruto.get("legislationLegalForce") == "NotInForce",
-        nome=str(bruto.get("headline") or bruto.get("name") or ""),
+        type=statute_type,
+        number=int(m.group(3)) if statute_type is not StatuteType.CONSTITUTION else None,
+        enacted_on=date.fromisoformat(str(raw["legislationDate"])),
+        repealed=raw.get("legislationLegalForce") == "NotInForce",
+        name=str(raw.get("headline") or raw.get("name") or ""),
     )
 
 
-def conferir_epigrafe(linhas: list[Linha], entrada: EntradaCatalogo) -> None:
+def check_heading(lines: list[Line], entry: CatalogEntry) -> None:
     """RN-103: the page heading ("LEI Nº …, DE … DE … DE …") matches the catalog."""
-    for line in linhas[:80]:
+    for line in lines[:80]:
         m = _HEADING.match(line.completo)
         if not m:
             continue
@@ -62,13 +62,13 @@ def conferir_epigrafe(linhas: list[Linha], entrada: EntradaCatalogo) -> None:
         differences = [
             f"{c}: catálogo={e!r}, epígrafe={o!r}"
             for c, e, o in (
-                ("tipo", entrada.tipo, statute_type),
-                ("numero", entrada.numero, number),
-                ("data", entrada.data, statute_date),
+                ("tipo", entry.type, statute_type),
+                ("numero", entry.number, number),
+                ("data", entry.enacted_on, statute_date),
             )
             if e != o
         ]
         if differences:
-            raise MetadadosDivergentes(f"{entrada.id}: " + "; ".join(differences))
+            raise DivergentMetadata(f"{entry.id}: " + "; ".join(differences))
         return
-    raise MetadadosDivergentes(f"{entrada.id}: epígrafe não encontrada na página")
+    raise DivergentMetadata(f"{entry.id}: epígrafe não encontrada na página")

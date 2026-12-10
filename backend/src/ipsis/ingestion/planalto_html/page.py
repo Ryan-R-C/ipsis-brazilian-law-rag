@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from html.parser import HTMLParser
 
-CODIFICACAO = "cp1252"
+ENCODING = "cp1252"
 
 # Tags that end a line.
 _BREAKS = {
@@ -36,26 +36,26 @@ _IGNORED = {"script", "style", "title", "head"}
 
 
 @dataclass(frozen=True, slots=True)
-class Linha:
+class Line:
     """A line of the page, in pieces marked as struck through or not."""
 
-    trechos: tuple[tuple[str, bool], ...]
+    pieces: tuple[tuple[str, bool], ...]
 
     @staticmethod
     def _join(parts: Iterator[str]) -> str:
         return re.sub(r"\s+", " ", "".join(parts)).strip()
 
     @property
-    def vivo(self) -> str:
-        return self._join(t for t, struck in self.trechos if not struck)
+    def live(self) -> str:
+        return self._join(t for t, struck in self.pieces if not struck)
 
     @property
-    def riscado(self) -> str:
-        return self._join(t for t, struck in self.trechos if struck)
+    def struck(self) -> str:
+        return self._join(t for t, struck in self.pieces if struck)
 
     @property
     def completo(self) -> str:
-        return self._join(t for t, _ in self.trechos)
+        return self._join(t for t, _ in self.pieces)
 
 
 class _Tokenizer(HTMLParser):
@@ -67,14 +67,14 @@ class _Tokenizer(HTMLParser):
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.lines: list[Linha] = []
+        self.lines: list[Line] = []
         self._stack: list[tuple[str, bool]] = []
         self._current: list[tuple[str, bool]] = []
         self._ignoring = 0
 
     def break_line(self) -> None:
         if self._current:
-            self.lines.append(Linha(tuple(self._current)))
+            self.lines.append(Line(tuple(self._current)))
             self._current = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -109,21 +109,21 @@ class _Tokenizer(HTMLParser):
         self._current.append((data, any(struck for _, struck in self._stack)))
 
 
-def decodificar(conteudo: bytes) -> str:
+def decode(content: bytes) -> str:
     """The page declares no charset; Planalto uses windows-1252. An invalid byte is an error."""
-    return conteudo.decode(CODIFICACAO, errors="strict")
+    return content.decode(ENCODING, errors="strict")
 
 
-def linhas_da_pagina(texto_html: str) -> list[Linha]:
+def page_lines(html_text: str) -> list[Line]:
     tokenizer = _Tokenizer()
-    tokenizer.feed(texto_html)
+    tokenizer.feed(html_text)
     tokenizer.close()
     tokenizer.break_line()
     return [line for line in tokenizer.lines if line.completo]
 
 
-def limpar(texto: str) -> str:
+def clean(text: str) -> str:
     """Normalized spaces; no space before punctuation (it comes from the page layout)."""
-    t = re.sub(r"\s+", " ", texto).strip()
+    t = re.sub(r"\s+", " ", text).strip()
     t = re.sub(r"\s+([,.;:)])", r"\1", t)
     return re.sub(r"([(])\s+", r"\1", t)

@@ -18,15 +18,15 @@ from ipsis.domain import (
     Statute,
     StatuteType,
 )
-from ipsis.ingestion.catalog import CATALOGO
+from ipsis.ingestion.catalog import CATALOG
 from ipsis.ingestion.collection import (
-    CacheInvalido,
-    Coleta,
-    baixar,
-    metadados_do_cache,
+    FetchedSource,
+    InvalidCache,
+    cache_metadata_path,
+    download,
 )
-from ipsis.ingestion.common import MetadadosDivergentes
-from ipsis.ingestion.pipeline import IngestaoComErros, ingerir
+from ipsis.ingestion.common import DivergentMetadata
+from ipsis.ingestion.pipeline import IngestionWithErrors, ingest
 from ipsis.official_sources import UnofficialSource, require_official_source
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -204,11 +204,11 @@ def test_repositorio_em_arquivo_reabre(dir_base: Path, tmp_path: Path) -> None:
 
 
 def _baixador_falso(conteudo: bytes) -> Any:
-    def baixar(url: str, cache: Path, *, usar_cache: bool = False) -> Coleta:
+    def download(url: str, cache: Path, *, use_cache: bool = False) -> FetchedSource:
         require_official_source(url)
-        return Coleta(url, conteudo, date(2026, 11, 30), "a" * 64)
+        return FetchedSource(url, conteudo, date(2026, 11, 30), "a" * 64)
 
-    return baixar
+    return download
 
 
 def _recorte() -> bytes:
@@ -217,23 +217,23 @@ def _recorte() -> bytes:
 
 def test_rn104_rn109_ingestao_grava_diploma_com_fonte(tmp_path: Path) -> None:
     conteudo = _recorte()
-    relatorio = ingerir(CATALOGO["CC"], tmp_path, tmp_path / "cache", _baixador_falso(conteudo))
+    relatorio = ingest(CATALOG["CC"], tmp_path, tmp_path / "cache", _baixador_falso(conteudo))
     (diploma,) = read_statutes(tmp_path)
     assert diploma.id == "CC"
-    assert diploma.source and diploma.url == CATALOGO["CC"].url
+    assert diploma.source and diploma.url == CATALOG["CC"].url
     assert diploma.collected_on == date(2026, 11, 30)
     assert diploma.source_hash == "a" * 64
     assert diploma.urn == json.loads(conteudo)["legislationIdentifier"]
     assert diploma.name == "Código Civil"
-    assert relatorio.total_dispositivos == len(read_provisions(tmp_path, "CC")) > 0
+    assert relatorio.total_provisions == len(read_provisions(tmp_path, "CC")) > 0
 
 
 def test_rn103_ingestao_com_metadados_divergentes_nao_grava(tmp_path: Path) -> None:
     bruto = json.loads(_recorte())
     bruto["legislationDate"] = "1999-01-01"
     conteudo = json.dumps(bruto).encode()
-    with pytest.raises(MetadadosDivergentes):
-        ingerir(CATALOGO["CC"], tmp_path, tmp_path / "cache", _baixador_falso(conteudo))
+    with pytest.raises(DivergentMetadata):
+        ingest(CATALOG["CC"], tmp_path, tmp_path / "cache", _baixador_falso(conteudo))
     assert not (tmp_path / "diplomas.json").exists()
 
 
@@ -257,18 +257,18 @@ def test_rn105_ingestao_com_erros_no_relatorio_nao_grava_base(tmp_path: Path) ->
             ],
         }
     )
-    with pytest.raises(IngestaoComErros) as exc:
-        ingerir(
-            CATALOGO["CC"],
+    with pytest.raises(IngestionWithErrors) as exc:
+        ingest(
+            CATALOG["CC"],
             tmp_path,
             tmp_path / "cache",
             _baixador_falso(json.dumps(bruto).encode()),
         )
-    assert exc.value.relatorio.erros
+    assert exc.value.report.errors
     assert not (tmp_path / "CC.jsonl").exists()
     assert not (tmp_path / "diplomas.json").exists()
     relatorio = json.loads((tmp_path / "relatorio_ingestao.json").read_text(encoding="utf-8"))
-    assert relatorio["CC"]["erros"] == exc.value.relatorio.erros
+    assert relatorio["CC"]["erros"] == exc.value.report.errors
     assert relatorio["CC"]["hash_fonte"] == "a" * 64  # identifica a coleta do relatório
     assert relatorio["CC"]["data_coleta"] == "2026-11-30"
 
@@ -287,20 +287,20 @@ def test_rn104_coleta_grava_cache_com_data_e_url(
     monkeypatch.setattr("ipsis.ingestion.collection.httpx.get", lambda *a, **k: _Resposta())
     url = "https://normas.leg.br/api/x"
     cache = tmp_path / "X.json"
-    c = baixar(url, cache, hoje=date(2026, 11, 30))
+    c = download(url, cache, today=date(2026, 11, 30))
     assert cache.read_bytes() == b"conteudo sintetico"
-    reaproveitada = baixar(url, cache, usar_cache=True)
+    reaproveitada = download(url, cache, use_cache=True)
     assert reaproveitada == c
     cache.touch()  # mexer no arquivo não muda a data da coleta
-    assert baixar(url, cache, usar_cache=True).data_coleta == date(2026, 11, 30)
+    assert download(url, cache, use_cache=True).collected_on == date(2026, 11, 30)
 
 
 def test_rn104_cache_sem_metadados_ou_de_outra_url_falha(tmp_path: Path) -> None:
     cache = tmp_path / "X.json"
     cache.write_bytes(b"conteudo sintetico")
-    with pytest.raises(CacheInvalido):
-        baixar("https://normas.leg.br/api/x", cache, usar_cache=True)
-    metadados_do_cache(cache).write_text(
+    with pytest.raises(InvalidCache):
+        download("https://normas.leg.br/api/x", cache, use_cache=True)
+    cache_metadata_path(cache).write_text(
         json.dumps(
             {
                 "url": "https://normas.leg.br/api/outra",
@@ -310,5 +310,5 @@ def test_rn104_cache_sem_metadados_ou_de_outra_url_falha(tmp_path: Path) -> None
         ),
         encoding="utf-8",
     )
-    with pytest.raises(CacheInvalido):
-        baixar("https://normas.leg.br/api/x", cache, usar_cache=True)
+    with pytest.raises(InvalidCache):
+        download("https://normas.leg.br/api/x", cache, use_cache=True)

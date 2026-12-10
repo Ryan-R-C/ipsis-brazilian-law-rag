@@ -16,21 +16,21 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from ipsis.domain import AmendmentBlock, ProvisionLevel, ProvisionStatus
-from ipsis.ingestion.catalog import EntradaCatalogo
+from ipsis.ingestion.catalog import CatalogEntry
 from ipsis.ingestion.common import (
-    MetadadosFonte,
-    RelatorioIngestao,
-    ResultadoConversao,
-    romano_para_int,
+    ConversionResult,
+    IngestionReport,
+    SourceMetadata,
+    roman_to_int,
 )
 from ipsis.ingestion.planalto_html.annotations import (
     REPEALED_MARK,
     SUSPECT_ANNOTATION,
     VETOED_MARK,
-    Anotacao,
-    DatasLexml,
+    Annotation,
+    LexmlDates,
     annotation_kind,
-    ler_anotacoes,
+    read_annotations,
 )
 from ipsis.ingestion.planalto_html.labels import (
     DOUBLE_SUFFIX,
@@ -38,18 +38,18 @@ from ipsis.ingestion.planalto_html.labels import (
     PARENTS,
     RANK,
     ROMAN_WITH_L,
-    Rotulo,
+    Label,
     collective_labels,
-    ler_rotulo,
+    read_label,
 )
-from ipsis.ingestion.planalto_html.metadata import conferir_epigrafe
-from ipsis.ingestion.planalto_html.page import Linha, decodificar, limpar, linhas_da_pagina
+from ipsis.ingestion.planalto_html.metadata import check_heading
+from ipsis.ingestion.planalto_html.page import Line, clean, decode, page_lines
 from ipsis.ingestion.planalto_html.provisions import Node, ProvisionBuilder, sequence_gaps
 from ipsis.ingestion.planalto_html.tables import (
+    ANNOTATION_CORRECTIONS,
     CHECKED_OUT,
-    CORRECOES_DE_ANOTACAO,
-    CORRECOES_DE_ROTULO,
-    SEM_ROTULO,
+    LABEL_CORRECTIONS,
+    UNLABELED,
 )
 
 _OPENING_QUOTES = ('"', "“", "”", "'", "‘", "´´", "''")
@@ -91,50 +91,50 @@ class _State:
     trigger: Node | None = None  # provision announcing an amendment of another norm ("…:")
     unquoted_block_end: int | None = None  # number of the article that ends the unquoted block
     outside_rn303: bool = False  # inside a provision without an RN-303 ID, until the next article
-    continuation: Node | None = None  # unlabeled lines that continue the text (SEM_ROTULO)
-    table: Node | None = None  # table after the provision (SEM_ROTULO): stays out
+    continuation: Node | None = None  # unlabeled lines that continue the text (UNLABELED)
+    table: Node | None = None  # table after the provision (UNLABELED): stays out
     after_penalty: bool = False  # the previous line was a penalty: the next unlabeled is a heading
     # Penalty after a clause, put on the owner of the list: (owner, clause, text, annotations). If
     # a sibling of the clause follows, the list has a penalty per clause and it moves to the
     # clause (CP, art. 197).
-    pending_penalty: tuple[Node, Node, str, list[Anotacao]] | None = None
+    pending_penalty: tuple[Node, Node, str, list[Annotation]] | None = None
     penalty_per_item: set[str] = field(default_factory=set)  # parents with a penalty per clause
 
 
 class _Converter:
-    def __init__(self, entry: EntradaCatalogo, repealed: bool) -> None:
+    def __init__(self, entry: CatalogEntry, repealed: bool) -> None:
         self.entry = entry
         self.statute_id = entry.id
         self.ignore_strike = repealed  # RN-102: the whole statute is struck through
-        self.report = RelatorioIngestao(diploma_id=entry.id)
+        self.report = IngestionReport(statute_id=entry.id)
         self.state = _State()
         self.blocks: list[AmendmentBlock] = []
         self.outside: Counter[str] = Counter()
 
     def _error(self, n: int, reason: str) -> None:
-        self.report.erros.append(f"linha {n}: {reason}")
+        self.report.errors.append(f"linha {n}: {reason}")
 
-    def _text(self, line: Linha) -> str:
+    def _text(self, line: Line) -> str:
         """Text of the line, with the corrections of the closed tables (each one reported)."""
-        text = line.completo if self.ignore_strike else line.vivo
-        for wrong, right in CORRECOES_DE_ROTULO.get(self.statute_id, {}).items():
+        text = line.completo if self.ignore_strike else line.live
+        for wrong, right in LABEL_CORRECTIONS.get(self.statute_id, {}).items():
             if text.startswith(wrong):
-                self.report.rotulos_corrigidos.append(f"{wrong!r} → {right!r}")
+                self.report.corrected_labels.append(f"{wrong!r} → {right!r}")
                 return right + text[len(wrong) :]
-        for wrong, right in CORRECOES_DE_ANOTACAO.get(self.statute_id, {}).items():
+        for wrong, right in ANNOTATION_CORRECTIONS.get(self.statute_id, {}).items():
             if wrong in text:
-                self.report.anotacoes_corrigidas.append(f"{wrong!r} → {right!r}")
+                self.report.corrected_annotations.append(f"{wrong!r} → {right!r}")
                 text = text.replace(wrong, right)
-        if (m := ROMAN_WITH_L.match(text)) and romano_para_int(m[1].replace("l", "I")):
+        if (m := ROMAN_WITH_L.match(text)) and roman_to_int(m[1].replace("l", "I")):
             right = m[1].replace("l", "I")
-            self.report.rotulos_corrigidos.append(f"{m[1]!r} → {right!r}")
+            self.report.corrected_labels.append(f"{m[1]!r} → {right!r}")
             return right + text[m.end() :]
         return text
 
-    def convert(self, lines: list[Linha]) -> None:
+    def convert(self, lines: list[Line]) -> None:
         start = self._first_article(lines)
         if start is None:
-            self.report.erros.append("art. 1º não encontrado na página")
+            self.report.errors.append("art. 1º não encontrado na página")
             return
         self.outside["antes_do_art1"] = start
         for n in range(start, len(lines)):
@@ -152,11 +152,11 @@ class _Converter:
         if self.state.unquoted_block_end is not None:
             self._error(self.state.block_start, "bloco de alteração sem aspas não terminou")
 
-    def _first_article(self, lines: list[Linha]) -> int | None:
+    def _first_article(self, lines: list[Line]) -> int | None:
         start = 0
-        if self.entry.planalto_inicio:
+        if self.entry.planalto_start:
             # E.g. CLT: the decree-law that approves the Consolidation has its own arts. 1 and 2.
-            mark = self.entry.planalto_inicio
+            mark = self.entry.planalto_start
             start = next((i for i, ln in enumerate(lines) if ln.completo == mark), len(lines))
         return next(
             (
@@ -169,7 +169,7 @@ class _Converter:
 
     # --- One line ------------------------------------------------------------------------------
 
-    def _line(self, n: int, line: Linha) -> None:
+    def _line(self, n: int, line: Line) -> None:
         text = self._text(line)
         if self.state.block is not None:
             self._in_block(n, text)
@@ -187,7 +187,7 @@ class _Converter:
             or self._reads_collective_label(n, text)
         ):
             return
-        label = ler_rotulo(text)
+        label = read_label(text)
         if label is None:
             self._unlabeled(n, text, line)
             return
@@ -199,9 +199,9 @@ class _Converter:
         s = self.state
         if s.unquoted_block_end is None:
             return False
-        label = ler_rotulo(text)
-        ends = label is not None and label.nivel is ProvisionLevel.ARTICLE
-        if not (ends and label is not None and label.ordem[0] >= s.unquoted_block_end):
+        label = read_label(text)
+        ends = label is not None and label.level is ProvisionLevel.ARTICLE
+        if not (ends and label is not None and label.order[0] >= s.unquoted_block_end):
             assert s.block_owner is not None
             s.unquoted_block.append(text)
             return True
@@ -213,10 +213,10 @@ class _Converter:
         if s.trigger is None:
             return False
         owner, s.trigger = s.trigger, None
-        label = ler_rotulo(text)
+        label = read_label(text)
         if (
             not text.startswith(_OPENING_QUOTES)
-            and (label is None or label.nivel is not ProvisionLevel.ARTICLE)
+            and (label is None or label.level is not ProvisionLevel.ARTICLE)
             and _NAMED_NORM.search(" ".join(owner.texts))
         ):
             # Amendment without quotes (e.g. ECA, art. 263): it goes up to the next article of
@@ -231,14 +231,14 @@ class _Converter:
     def _close_unquoted_block(self) -> None:
         s = self.state
         assert s.block_owner is not None
-        content = limpar(" ".join(ler_anotacoes(t)[0] for t in s.unquoted_block))
+        content = clean(" ".join(read_annotations(t)[0] for t in s.unquoted_block))
         if not content:
             self._error(s.block_start, "bloco de alteração sem texto")
         else:
             self.blocks.append(
                 AmendmentBlock(self.statute_id, s.block_owner.id, f"linha{s.block_start}", content)
             )
-            self.report.em_blocos_de_alteracao.append(f"linha{s.block_start}")
+            self.report.in_amendment_blocks.append(f"linha{s.block_start}")
         s.block_owner, s.unquoted_block_end, s.unquoted_block = None, None, []
 
     def _skips_double_suffix(self, text: str) -> bool:
@@ -246,7 +246,7 @@ class _Converter:
         s = self.state
         if not (m := DOUBLE_SUFFIX.match(text)):
             return False
-        self.report.rotulos_fora_da_rn303.append(m.group(0).strip())
+        self.report.labels_outside_rn303.append(m.group(0).strip())
         s.outside_rn303, s.stack, s.last = True, [], None
         s.continuation = s.table = None
         self.outside["fora_da_rn303"] += 1
@@ -256,8 +256,8 @@ class _Converter:
         s = self.state
         if not s.outside_rn303:
             return False
-        label = ler_rotulo(text)
-        if label is None or label.nivel is not ProvisionLevel.ARTICLE:
+        label = read_label(text)
+        if label is None or label.level is not ProvisionLevel.ARTICLE:
             self.outside["fora_da_rn303"] += 1
             return True
         s.outside_rn303 = False
@@ -269,8 +269,8 @@ class _Converter:
             return False
         # The table goes up to the next label of the owner's level or above ("a) Até …" inside
         # it is a table line, not a subclause).
-        label = ler_rotulo(text)
-        if label is None or RANK[label.nivel] > max(RANK[s.table.level], 1):
+        label = read_label(text)
+        if label is None or RANK[label.level] > max(RANK[s.table.level], 1):
             self.outside["tabela"] += 1
             return True
         s.table = None
@@ -297,30 +297,30 @@ class _Converter:
     def _in_block(self, n: int, text: str) -> None:
         s = self.state
         assert s.block is not None and s.block_owner is not None
-        without, _ = ler_anotacoes(text)
+        without, _ = read_annotations(text)
         if without:
             s.block.append(without)
         if _CLOSING_QUOTE.search(without or text):
-            content = limpar(" ".join(s.block)).strip("\"“”'‘’ ")
+            content = clean(" ".join(s.block)).strip("\"“”'‘’ ")
             content = re.sub(r"\(\s*NR\s*\)\s*$", "", content).strip("\"“”'‘’ .")
             owner = s.block_owner
             if content:
                 self.blocks.append(
                     AmendmentBlock(self.statute_id, owner.id, f"linha{s.block_start}", content)
                 )
-                self.report.em_blocos_de_alteracao.append(f"linha{s.block_start}")
+                self.report.in_amendment_blocks.append(f"linha{s.block_start}")
             s.block, s.block_owner = None, None
 
     # --- Unlabeled line ------------------------------------------------------------------------
 
-    def _unlabeled(self, n: int, text: str, line: Linha) -> None:
+    def _unlabeled(self, n: int, text: str, line: Line) -> None:
         s = self.state
         # Penalty per clause only when the sibling comes right after the penalty (CP, art. 197);
         # with a heading in between (CP, art. 121, § 2º), the penalty belongs to the list owner.
         pending, s.pending_penalty = s.pending_penalty, None
         if self._struck_label_repealed(n, text, line):
             return
-        rest, annotations = ler_anotacoes(text)
+        rest, annotations = read_annotations(text)
         if annotations and not rest:
             s.pending_penalty = pending
             self._loose_annotations(annotations)
@@ -357,26 +357,26 @@ class _Converter:
         self.outside["sem_rotulo"] += 1
         s.after_heading = True
 
-    def _struck_label_repealed(self, n: int, text: str, line: Linha) -> bool:
+    def _struck_label_repealed(self, n: int, text: str, line: Line) -> bool:
         """Old label and text struck through, live repeal mark: a repealed provision."""
         if (
             not self.ignore_strike
-            and line.riscado
-            and (label := ler_rotulo(line.riscado))
+            and line.struck
+            and (label := read_label(line.struck))
             and REPEALED_MARK.match(text)
         ):
-            self._provision(n, Rotulo(label.nivel, label.segmento, label.ordem, label.rotulo, text))
+            self._provision(n, Label(label.level, label.segment, label.order, label.label, text))
             return True
         return False
 
-    def _loose_annotations(self, annotations: list[Anotacao]) -> None:
+    def _loose_annotations(self, annotations: list[Annotation]) -> None:
         s = self.state
         if s.after_heading or s.last is None:
             self.outside["anotacao_de_titulo"] += 1
             return
         s.last.annotations.extend(annotations)
 
-    def _penalty(self, n: int, rest: str, annotations: list[Anotacao]) -> None:
+    def _penalty(self, n: int, rest: str, annotations: list[Annotation]) -> None:
         """After a list, the penalty applies to the article or paragraph that contains it, not
         to the last item; if the list has a penalty per item, it applies to the item."""
         s = self.state
@@ -401,7 +401,7 @@ class _Converter:
         owner.annotations.extend(annotations)
         s.pending_penalty = (owner, item, rest, annotations)
 
-    def _continuation(self, rest: str, annotations: list[Anotacao]) -> None:
+    def _continuation(self, rest: str, annotations: list[Annotation]) -> None:
         s = self.state
         assert s.continuation is not None
         if re.search(r"[.;:,]$", rest):
@@ -414,14 +414,14 @@ class _Converter:
         self.outside["sem_rotulo"] += 1
         s.after_heading = True
 
-    def _after_provision(self, n: int, rest: str, annotations: list[Anotacao]) -> bool:
+    def _after_provision(self, n: int, rest: str, annotations: list[Annotation]) -> bool:
         """Unlabeled line right after a provision: continuation of the text, table, epigraph or
-        note. Only the closed table `SEM_ROTULO` decides. After "…:", outside it, it becomes an
+        note. Only the closed table `UNLABELED` decides. After "…:", outside it, it becomes an
         error, so as not to truncate the text; after a period, it is an epigraph (returns False:
         counted as an unlabeled line)."""
         s = self.state
         assert s.last is not None
-        treatment = SEM_ROTULO.get(self.statute_id, {}).get(s.last.id)
+        treatment = UNLABELED.get(self.statute_id, {}).get(s.last.id)
         if treatment in CHECKED_OUT:
             self.outside[CHECKED_OUT[treatment]] += 1
             s.after_heading = True  # what follows, up to the next label, stays out
@@ -433,7 +433,7 @@ class _Converter:
             return True
         if treatment == "tabela":
             s.table = s.last
-            self.report.tabelas_fora.append(s.last.id)
+            self.report.tables_left_out.append(s.last.id)
             self.outside["tabela"] += 1
             return True
         colon = "".join(s.last.texts).endswith(":")
@@ -447,19 +447,19 @@ class _Converter:
 
     # --- Labeled line --------------------------------------------------------------------------
 
-    def _provision(self, n: int, label: Rotulo) -> None:
+    def _provision(self, n: int, label: Label) -> None:
         s = self.state
         found, parent = self._parent(n, label)
         if not found:
             return
         parent_id = parent.id if parent else None
         canonical_id = (
-            f"{parent_id}.{label.segmento}" if parent_id else f"{self.statute_id}:{label.segmento}"
+            f"{parent_id}.{label.segment}" if parent_id else f"{self.statute_id}:{label.segment}"
         )
         siblings = [
             x
             for x in s.sequence
-            if x.parent_id == parent_id and x.level is label.nivel and not x.removed
+            if x.parent_id == parent_id and x.level is label.level and not x.removed
         ]
         previous = siblings[-1] if siblings else None
         if not self._check_sequence(n, label, canonical_id, siblings, previous):
@@ -474,18 +474,18 @@ class _Converter:
             # page does not say where § 1 came from (CPC/1973, art. 518), and only its own
             # annotations count.
             self._remove(renumbered)
-            self.report.paragrafos_unicos_renumerados.append(renumbered.id)
+            self.report.renumbered_sole_paragraphs.append(renumbered.id)
 
-        rest, annotations = ler_anotacoes(label.resto)
+        rest, annotations = read_annotations(label.rest)
         node = Node(
             id=canonical_id,
-            level=label.nivel,
+            level=label.level,
             parent_id=parent_id,
-            label=label.rotulo,
+            label=label.label,
             texts=[rest] if rest else [],
             annotations=annotations,
             source_id=f"linha{n}",
-            order=label.ordem,
+            order=label.order,
         )
         if renumbered is not None and same_text:
             node.annotations[:0] = renumbered.annotations
@@ -499,34 +499,34 @@ class _Converter:
         s.after_heading = False
         s.trigger = node if _TRIGGER.search(rest) else None
 
-    def _parent(self, n: int, label: Rotulo) -> tuple[bool, Node | None]:
+    def _parent(self, n: int, label: Label) -> tuple[bool, Node | None]:
         """Parent by the stack of allowed parents; (False, None) when the line is not read."""
         s = self.state
-        if label.nivel is ProvisionLevel.ARTICLE:
+        if label.level is ProvisionLevel.ARTICLE:
             s.stack = []
             return True, None
-        allowed = PARENTS[label.nivel]
+        allowed = PARENTS[label.level]
         while s.stack and s.stack[-1].level not in allowed:
             s.stack.pop()
         if (
-            label.nivel is ProvisionLevel.SUBCLAUSE
-            and label.ordem[0] > ord("a")
+            label.level is ProvisionLevel.SUBCLAUSE
+            and label.order[0] > ord("a")
             and s.stack
             and not self._continue_subclauses(n, label)
         ):
             return False, None
         if not s.stack:
-            if label.nivel is ProvisionLevel.ITEM:
+            if label.level is ProvisionLevel.ITEM:
                 self.outside["sem_rotulo"] += 1  # loose numbering (e.g. a table)
                 return False, None
-            self._error(n, f"{label.rotulo!r} sem dispositivo pai")
+            self._error(n, f"{label.label!r} sem dispositivo pai")
             return False, None
         return True, s.stack[-1]
 
     def _check_sequence(
         self,
         n: int,
-        label: Rotulo,
+        label: Label,
         canonical_id: str,
         siblings: list[Node],
         previous: Node | None,
@@ -536,7 +536,7 @@ class _Converter:
         # Only the number counts: "§ 1º-A" may come before or after "§ 1º".
         if (
             previous is not None
-            and label.ordem[0] < previous.order[0]
+            and label.order[0] < previous.order[0]
             and canonical_id not in s.nodes
         ):
             self._error(n, f"{canonical_id} fora de ordem (depois de {previous.id})")
@@ -550,7 +550,7 @@ class _Converter:
             self._error(n, f"{canonical_id} repetido")
             return False
         if previous is not None and old is not previous and not _is_ancestor(old, previous):
-            if label.nivel is ProvisionLevel.ARTICLE:
+            if label.level is ProvisionLevel.ARTICLE:
                 self._error(n, f"{canonical_id} repetido fora de sequência")
                 return False
             # RN-102 (all struck through): the list restarts; the previous version goes away
@@ -558,7 +558,7 @@ class _Converter:
             for x in siblings[siblings.index(old) + 1 :]:
                 self._remove(x)
         self._remove(old)
-        self.report.rotulos_repetidos.append(canonical_id)
+        self.report.repeated_labels.append(canonical_id)
         return True
 
     def _settle_pending_penalty(self, node: Node) -> None:
@@ -583,13 +583,13 @@ class _Converter:
                 s.penalty_per_item.add(item.parent_id)
         s.pending_penalty = None
 
-    def _continue_subclauses(self, n: int, label: Rotulo) -> bool:
+    def _continue_subclauses(self, n: int, label: Label) -> bool:
         """ "a) …: I - …; II - …; b) …" (CLT, art. 652): subclause b goes back to the owner of
         subclause a, but only when there are only clauses of that same owner between the two.
         Otherwise, the jump would change the parent silently: it becomes an error (returns
         False)."""
         s = self.state
-        previous = chr(label.ordem[0] - 1)
+        previous = chr(label.order[0] - 1)
         while previous in "kwy":  # the alphabet of the time had no k, w and y
             previous = chr(ord(previous) - 1)
         if f"{s.stack[-1].id}.ali{previous}" in s.nodes:
@@ -606,16 +606,14 @@ class _Converter:
                 # go to the list, with their position in the source.
                 for x in after:
                     in_source = f"{sister.id}.{x.id.rpartition('.')[2]}"
-                    self.report.estrutura_fora_do_padrao[x.id] = in_source
+                    self.report.nonstandard_structure[x.id] = in_source
                 return True
-            self._error(
-                n, f"alínea {label.rotulo!r} sem a anterior no pai atual ({s.stack[-1].id})"
-            )
+            self._error(n, f"alínea {label.label!r} sem a anterior no pai atual ({s.stack[-1].id})")
             return False
         return True
 
     def _renumbered_sole_paragraph(
-        self, label: Rotulo, previous: Node | None, parent_id: str | None
+        self, label: Label, previous: Node | None, parent_id: str | None
     ) -> tuple[Node | None, bool]:
         """RN-106 (user decision of 04/12/2026): the sole paragraph in force read right before
         § 1 of the same owner is the previous position of § 1, when § 1 is neither vetoed nor
@@ -625,14 +623,14 @@ class _Converter:
         repeated final period differ)."""
         nothing: tuple[Node | None, bool] = (None, False)
         if (
-            label.segmento != "par1"
+            label.segment != "par1"
             or previous is None
             or previous.id != f"{parent_id}.parunico"
             or self.state.last is not previous
         ):
             return nothing
-        new_text, new_annotations = ler_anotacoes(label.resto)
-        new_text, old_text = limpar(new_text), limpar(" ".join(previous.texts))
+        new_text, new_annotations = read_annotations(label.rest)
+        new_text, old_text = clean(new_text), clean(" ".join(previous.texts))
         for text in (new_text, old_text):
             if not text or VETOED_MARK.match(text) or REPEALED_MARK.match(text):
                 return nothing
@@ -640,7 +638,7 @@ class _Converter:
             return nothing
         same = re.sub(r"\.+$", ".", new_text) == re.sub(r"\.+$", ".", old_text)
         if not self.ignore_strike and not (
-            same or any(re.match(r"Renumerad", a.verbo, re.I) for a in new_annotations)
+            same or any(re.match(r"Renumerad", a.verb, re.I) for a in new_annotations)
         ):
             return nothing
         return previous, same
@@ -656,43 +654,41 @@ def _is_ancestor(old: Node, other: Node) -> bool:
     return other.id.startswith(old.id + ".")
 
 
-def converter_planalto(
-    conteudo: bytes,
-    entrada: EntradaCatalogo,
-    metadados: MetadadosFonte,
-    datas_lexml: DatasLexml | None = None,
-) -> ResultadoConversao:
+def convert_planalto(
+    content: bytes,
+    entry: CatalogEntry,
+    metadata: SourceMetadata,
+    lexml_dates: LexmlDates | None = None,
+) -> ConversionResult:
     """Converts the compiled Planalto page into provisions of the base. `datas_lexml` completes
     the date of the amending norm when the source only has the year (RN-107)."""
-    lines = linhas_da_pagina(decodificar(conteudo))
-    conferir_epigrafe(lines, entrada)
-    converter = _Converter(entrada, repealed=entrada.revogado)
+    lines = page_lines(decode(content))
+    check_heading(lines, entry)
+    converter = _Converter(entry, repealed=entry.repealed)
     converter.convert(lines)
     report = converter.report
-    provisions = ProvisionBuilder(entrada.id, report, datas_lexml).build_all(
-        converter.state.sequence
-    )
-    report.total_dispositivos = len(provisions)
-    report.por_nivel = dict(sorted(Counter(d.level.value for d in provisions).items()))
-    report.por_status = dict(sorted(Counter(d.status.value for d in provisions).items()))
+    provisions = ProvisionBuilder(entry.id, report, lexml_dates).build_all(converter.state.sequence)
+    report.total_provisions = len(provisions)
+    report.by_level = dict(sorted(Counter(d.level.value for d in provisions).items()))
+    report.by_status = dict(sorted(Counter(d.status.value for d in provisions).items()))
     in_force = [d.id for d in provisions if d.status is ProvisionStatus.IN_FORCE]
-    report.revogados_com_filhos_vigentes = [
+    report.repealed_with_children_in_force = [
         d.id
         for d in provisions
         if d.status is not ProvisionStatus.IN_FORCE
         and any(i.startswith(d.id + ".") for i in in_force)
     ]
-    report.linhas_fora_de_dispositivo = dict(sorted(converter.outside.items()))
+    report.lines_outside_provisions = dict(sorted(converter.outside.items()))
     numbers = {
         int(m.group(1))
         for d in provisions
         if d.level is ProvisionLevel.ARTICLE and (m := re.search(r":art(\d+)", d.id))
     }
     # An article the page simply does not have (not even as repealed): it stays out of the base.
-    report.artigos_ausentes = [i for i in range(1, max(numbers, default=0)) if i not in numbers]
-    report.lacunas_de_sequencia = sequence_gaps(provisions)
+    report.missing_articles = [i for i in range(1, max(numbers, default=0)) if i not in numbers]
+    report.sequence_gaps = sequence_gaps(provisions)
     ids = {d.id for d in provisions}
-    report.estrutura_fora_do_padrao = {
-        i: in_source for i, in_source in report.estrutura_fora_do_padrao.items() if i in ids
+    report.nonstandard_structure = {
+        i: in_source for i, in_source in report.nonstandard_structure.items() if i in ids
     }
-    return ResultadoConversao(metadados, provisions, report, converter.blocks)
+    return ConversionResult(metadata, provisions, report, converter.blocks)

@@ -1,8 +1,8 @@
-"""Catálogo dos diplomas da base (RN-101 e RN-102).
+"""Catalog of the statutes in the base (RN-101 and RN-102).
 
-Os valores esperados (tipo, número, data) transcrevem as tabelas das RN e são conferidos contra
-os metadados da fonte na ingestão (RN-103). A `urn_consulta` é só a chave usada para pedir o
-diploma à fonte; a URN gravada na base é sempre a que a fonte devolve.
+The expected values (type, number, date) transcribe the RN tables and are checked against the
+source metadata during ingestion (RN-103). The `query_urn` is only the key used to ask the
+source for the statute; the URN written to the base is always the one the source returns.
 """
 
 from dataclasses import dataclass
@@ -12,123 +12,123 @@ from urllib.parse import quote
 
 from ipsis.domain import StatuteType
 
-FONTE_NORMAS = "normas.leg.br (Senado Federal)"
-FONTE_PLANALTO = "Planalto (Presidência da República)"
-_URL_API_NORMAS = "https://normas.leg.br/api/public/normas?urn={urn}&tipo_documento=maior-detalhe"
+NORMAS_SOURCE = "normas.leg.br (Senado Federal)"
+PLANALTO_SOURCE = "Planalto (Presidência da República)"
+_NORMAS_API_URL = "https://normas.leg.br/api/public/normas?urn={urn}&tipo_documento=maior-detalhe"
 
 
-class Adaptador(StrEnum):
-    """Formato da fonte: árvore do normas.leg.br (etapas 1 e 2a) ou HTML do Planalto (2b)."""
+class Adapter(StrEnum):
+    """Source format: the normas.leg.br tree (stages 1 and 2a) or the Planalto HTML (2b)."""
 
-    ARVORE_NORMAS = "ARVORE_NORMAS"
-    HTML_PLANALTO = "HTML_PLANALTO"
+    NORMAS_TREE = "ARVORE_NORMAS"
+    PLANALTO_HTML = "HTML_PLANALTO"
 
 
 @dataclass(frozen=True, slots=True)
-class EntradaCatalogo:
-    """Um diploma esperado na base, como descrito nas RN-101 e RN-102."""
+class CatalogEntry:
+    """A statute expected in the base, as described in RN-101 and RN-102."""
 
     id: str
-    nome: str
-    tipo: StatuteType
-    numero: int | None
-    data: date
-    revogado: bool
-    urn_consulta: str
-    adaptador: Adaptador
-    fonte: str = FONTE_NORMAS
-    # HTML do Planalto (etapa 2b): página compilada e, se o articulado do diploma não começar no
-    # primeiro "Art. 1º" da página, a linha a partir da qual ele começa.
-    url_planalto: str | None = None
-    planalto_inicio: str | None = None
+    name: str
+    type: StatuteType
+    number: int | None
+    enacted_on: date
+    repealed: bool
+    query_urn: str
+    adapter: Adapter
+    source: str = NORMAS_SOURCE
+    # Planalto HTML (stage 2b): the compiled page and, if the statute's articles do not start at
+    # the page's first "Art. 1º", the line from which they start.
+    planalto_url: str | None = None
+    planalto_start: str | None = None
 
     @property
     def url(self) -> str:
-        """URL da fonte do texto (RN-104)."""
-        if self.adaptador is Adaptador.HTML_PLANALTO:
-            assert self.url_planalto is not None
-            return self.url_planalto
-        return self.url_metadados
+        """URL of the text source (RN-104)."""
+        if self.adapter is Adapter.PLANALTO_HTML:
+            assert self.planalto_url is not None
+            return self.planalto_url
+        return self.metadata_url
 
     @property
-    def url_metadados(self) -> str:
-        """URL dos metadados no normas.leg.br (RN-103): URN, tipo, número, data e situação."""
-        return _URL_API_NORMAS.format(urn=quote(self.urn_consulta, safe=":;"))
+    def metadata_url(self) -> str:
+        """URL of the normas.leg.br metadata (RN-103): URN, type, number, date and status."""
+        return _NORMAS_API_URL.format(urn=quote(self.query_urn, safe=":;"))
 
 
-CATALOGO: dict[str, EntradaCatalogo] = {
-    "CC": EntradaCatalogo(
+CATALOG: dict[str, CatalogEntry] = {
+    "CC": CatalogEntry(
         id="CC",
-        nome="Código Civil",
-        tipo=StatuteType.LAW,
-        numero=10406,
-        data=date(2002, 1, 10),
-        revogado=False,
-        urn_consulta="urn:lex:br:federal:lei:2002-01-10;10406",
-        adaptador=Adaptador.ARVORE_NORMAS,
+        name="Código Civil",
+        type=StatuteType.LAW,
+        number=10406,
+        enacted_on=date(2002, 1, 10),
+        repealed=False,
+        query_urn="urn:lex:br:federal:lei:2002-01-10;10406",
+        adapter=Adapter.NORMAS_TREE,
     ),
-    "CF": EntradaCatalogo(
+    "CF": CatalogEntry(
         id="CF",
-        nome="Constituição da República Federativa do Brasil",
-        tipo=StatuteType.CONSTITUTION,
-        numero=None,
-        data=date(1988, 10, 5),
-        revogado=False,
-        urn_consulta="urn:lex:br:federal:constituicao:1988-10-05;1988",
-        adaptador=Adaptador.ARVORE_NORMAS,
+        name="Constituição da República Federativa do Brasil",
+        type=StatuteType.CONSTITUTION,
+        number=None,
+        enacted_on=date(1988, 10, 5),
+        repealed=False,
+        query_urn="urn:lex:br:federal:constituicao:1988-10-05;1988",
+        adapter=Adapter.NORMAS_TREE,
     ),
-    "CPC": EntradaCatalogo(
+    "CPC": CatalogEntry(
         id="CPC",
-        nome="Código de Processo Civil",
-        tipo=StatuteType.LAW,
-        numero=13105,
-        data=date(2015, 3, 16),
-        revogado=False,
-        urn_consulta="urn:lex:br:federal:lei:2015-03-16;13105",
-        adaptador=Adaptador.ARVORE_NORMAS,
+        name="Código de Processo Civil",
+        type=StatuteType.LAW,
+        number=13105,
+        enacted_on=date(2015, 3, 16),
+        repealed=False,
+        query_urn="urn:lex:br:federal:lei:2015-03-16;13105",
+        adapter=Adapter.NORMAS_TREE,
     ),
-    "LGPD": EntradaCatalogo(
+    "LGPD": CatalogEntry(
         id="LGPD",
-        nome="Lei Geral de Proteção de Dados Pessoais",
-        tipo=StatuteType.LAW,
-        numero=13709,
-        data=date(2018, 8, 14),
-        revogado=False,
-        urn_consulta="urn:lex:br:federal:lei:2018-08-14;13709",
-        adaptador=Adaptador.ARVORE_NORMAS,
+        name="Lei Geral de Proteção de Dados Pessoais",
+        type=StatuteType.LAW,
+        number=13709,
+        enacted_on=date(2018, 8, 14),
+        repealed=False,
+        query_urn="urn:lex:br:federal:lei:2018-08-14;13709",
+        adapter=Adapter.NORMAS_TREE,
     ),
 }
 
 
 def _planalto(
     id_: str,
-    nome: str,
-    tipo: StatuteType,
-    numero: int,
-    data: date,
-    caminho: str,
+    name: str,
+    type: StatuteType,
+    number: int,
+    enacted_on: date,
+    path: str,
     *,
-    revogado: bool = False,
-    inicio: str | None = None,
-) -> EntradaCatalogo:
-    segmento = {StatuteType.LAW: "lei", StatuteType.DECREE_LAW: "decreto.lei"}[tipo]
-    return EntradaCatalogo(
+    repealed: bool = False,
+    start: str | None = None,
+) -> CatalogEntry:
+    segment = {StatuteType.LAW: "lei", StatuteType.DECREE_LAW: "decreto.lei"}[type]
+    return CatalogEntry(
         id=id_,
-        nome=nome,
-        tipo=tipo,
-        numero=numero,
-        data=data,
-        revogado=revogado,
-        urn_consulta=f"urn:lex:br:federal:{segmento}:{data.isoformat()};{numero}",
-        adaptador=Adaptador.HTML_PLANALTO,
-        fonte=FONTE_PLANALTO,
-        url_planalto=f"https://www.planalto.gov.br/ccivil_03/{caminho}",
-        planalto_inicio=inicio,
+        name=name,
+        type=type,
+        number=number,
+        enacted_on=enacted_on,
+        repealed=repealed,
+        query_urn=f"urn:lex:br:federal:{segment}:{enacted_on.isoformat()};{number}",
+        adapter=Adapter.PLANALTO_HTML,
+        source=PLANALTO_SOURCE,
+        planalto_url=f"https://www.planalto.gov.br/ccivil_03/{path}",
+        planalto_start=start,
     )
 
 
-# Etapa 2b: os diplomas sem árvore no normas.leg.br, pelo HTML compilado do Planalto.
-CATALOGO.update(
+# Stage 2b: the statutes without a tree in normas.leg.br, from the Planalto compiled HTML.
+CATALOG.update(
     {
         e.id: e
         for e in (
@@ -155,8 +155,8 @@ CATALOGO.update(
                 5452,
                 date(1943, 5, 1),
                 "decreto-lei/del5452compilado.htm",
-                # O decreto-lei tem os próprios arts. 1º e 2º; a CLT vem depois, como anexo.
-                inicio="CONSOLIDAÇÃO DAS LEIS DO TRABALHO",
+                # The decree-law has its own arts. 1º and 2º; the CLT comes after, as an annex.
+                start="CONSOLIDAÇÃO DAS LEIS DO TRABALHO",
             ),
             _planalto(
                 "CDC",
@@ -189,7 +189,7 @@ CATALOGO.update(
                 5869,
                 date(1973, 1, 11),
                 "leis/l5869.htm",
-                revogado=True,
+                repealed=True,
             ),
             _planalto(
                 "CC_1916",
@@ -198,9 +198,10 @@ CATALOGO.update(
                 3071,
                 date(1916, 1, 1),
                 "leis/l3071.htm",
-                revogado=True,
-                # A lei começa pela Introdução, com arts. 1º a 21 próprios; o Código vem depois.
-                inicio="PARTE GERAL",
+                repealed=True,
+                # The law starts with the Introduction, with its own arts. 1º to 21; the Code comes
+                # after.
+                start="PARTE GERAL",
             ),
         )
     }

@@ -6,18 +6,18 @@ from dataclasses import dataclass
 from datetime import date
 
 from ipsis.domain import Provision, ProvisionLevel, ProvisionStatus
-from ipsis.ingestion.common import RelatorioIngestao
+from ipsis.ingestion.common import IngestionReport
 from ipsis.ingestion.planalto_html.annotations import (
     REPEALED_MARK,
     VETOED_MARK,
-    Anotacao,
-    DatasLexml,
+    Annotation,
+    LexmlDates,
     annotation_kind,
+    norm_for_lexml,
     norm_with_date,
-    norma_para_lexml,
 )
-from ipsis.ingestion.planalto_html.page import limpar
-from ipsis.ingestion.planalto_html.tables import RESTAURACOES
+from ipsis.ingestion.planalto_html.page import clean
+from ipsis.ingestion.planalto_html.tables import RESTORATIONS
 
 # Text of a vetoed or repealed provision that the page leaves empty.
 _EMPTY_MARK = {ProvisionStatus.VETOED: "(VETADO)", ProvisionStatus.REPEALED: "(Revogado)"}
@@ -32,7 +32,7 @@ class Node:
     parent_id: str | None
     label: str
     texts: list[str]
-    annotations: list[Anotacao]
+    annotations: list[Annotation]
     source_id: str
     order: tuple[int, str]
     removed: bool = False
@@ -53,7 +53,7 @@ class ProvisionBuilder:
     """Builds the `Dispositivo` of each node; refusals go to the report as errors."""
 
     def __init__(
-        self, statute_id: str, report: RelatorioIngestao, lexml_dates: DatasLexml | None
+        self, statute_id: str, report: IngestionReport, lexml_dates: LexmlDates | None
     ) -> None:
         self.statute_id = statute_id
         self.report = report
@@ -67,11 +67,11 @@ class ProvisionBuilder:
             try:
                 out.append(self._build(node, len(out) + 1))
             except Refusal as r:
-                self.report.erros.append(f"{node.source_id} ({node.id}): {r}")
+                self.report.errors.append(f"{node.source_id} ({node.id}): {r}")
         return out
 
     def _build(self, node: Node, order: int) -> Provision:
-        text = limpar(" ".join(node.texts))
+        text = clean(" ".join(node.texts))
         if re.fullmatch(r"[\s.;,:]*", text):
             text = ""  # "Art. 43. (Revogado pela …)." leaves only the period
         repeals = [a for a in node.annotations if annotation_kind(a) == "revogacao"]
@@ -87,7 +87,7 @@ class ProvisionBuilder:
             # The page only has the label (e.g. "§ 1º (Vide ADIN …)"): the provision exists, but
             # the source does not have its text. A court decision changes neither text nor
             # status (RN-106).
-            self.report.vigentes_sem_texto.append(node.id)
+            self.report.in_force_without_text.append(node.id)
         repealed_by = _repealed_by(text, status, repeals, amendments)
         amended_by, amendment_date = self._amended_by(node, status, restored, amendments)
         return Provision(
@@ -103,7 +103,7 @@ class ProvisionBuilder:
             last_amended_on=amendment_date,
             level=node.level,
             source_id=node.source_id,
-            annotations=tuple(dict.fromkeys(a.texto for a in node.annotations)),
+            annotations=tuple(dict.fromkeys(a.text for a in node.annotations)),
         )
 
     def _amended_by(
@@ -111,48 +111,48 @@ class ProvisionBuilder:
         node: Node,
         status: ProvisionStatus,
         restored: "tuple[str, date] | _Original | None",
-        amendments: list[Anotacao],
+        amendments: list[Annotation],
     ) -> tuple[str | None, date | None]:
         """RN-107: norm and date of the last amendment (empty for the original wording)."""
         if isinstance(restored, _Original):
-            self.report.redacao_original_restaurada += 1
+            self.report.restored_original_wording += 1
             return None, None
         if restored is not None:
             return restored
         if status is not ProvisionStatus.IN_FORCE or not amendments:
             return None, None
         chosen = _latest(amendments)
-        amended_by, amendment_date = norm_with_date(chosen), chosen.data
+        amended_by, amendment_date = norm_with_date(chosen), chosen.norm_date
         if amendment_date is None:
             amendment_date = self._lexml_date(amended_by)
         if amendment_date is None:
-            self.report.sem_data_alteracao.append(node.id)
+            self.report.no_amendment_date.append(node.id)
         return amended_by, amendment_date
 
     def _lexml_date(self, norm: str) -> date | None:
         """RN-107: without the full date in the source, it is looked up in the LexML metadata.
         It only counts with type, number and year checked in the title (see
         `ipsis.base.lexml.data_no_titulo`)."""
-        key = norma_para_lexml(norm)
+        key = norm_for_lexml(norm)
         if self.lexml_dates is None or key is None:
             return None
         found = self.lexml_dates(*key)
         if found is None or found.year != key[2]:
             return None
-        self.report.datas_pelo_lexml[norm] = found.isoformat()
+        self.report.dates_from_lexml[norm] = found.isoformat()
         return found
 
     def _restoration(
-        self, id_: str, restorations: list[Anotacao], amendments: list[Anotacao]
+        self, id_: str, restorations: list[Annotation], amendments: list[Annotation]
     ) -> "tuple[str, date] | _Original | None":
-        """RN-107 with the closed table `RESTAURACOES`: the restored wording is the one prior to
+        """RN-107 with the closed table `RESTORATIONS`: the restored wording is the one prior to
         the suspended norm. An amendment after the restoration still counts (returns None, and
         the common path picks the latest)."""
-        rules = RESTAURACOES.get(self.statute_id, ())
+        rules = RESTORATIONS.get(self.statute_id, ())
         years: list[int] = []
         result: tuple[str, date] | _Original | None = None
         for a in restorations:
-            rule = next((r for r in rules if r.anotacao.search(a.texto)), None)
+            rule = next((r for r in rules if r.annotation.search(a.text)), None)
             if rule is None:
                 raise Refusal(
                     "redação restabelecida sem regra em RESTAURACOES: a página não diz que norma "
@@ -162,7 +162,7 @@ class ProvisionBuilder:
             result = next(
                 (
                     (norm, norm_date)
-                    for prefix, (norm, norm_date) in rule.redacao_anterior.items()
+                    for prefix, (norm, norm_date) in rule.prior_wording.items()
                     if id_ == prefix or id_.startswith(prefix + ".")
                 ),
                 _ORIGINAL,
@@ -174,7 +174,7 @@ class ProvisionBuilder:
         return result
 
 
-def _status(text: str, repeals: list[Anotacao]) -> ProvisionStatus:
+def _status(text: str, repeals: list[Annotation]) -> ProvisionStatus:
     """RN-106: vetoed or repealed by the mark in the text or by a repeal annotation."""
     if VETOED_MARK.match(text):
         return ProvisionStatus.VETOED
@@ -184,7 +184,7 @@ def _status(text: str, repeals: list[Anotacao]) -> ProvisionStatus:
 
 
 def _repealed_by(
-    text: str, status: ProvisionStatus, repeals: list[Anotacao], amendments: list[Anotacao]
+    text: str, status: ProvisionStatus, repeals: list[Annotation], amendments: list[Annotation]
 ) -> str | None:
     """Norm that repealed the provision, as in the source."""
     if repeals:
@@ -201,7 +201,7 @@ def _repealed_by(
     return None
 
 
-def _latest(amendments: list[Anotacao]) -> Anotacao:
+def _latest(amendments: list[Annotation]) -> Annotation:
     """RN-107: the latest prevails; a tie in the year without a full date is not resolved."""
     norms = {norm_with_date(a): a for a in amendments}
     if len(norms) == 1:
@@ -212,9 +212,9 @@ def _latest(amendments: list[Anotacao]) -> Anotacao:
     of_year = [a for a in norms.values() if a.ano == latest_year]
     if len(of_year) == 1:
         return of_year[0]
-    if any(a.data is None for a in of_year):
+    if any(a.norm_date is None for a in of_year):
         raise Refusal("alterações do mesmo ano sem data completa (RN-107)")
-    return max(of_year, key=lambda a: a.data or date.min)
+    return max(of_year, key=lambda a: a.norm_date or date.min)
 
 
 _CHILD_SEGMENT = re.compile(r"\.(par|inc|ali|item)(\d+|[a-z]|unico)$")

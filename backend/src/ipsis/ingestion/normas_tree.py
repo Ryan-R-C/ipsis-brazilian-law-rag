@@ -1,31 +1,35 @@
-"""Adaptador da árvore estruturada do normas.leg.br (API pública, `tipo_documento=maior-detalhe`).
+"""Adapter for the structured tree of normas.leg.br (public API, `tipo_documento=maior-detalhe`).
 
-Converte a árvore JSON-LD da fonte nos dispositivos da base: RN-103 (metadados), RN-105
-(granularidade), RN-106 (status), RN-107 (última alteração), RN-108 (só texto vigente) e
-RN-303 (ID canônico).
+Converts the source's JSON-LD tree into the provisions of the base: RN-103 (metadata), RN-105
+(granularity), RN-106 (status), RN-107 (last amendment), RN-108 (text in force only) and RN-303
+(canonical ID).
 
-Decisões de ingestão (30/11/2026, com o usuário):
-- Versões geradas por decisão judicial são ignoradas (RN-106); um nó que só tenha esse tipo de
-  versão vira erro no relatório.
-- Nós de medida provisória caducada ou convertida em lei (identificador com ",mpv-" e versão
-  efetiva de supressão) são excluídos e contados no relatório; cada descendente excluído também
-  precisa ser nó de MP suprimido.
-- O ID canônico sai do rótulo vigente (a fonte mantém o identificador antigo após renumeração).
-- O texto fica sem anotações; as notas da fonte (`publisherNote`) vão em `anotacoes`.
+Ingestion decisions (30/11/2026, with the user):
+- Versions produced by a court decision are ignored (RN-106); a node with only that kind of
+  version becomes an error in the report.
+- Nodes of a provisional measure that lapsed or was converted into law (identifier with ",mpv-"
+  and an effective suppression version) are excluded and counted in the report; each excluded
+  descendant must also be a suppressed MP node.
+- The canonical ID comes from the label in force (the source keeps the old identifier after a
+  renumbering).
+- The text has no annotations; the source notes (`publisherNote`) go to `annotations`.
 
-Decisões da etapa 2 (01/12/2026, RN v1.3):
-- Tipo de versão que o adaptador não conhece é recusado.
-- Deslocamento (ex.: EC 80 na CF): o nó antigo ("suprimido por movimento") sai da base e é
-  contado; o nó novo herda o histórico do antigo, e o deslocamento não conta como alteração.
-- Nó de MP ainda vigente repetido, com o mesmo texto, por nó da lei de conversão: fica o da lei,
-  e o caso é contado; com texto diferente, erro.
-- Veto rejeitado vale como redação dada pela lei vetada; retificação, pela norma retificada.
-- Bloco de alteração (texto de outra norma que o dispositivo altera) fica fora da base, é
-  contado e guardado à parte (RN-105 v1.4); o dispositivo que faz a alteração fica, com o
-  próprio texto.
+Stage 2 decisions (01/12/2026, RN v1.3):
+- A version type the adapter does not know is refused.
+- Move (e.g. EC 80 in the CF): the old node ("suppressed by movement") leaves the base and is
+  counted; the new node inherits the old one's history, and the move does not count as an
+  amendment.
+- An MP node still in force repeated, with the same text, by a node of the conversion law: the
+  law's node stays and the case is counted; with a different text, error.
+- A rejected veto counts as wording given by the vetoed law; a rectification, by the rectified
+  norm.
+- An amendment block (text of another norm that the provision amends) stays out of the base, is
+  counted and kept apart (RN-105 v1.4); the provision that makes the amendment stays, with its
+  own text.
 
-Princípio (RN-503 aplicada à ingestão): o adaptador não resolve sozinho o que as RN não definem.
-Esses casos viram erro no relatório, e o pipeline não grava a base enquanto houver erro.
+Principle (RN-503 applied to ingestion): the adapter does not settle on its own what the RN do
+not define. Those cases become errors in the report, and the pipeline does not write the base
+while there is an error.
 """
 
 import html
@@ -43,18 +47,18 @@ from ipsis.domain import (
     ProvisionStatus,
     StatuteType,
 )
-from ipsis.ingestion.catalog import EntradaCatalogo
+from ipsis.ingestion.catalog import CatalogEntry
 from ipsis.ingestion.common import (
-    MetadadosDivergentes,
-    MetadadosFonte,
-    RelatorioIngestao,
-    ResultadoConversao,
-    romano_para_int,
+    ConversionResult,
+    DivergentMetadata,
+    IngestionReport,
+    SourceMetadata,
+    roman_to_int,
 )
 
 Json = Mapping[str, Any]
 
-NIVEIS: dict[str, ProvisionLevel] = {
+LEVELS: dict[str, ProvisionLevel] = {
     "artigo": ProvisionLevel.ARTICLE,
     "paragrafo": ProvisionLevel.PARAGRAPH,
     "inciso": ProvisionLevel.CLAUSE,
@@ -62,690 +66,693 @@ NIVEIS: dict[str, ProvisionLevel] = {
     "item": ProvisionLevel.ITEM,
 }
 CAPUT = "caput"
-# Bloco com o texto de outra norma que o dispositivo altera ("passa a vigorar com...").
-BLOCO_DE_ALTERACAO = "bloco.de.alteracao"
-ARTICULADO = "componente.autonomo.articulado"
+# Block with the text of another norm that the provision amends ("passa a vigorar com...").
+AMENDMENT_BLOCK = "bloco.de.alteracao"
+ARTICULATED = "componente.autonomo.articulado"
 OMISSIS = "omissis"
 
-TIPOS_NORMA: dict[str, StatuteType] = {
+NORM_TYPES: dict[str, StatuteType] = {
     "constituicao": StatuteType.CONSTITUTION,
     "lei": StatuteType.LAW,
     "lei.complementar": StatuteType.COMPLEMENTARY_LAW,
     "decreto.lei": StatuteType.DECREE_LAW,
 }
 
-# Tipos de versão da fonte.
+# Version types of the source.
 JUDICIAL = "Court_Decision_Version"
-REVOGACAO = "Repeal_Version"
-SUPRESSAO = "Suppression_Version"
-VETO_DE_INCLUSAO = "Vetoed_Insertion_Version"
+REPEAL = "Repeal_Version"
+SUPPRESSION = "Suppression_Version"
+VETOED_INSERTION = "Vetoed_Insertion_Version"
 ORIGINAL = "Original_Version"
-RENUMERACAO = "Renumbering_Version"
-RESTAURACAO = "Text_Restoration_Version"
-RETIFICACAO = "Text_Rectification_Version"
-VETO_REJEITADO = "Rejected_Veto_Version"
-SUPRESSAO_POR_DESLOCAMENTO = "Suppression_By_Moviment_Version"
-INCLUSAO_POR_DESLOCAMENTO = "Insertion_By_Moviment_Version"
-# RN-107: redação dada ou inclusão por outra norma.
-ALTERACOES = {
+RENUMBERING = "Renumbering_Version"
+RESTORATION = "Text_Restoration_Version"
+RECTIFICATION = "Text_Rectification_Version"
+REJECTED_VETO = "Rejected_Veto_Version"
+SUPPRESSION_BY_MOVE = "Suppression_By_Moviment_Version"
+INSERTION_BY_MOVE = "Insertion_By_Moviment_Version"
+# RN-107: wording given or insertion by another norm.
+AMENDMENTS = {
     "Insertion_Version",
     "Text_Change_Version",
     "Reinsertion_Version",
     "Text_Indirect_Change_Version",
 }
-# Versões que não dão nem tiram redação: no histórico, são puladas (RN-107).
-SEM_REDACAO = {
-    RENUMERACAO,
+# Versions that neither give nor take wording: skipped in the history (RN-107).
+NO_WORDING = {
+    RENUMBERING,
     "Vetoed_Text_Change_Version",
     "Applicability_Suppression_Version",
-    INCLUSAO_POR_DESLOCAMENTO,
+    INSERTION_BY_MOVE,
 }
-TIPOS_CONHECIDOS = (
-    ALTERACOES
-    | SEM_REDACAO
+KNOWN_TYPES = (
+    AMENDMENTS
+    | NO_WORDING
     | {
         ORIGINAL,
         JUDICIAL,
-        REVOGACAO,
-        SUPRESSAO,
-        VETO_DE_INCLUSAO,
-        RESTAURACAO,
-        RETIFICACAO,
-        VETO_REJEITADO,
-        SUPRESSAO_POR_DESLOCAMENTO,
+        REPEAL,
+        SUPPRESSION,
+        VETOED_INSERTION,
+        RESTORATION,
+        RECTIFICATION,
+        REJECTED_VETO,
+        SUPPRESSION_BY_MOVE,
     }
 )
 
-# RN-106: marcações do texto oficial.
-MARCA_REVOGADO = re.compile(r"^\(\s*revogad[oa]\b", re.IGNORECASE)
-MARCA_SUPRIMIDO = re.compile(r"^\(\s*suprimid[oa]\b", re.IGNORECASE)
-MARCA_VETADO = re.compile(r"^\(\s*vetad[oa]\s*\)", re.IGNORECASE)
+# RN-106: markers in the official text.
+REPEALED_TEXT_MARK = re.compile(r"^\(\s*revogad[oa]\b", re.IGNORECASE)
+SUPPRESSED_TEXT_MARK = re.compile(r"^\(\s*suprimid[oa]\b", re.IGNORECASE)
+VETOED_TEXT_MARK = re.compile(r"^\(\s*vetad[oa]\s*\)", re.IGNORECASE)
 
 _URN = re.compile(r"(urn:lex:[^@!&\s]+)")
-_DATA_URN = re.compile(r"urn:lex:br:[^;@]*?:(\d{4}-\d{2}-\d{2});")
-_DATA_NOME = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
-# RN-107 v1.3: norma retificada e lei vetada, lidas do nome que a fonte dá à versão.
-_RETIFICADA = re.compile(r"^Retifica[çc][ãa]o (?:à|ao|a|da|do) (.+? de \d{2}/\d{2}/\d{4})")
-_VETADA = re.compile(r"\bVeto(?: \w+)* Rejeitado d[ao] (.+? de \d{2}/\d{2}/\d{4})")
+_URN_DATE = re.compile(r"urn:lex:br:[^;@]*?:(\d{4}-\d{2}-\d{2});")
+_NAME_DATE = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
+# RN-107 v1.3: rectified norm and vetoed law, read from the name the source gives the version.
+_RECTIFIED = re.compile(r"^Retifica[çc][ãa]o (?:à|ao|a|da|do) (.+? de \d{2}/\d{2}/\d{4})")
+_VETOED = re.compile(r"\bVeto(?: \w+)* Rejeitado d[ao] (.+? de \d{2}/\d{2}/\d{4})")
 
 
-class _Recusa(Exception):
-    """Caso que o adaptador não resolve sozinho; vira erro no relatório."""
+class _Refusal(Exception):
+    """A case the adapter does not settle on its own; it becomes an error in the report."""
 
-    def __init__(self, motivo: str, id_fonte: str | None = None) -> None:
-        super().__init__(motivo)
-        self.motivo = motivo
-        self.id_fonte = id_fonte
-
-
-# --- Metadados (RN-103) ---------------------------------------------------------------------
+    def __init__(self, reason: str, source_id: str | None = None) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.source_id = source_id
 
 
-def _ultimo_segmento(tipo: Any) -> str:
-    id_tipo = tipo.get("@id", "") if isinstance(tipo, Mapping) else str(tipo or "")
-    return str(id_tipo).rsplit(":", 1)[-1]
+# --- Metadata (RN-103) ----------------------------------------------------------------------
 
 
-def extrair_metadados(bruto: Json) -> MetadadosFonte:
-    """RN-103: URN, tipo, número e data vêm da fonte, nunca do catálogo.
+def _last_segment(type: Any) -> str:
+    type_id = type.get("@id", "") if isinstance(type, Mapping) else str(type or "")
+    return str(type_id).rsplit(":", 1)[-1]
 
-    A fonte marca `legislationLegalForce = NotInForce` no topo dos diplomas revogados e omite o
-    campo nos vigentes; a conferência de `revogado` depende dessa convenção.
+
+def extract_metadata(raw: Json) -> SourceMetadata:
+    """RN-103: URN, type, number and date come from the source, never from the catalog.
+
+    The source marks `legislationLegalForce = NotInForce` at the top of repealed statutes and
+    leaves the field out in those in force; the `repealed` check depends on that convention.
     """
-    urn = str(bruto["legislationIdentifier"])
-    tipo = TIPOS_NORMA.get(_ultimo_segmento(bruto.get("legislationType")))
+    urn = str(raw["legislationIdentifier"])
+    type = NORM_TYPES.get(_last_segment(raw.get("legislationType")))
     m = re.search(r";(\d+)$", urn.split("@")[0].split("!")[0])
-    numero = int(m.group(1)) if m and tipo is not StatuteType.CONSTITUTION else None
-    return MetadadosFonte(
+    number = int(m.group(1)) if m and type is not StatuteType.CONSTITUTION else None
+    return SourceMetadata(
         urn=urn,
-        tipo=tipo,
-        numero=numero,
-        data=date.fromisoformat(str(bruto["legislationDate"])),
-        revogado=bruto.get("legislationLegalForce") == "NotInForce",
-        nome=str(bruto.get("headline") or bruto.get("name") or ""),
+        type=type,
+        number=number,
+        enacted_on=date.fromisoformat(str(raw["legislationDate"])),
+        repealed=raw.get("legislationLegalForce") == "NotInForce",
+        name=str(raw.get("headline") or raw.get("name") or ""),
     )
 
 
-def conferir_metadados(meta: MetadadosFonte, entrada: EntradaCatalogo) -> None:
-    """RN-103: tipo, número, data e situação devem bater com o catálogo (RN-101/RN-102)."""
-    diferencas = [
-        f"{campo}: catálogo={esperado!r}, fonte={obtido!r}"
-        for campo, esperado, obtido in (
-            ("tipo", entrada.tipo, meta.tipo),
-            ("numero", entrada.numero, meta.numero),
-            ("data", entrada.data, meta.data),
-            ("revogado", entrada.revogado, meta.revogado),
+def check_metadata(meta: SourceMetadata, entry: CatalogEntry) -> None:
+    """RN-103: type, number, date and status must match the catalog (RN-101/RN-102)."""
+    differences = [
+        f"{field_name}: catálogo={expected!r}, fonte={actual!r}"
+        for field_name, expected, actual in (
+            ("tipo", entry.type, meta.type),
+            ("numero", entry.number, meta.number),
+            ("data", entry.enacted_on, meta.enacted_on),
+            ("revogado", entry.repealed, meta.repealed),
         )
-        if esperado != obtido
+        if expected != actual
     ]
-    if diferencas:
-        raise MetadadosDivergentes(f"{entrada.id}: " + "; ".join(diferencas))
+    if differences:
+        raise DivergentMetadata(f"{entry.id}: " + "; ".join(differences))
 
 
-# --- Versões ------------------------------------------------------------------------------
+# --- Versions ------------------------------------------------------------------------------
 
 
-def _lista(x: Any) -> list[Any]:
+def _as_list(x: Any) -> list[Any]:
     return x if isinstance(x, list) else ([] if x is None else [x])
 
 
-def _tokens(versao: Json) -> set[str]:
-    return {t.strip() for t in str(versao.get("legislationType", "")).split(",")}
+def _tokens(version: Json) -> set[str]:
+    return {t.strip() for t in str(version.get("legislationType", "")).split(",")}
 
 
-def _id_fonte(no: Json) -> str:
-    return str(no.get("legislationIdentifier", "")).split("!")[-1]
+def _source_id(node: Json) -> str:
+    return str(node.get("legislationIdentifier", "")).split("!")[-1]
 
 
 @dataclass(frozen=True, slots=True)
-class _Versoes:
-    """Versões legislativas de um nó e o índice da efetiva (RN-106, RN-108)."""
+class _Versions:
+    """Legislative versions of a node and the index of the effective one (RN-106, RN-108)."""
 
-    legislativas: list[Json]
-    indice: int
+    legislative: list[Json]
+    index: int
 
     @property
-    def efetiva(self) -> Json:
-        return self.legislativas[self.indice]
+    def effective(self) -> Json:
+        return self.legislative[self.index]
 
 
-def _versoes(no: Json) -> _Versoes:
-    """Ignora versões por decisão judicial (RN-106) e escolhe a vigente.
+def _versions(node: Json) -> _Versions:
+    """Ignores versions by court decision (RN-106) and picks the one in force.
 
-    Se a vigente na fonte for judicial, vale a última legislativa. Qualquer outra situação
-    (nenhuma legislativa, mais de uma vigente, nenhuma vigente sem decisão judicial) é recusada.
+    If the one in force in the source is a court decision, the last legislative one prevails.
+    Any other situation (no legislative version, more than one in force, none in force without a
+    court decision) is refused.
     """
-    todas = _lista(no.get("workExample"))
-    desconhecidos = sorted({t for v in todas for t in _tokens(v)} - TIPOS_CONHECIDOS)
-    if desconhecidos:
-        raise _Recusa(f"tipo de versão desconhecido: {desconhecidos}")
-    legislativas = [v for v in todas if JUDICIAL not in _tokens(v)]
-    if not legislativas:
-        raise _Recusa("só há versões por decisão judicial")
-    vigentes = [
-        i for i, v in enumerate(legislativas) if v.get("legislationLegalForce") != "NotInForce"
+    all_versions = _as_list(node.get("workExample"))
+    unknown = sorted({t for v in all_versions for t in _tokens(v)} - KNOWN_TYPES)
+    if unknown:
+        raise _Refusal(f"tipo de versão desconhecido: {unknown}")
+    legislative = [v for v in all_versions if JUDICIAL not in _tokens(v)]
+    if not legislative:
+        raise _Refusal("só há versões por decisão judicial")
+    in_force_ids = [
+        i for i, v in enumerate(legislative) if v.get("legislationLegalForce") != "NotInForce"
     ]
-    if len(vigentes) > 1:
-        raise _Recusa("mais de uma versão vigente na fonte")
-    if vigentes:
-        return _Versoes(legislativas, vigentes[0])
-    if len(legislativas) == len(todas):
-        raise _Recusa("nenhuma versão vigente na fonte")
-    return _Versoes(legislativas, len(legislativas) - 1)
+    if len(in_force_ids) > 1:
+        raise _Refusal("mais de uma versão vigente na fonte")
+    if in_force_ids:
+        return _Versions(legislative, in_force_ids[0])
+    if len(legislative) == len(all_versions):
+        raise _Refusal("nenhuma versão vigente na fonte")
+    return _Versions(legislative, len(legislative) - 1)
 
 
-def _norma(versao: Json) -> str | None:
-    """Norma que produziu a versão: nome dado pela fonte ou, sem nome, a URN que ela traz."""
-    consolida = versao.get("legislationConsolidates")
-    if not isinstance(consolida, Mapping):
+def _norm(version: Json) -> str | None:
+    """The norm that produced the version: the name the source gives or, without a name, its URN."""
+    consolidates = version.get("legislationConsolidates")
+    if not isinstance(consolidates, Mapping):
         return None
-    if consolida.get("name"):
-        return str(consolida["name"]).strip()
-    m = _URN.search(str(consolida.get("@id", "")))
+    if consolidates.get("name"):
+        return str(consolidates["name"]).strip()
+    m = _URN.search(str(consolidates.get("@id", "")))
     return m.group(1) if m else None
 
 
-def _de_medida_provisoria(versao: Json) -> bool:
-    """Versão produzida por medida provisória (pelo nome ou pela URN da norma)."""
-    consolida = versao.get("legislationConsolidates")
-    if not isinstance(consolida, Mapping):
+def _from_provisional_measure(version: Json) -> bool:
+    """A version produced by a provisional measure (by the norm's name or URN)."""
+    consolidates = version.get("legislationConsolidates")
+    if not isinstance(consolidates, Mapping):
         return False
-    return str(consolida.get("name", "")).startswith("Medida Provisória") or (
-        ":medida.provisoria:" in str(consolida.get("@id", ""))
+    return str(consolidates.get("name", "")).startswith("Medida Provisória") or (
+        ":medida.provisoria:" in str(consolidates.get("@id", ""))
     )
 
 
-def _data_norma(versao: Json) -> date | None:
-    """RN-107: data da norma alteradora, tirada da URN ou do nome que a fonte traz."""
-    consolida = versao.get("legislationConsolidates")
-    if not isinstance(consolida, Mapping):
+def _norm_date(version: Json) -> date | None:
+    """RN-107: date of the amending norm, taken from the URN or the name the source has."""
+    consolidates = version.get("legislationConsolidates")
+    if not isinstance(consolidates, Mapping):
         return None
-    m = _DATA_URN.search(str(consolida.get("@id", "")))
+    m = _URN_DATE.search(str(consolidates.get("@id", "")))
     if m:
         return date.fromisoformat(m.group(1))
-    m = _DATA_NOME.search(str(consolida.get("name", "")))
+    m = _NAME_DATE.search(str(consolidates.get("name", "")))
     if m:
         return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
     return None
 
 
 @dataclass(frozen=True, slots=True)
-class _Alteracao:
-    norma: str | None
-    data: date | None
-    encontrada: bool  # houve redação dada/inclusão, mesmo sem norma ou data na fonte
+class _Amendment:
+    norm: str | None
+    norm_date: date | None
+    found: bool  # there was a wording given/insertion, even without norm or date in the source
 
 
-_SEM_ALTERACAO = _Alteracao(None, None, encontrada=False)
+_NO_AMENDMENT = _Amendment(None, None, found=False)
 
 
-def _alteracao(v: _Versoes, data_diploma: date) -> _Alteracao:
-    """RN-107: norma que deu a redação vigente e a data dela.
+def _amendment(v: _Versions, statute_date: date) -> _Amendment:
+    """RN-107: the norm that gave the wording in force, and its date.
 
-    Só vale para dispositivo vigente. Anda para trás a partir da versão efetiva. Renumeração,
-    veto de alteração, supressão de aplicabilidade e deslocamento não dão redação e são pulados;
-    retificação vale pela norma retificada e veto rejeitado pela lei vetada (v1.3). Redação
-    restaurada vale pela norma que deu a redação restaurada: a versão anterior às versões de MP
-    que a restauração desfaz, que precisa ter o mesmo texto; se for a original, fica vazia.
-    Qualquer outro caso é recusado.
+    Only for a provision in force. Walks back from the effective version. Renumbering, veto of an
+    amendment, suppression of applicability and move give no wording and are skipped; a
+    rectification counts by the rectified norm and a rejected veto by the vetoed law (v1.3). A
+    restored wording counts by the norm that gave it: the version before the MP versions that the
+    restoration undoes, which must have the same text; if it is the original, it stays empty. Any
+    other case is refused.
     """
-    if _status(v.efetiva).status is not ProvisionStatus.IN_FORCE:
-        return _SEM_ALTERACAO
-    i = v.indice
+    if _status(v.effective).status is not ProvisionStatus.IN_FORCE:
+        return _NO_AMENDMENT
+    i = v.index
     while i >= 0:
-        versao = v.legislativas[i]
-        tokens = _tokens(versao)
-        if RESTAURACAO in tokens:
-            # Desfaz as versões de MP imediatamente anteriores; vale a versão de antes delas.
+        version = v.legislative[i]
+        tokens = _tokens(version)
+        if RESTORATION in tokens:
+            # Undoes the MP versions right before it; the version before them prevails.
             j = i
-            while j > 0 and _de_medida_provisoria(v.legislativas[j - 1]):
+            while j > 0 and _from_provisional_measure(v.legislative[j - 1]):
                 j -= 1
-            if j == i or j == 0 or v.legislativas[j - 1].get("text") != versao.get("text"):
-                raise _Recusa("redação restaurada sem MP desfeita ou sem a redação anterior")
+            if j == i or j == 0 or v.legislative[j - 1].get("text") != version.get("text"):
+                raise _Refusal("redação restaurada sem MP desfeita ou sem a redação anterior")
             i = j - 1
             continue
-        if RETIFICACAO in tokens:
-            return _norma_citada(versao, _RETIFICADA, "norma retificada", data_diploma)
-        if VETO_REJEITADO in tokens:
-            return _norma_citada(versao, _VETADA, "lei vetada", data_diploma)
-        if tokens & ALTERACOES:
-            norma = _norma(versao)
-            return _Alteracao(norma, _data_norma(versao) if norma else None, encontrada=True)
+        if RECTIFICATION in tokens:
+            return _cited_norm(version, _RECTIFIED, "norma retificada", statute_date)
+        if REJECTED_VETO in tokens:
+            return _cited_norm(version, _VETOED, "lei vetada", statute_date)
+        if tokens & AMENDMENTS:
+            norm = _norm(version)
+            return _Amendment(norm, _norm_date(version) if norm else None, found=True)
         if ORIGINAL in tokens:
-            return _SEM_ALTERACAO
-        if not tokens <= SEM_REDACAO:
-            raise _Recusa(f"versão {sorted(tokens)} no histórico da redação vigente")
+            return _NO_AMENDMENT
+        if not tokens <= NO_WORDING:
+            raise _Refusal(f"versão {sorted(tokens)} no histórico da redação vigente")
         i -= 1
-    return _SEM_ALTERACAO
+    return _NO_AMENDMENT
 
 
-def _norma_citada(
-    versao: Json, padrao: re.Pattern[str], o_que: str, data_diploma: date
-) -> _Alteracao:
-    """RN-107 v1.3: a norma vem do nome da versão (ex.: "Retificação à <norma> de dd/mm/aaaa").
+def _cited_norm(
+    version: Json, pattern: re.Pattern[str], what: str, statute_date: date
+) -> _Amendment:
+    """RN-107 v1.3: the norm comes from the version's name (e.g. "Retificação à <norma> de
+    dd/mm/aaaa").
 
-    Se a norma for o próprio diploma (mesma data), a RN-107 não define o resultado: recusa.
+    If the norm is the statute itself (same date), RN-107 does not define the result: refused.
     """
-    nome = str((versao.get("legislationConsolidates") or {}).get("name") or "")
-    m = padrao.search(nome)
+    name = str((version.get("legislationConsolidates") or {}).get("name") or "")
+    m = pattern.search(name)
     if not m:
-        raise _Recusa(f"{o_que} não identificada na fonte ({nome!r})")
-    norma = m.group(1).strip()
-    d = _DATA_NOME.search(norma)
-    assert d  # garantido pelo padrão
-    data = date(int(d.group(3)), int(d.group(2)), int(d.group(1)))
-    if data == data_diploma:
-        raise _Recusa(f"{o_que} é o próprio diploma ({norma!r}): caso não definido na RN-107")
-    return _Alteracao(norma, data, True)
+        raise _Refusal(f"{what} não identificada na fonte ({name!r})")
+    norm = m.group(1).strip()
+    d = _NAME_DATE.search(norm)
+    assert d  # guaranteed by the pattern
+    norm_date = date(int(d.group(3)), int(d.group(2)), int(d.group(1)))
+    if norm_date == statute_date:
+        raise _Refusal(f"{what} é o próprio diploma ({norm!r}): caso não definido na RN-107")
+    return _Amendment(norm, norm_date, True)
 
 
-def _mais_recente(alteracoes: list[_Alteracao]) -> _Alteracao:
-    """RN-107: havendo mais de uma, vale a mais recente; se não dá para saber, recusa."""
-    com_norma = {a.norma: a for a in alteracoes if a.norma}
-    sem_norma = [a for a in alteracoes if a.encontrada and not a.norma]
-    if sem_norma and len(com_norma) + len(sem_norma) > 1:
-        raise _Recusa("alteração sem norma junto de outra: não dá para saber a mais recente")
-    if len(com_norma) > 1:
-        if any(a.data is None for a in com_norma.values()):
-            raise _Recusa("alterações sem data: não dá para saber a mais recente (RN-107)")
-        return max(com_norma.values(), key=lambda a: a.data or date.min)
-    if com_norma:
-        return next(iter(com_norma.values()))
-    encontradas = [a for a in alteracoes if a.encontrada]
-    return encontradas[0] if encontradas else _SEM_ALTERACAO
+def _most_recent(amendments: list[_Amendment]) -> _Amendment:
+    """RN-107: with more than one, the most recent prevails; if that cannot be known, refused."""
+    with_norm = {a.norm: a for a in amendments if a.norm}
+    without_norm = [a for a in amendments if a.found and not a.norm]
+    if without_norm and len(with_norm) + len(without_norm) > 1:
+        raise _Refusal("alteração sem norma junto de outra: não dá para saber a mais recente")
+    if len(with_norm) > 1:
+        if any(a.norm_date is None for a in with_norm.values()):
+            raise _Refusal("alterações sem data: não dá para saber a mais recente (RN-107)")
+        return max(with_norm.values(), key=lambda a: a.norm_date or date.min)
+    if with_norm:
+        return next(iter(with_norm.values()))
+    found_amendments = [a for a in amendments if a.found]
+    return found_amendments[0] if found_amendments else _NO_AMENDMENT
 
 
 @dataclass(frozen=True, slots=True)
 class _Status:
     status: ProvisionStatus
-    revogado_por: str | None = None
-    supressao: bool = False
+    repealed_by: str | None = None
+    suppression: bool = False
 
 
-def _status(versao: Json) -> _Status:
-    """RN-106: status pela versão efetiva e pelas marcações do texto oficial."""
-    tokens = _tokens(versao)
-    texto = str(versao.get("text") or "").strip()
-    if REVOGACAO in tokens or MARCA_REVOGADO.match(texto):
-        return _Status(ProvisionStatus.REPEALED, _norma(versao))
-    if SUPRESSAO in tokens or MARCA_SUPRIMIDO.match(texto):
-        return _Status(ProvisionStatus.REPEALED, _norma(versao), supressao=True)
-    if VETO_DE_INCLUSAO in tokens or MARCA_VETADO.match(texto):
+def _status(version: Json) -> _Status:
+    """RN-106: status from the effective version and the markers in the official text."""
+    tokens = _tokens(version)
+    text = str(version.get("text") or "").strip()
+    if REPEAL in tokens or REPEALED_TEXT_MARK.match(text):
+        return _Status(ProvisionStatus.REPEALED, _norm(version))
+    if SUPPRESSION in tokens or SUPPRESSED_TEXT_MARK.match(text):
+        return _Status(ProvisionStatus.REPEALED, _norm(version), suppression=True)
+    if VETOED_INSERTION in tokens or VETOED_TEXT_MARK.match(text):
         return _Status(ProvisionStatus.VETOED)
     return _Status(ProvisionStatus.IN_FORCE)
 
 
-def _status_do_artigo(do_artigo: _Status, do_caput: _Status) -> tuple[_Status, bool]:
-    """RN-106 com caput ≡ artigo: vale sempre o status do caput vigente.
+def _article_status(of_article: _Status, of_caput: _Status) -> tuple[_Status, bool]:
+    """RN-106 with caput ≡ article: the status of the caput in force always prevails.
 
-    Decisão de 01/12/2026: quando o nó do artigo e o do caput divergem na fonte (ex.: artigo
-    marcado como revogado e caput reincluído), prevalece o caput. Devolve também se houve
-    divergência, para o relatório.
+    Decision of 01/12/2026: when the article's node and the caput's node differ in the source
+    (e.g. article marked as repealed and caput reinserted), the caput prevails. Also returns
+    whether they differed, for the report.
     """
-    return do_caput, do_artigo.status is not ProvisionStatus.IN_FORCE and (
-        do_artigo.status is not do_caput.status
+    return of_caput, of_article.status is not ProvisionStatus.IN_FORCE and (
+        of_article.status is not of_caput.status
     )
 
 
-# --- Texto e rótulos (RN-303) ---------------------------------------------------------------
+# --- Text and labels (RN-303) ---------------------------------------------------------------
 
 
-def limpar_texto(texto: str) -> str:
-    """Retira marcação embutida (ex.: <span> com remissão) e normaliza espaços."""
-    sem_tags = re.sub(r"<[^>]+>", "", texto)
-    return re.sub(r"\s+", " ", html.unescape(sem_tags)).strip()
+def clean_text(text: str) -> str:
+    """Strips embedded markup (e.g. a <span> with a cross-reference) and normalizes spaces."""
+    without_tags = re.sub(r"<[^>]+>", "", text)
+    return re.sub(r"\s+", " ", html.unescape(without_tags)).strip()
 
 
-def _sufixo(letra: str | None) -> str:
-    return letra.upper() if letra else ""
+def _suffix(letter: str | None) -> str:
+    return letter.upper() if letter else ""
 
 
-def segmento_do_rotulo(nivel: ProvisionLevel, rotulo: str) -> str | None:
-    """RN-303 e RN-302: segmento do ID canônico a partir do rótulo da fonte."""
-    r = rotulo.strip()
-    if nivel is ProvisionLevel.ARTICLE:
+def segment_from_label(level: ProvisionLevel, label: str) -> str | None:
+    """RN-303 and RN-302: segment of the canonical ID from the source label."""
+    r = label.strip()
+    if level is ProvisionLevel.ARTICLE:
         m = re.match(r"^Art\.?\s*(\d{1,3}(?:\.\d{3})*|\d+)\s*[ºo°]?\s*(?:-\s*([A-Z]{1,2}))?\b", r)
-        return f"art{int(m.group(1).replace('.', ''))}{_sufixo(m.group(2))}" if m else None
-    if nivel is ProvisionLevel.PARAGRAPH:
+        return f"art{int(m.group(1).replace('.', ''))}{_suffix(m.group(2))}" if m else None
+    if level is ProvisionLevel.PARAGRAPH:
         if re.match(r"^Par[áa]grafo\s+[úu]nico", r, re.IGNORECASE):
             return "parunico"
         m = re.match(r"^§\s*(\d+)\s*[ºo°]?\s*(?:-\s*([A-Z]{1,2}))?", r)
-        return f"par{int(m.group(1))}{_sufixo(m.group(2))}" if m else None
-    if nivel is ProvisionLevel.CLAUSE:
+        return f"par{int(m.group(1))}{_suffix(m.group(2))}" if m else None
+    if level is ProvisionLevel.CLAUSE:
         m = re.match(r"^([IVXLCDM]+)\s*(?:-\s*([A-Z]{1,2}))?\s*[–—-]?\s*$", r)
-        n = romano_para_int(m.group(1)) if m else None
-        return f"inc{n}{_sufixo(m.group(2))}" if m and n else None
-    if nivel is ProvisionLevel.SUBCLAUSE:
+        n = roman_to_int(m.group(1)) if m else None
+        return f"inc{n}{_suffix(m.group(2))}" if m and n else None
+    if level is ProvisionLevel.SUBCLAUSE:
         m = re.match(r"^([a-z])\s*(?:-\s*([A-Z]{1,2}))?\s*\)", r)
-        return f"ali{m.group(1)}{_sufixo(m.group(2))}" if m else None
+        return f"ali{m.group(1)}{_suffix(m.group(2))}" if m else None
     m = re.match(r"^(\d+)\s*(?:-\s*([A-Z]{1,2}))?\s*[.)–—-]?\s*$", r)
-    return f"item{int(m.group(1))}{_sufixo(m.group(2))}" if m else None
+    return f"item{int(m.group(1))}{_suffix(m.group(2))}" if m else None
 
 
-def segmento_do_id_fonte(nivel: ProvisionLevel, id_fonte: str) -> str | None:
-    """Segmento equivalente lido do último trecho do identificador da fonte."""
-    ultimo = id_fonte.split(",")[0].split("_")[-1]
-    m = re.match(r"^(art|par|inc|ali|ite|item)(\d+)(u)?(?:-(\d+))?$", ultimo)
+def segment_from_source_id(level: ProvisionLevel, source_id: str) -> str | None:
+    """The equivalent segment, read from the last part of the source identifier."""
+    last = source_id.split(",")[0].split("_")[-1]
+    m = re.match(r"^(art|par|inc|ali|ite|item)(\d+)(u)?(?:-(\d+))?$", last)
     if not m:
         return None
-    prefixo, n, unico, acrescimo = m.groups()
-    letra = chr(ord("A") + int(acrescimo) - 1) if acrescimo else ""
-    if nivel is ProvisionLevel.ARTICLE and prefixo == "art":
-        return f"art{n}{letra}"
-    if nivel is ProvisionLevel.PARAGRAPH and prefixo == "par":
-        return "parunico" if unico else f"par{n}{letra}"
-    if nivel is ProvisionLevel.CLAUSE and prefixo == "inc":
-        return f"inc{n}{letra}"
-    if nivel is ProvisionLevel.SUBCLAUSE and prefixo == "ali":
-        return f"ali{chr(ord('a') + int(n) - 1)}{letra}"
-    if nivel is ProvisionLevel.ITEM and prefixo in {"ite", "item"}:
-        return f"item{n}{letra}"
+    prefix, n, sole, addition = m.groups()
+    letter = chr(ord("A") + int(addition) - 1) if addition else ""
+    if level is ProvisionLevel.ARTICLE and prefix == "art":
+        return f"art{n}{letter}"
+    if level is ProvisionLevel.PARAGRAPH and prefix == "par":
+        return "parunico" if sole else f"par{n}{letter}"
+    if level is ProvisionLevel.CLAUSE and prefix == "inc":
+        return f"inc{n}{letter}"
+    if level is ProvisionLevel.SUBCLAUSE and prefix == "ali":
+        return f"ali{chr(ord('a') + int(n) - 1)}{letter}"
+    if level is ProvisionLevel.ITEM and prefix in {"ite", "item"}:
+        return f"item{n}{letter}"
     return None
 
 
-def _segmento(nivel: ProvisionLevel, id_fonte: str, v: _Versoes) -> tuple[str, str, bool]:
-    """RN-303: (segmento, rótulo, rótulo ausente). O rótulo vigente manda; diferença em relação
-    ao identificador da fonte só é aceita quando a fonte registra renumeração."""
-    segmento_fonte = segmento_do_id_fonte(nivel, id_fonte)
-    rotulo = str(v.efetiva.get("name") or "").strip()
-    ausente = not rotulo
-    if ausente:
-        anteriores = [str(x["name"]).strip() for x in v.legislativas[: v.indice] if x.get("name")]
-        rotulo = anteriores[-1] if anteriores else ""
-    segmento = segmento_do_rotulo(nivel, rotulo) if rotulo else segmento_fonte
-    if segmento is None:
-        raise _Recusa(f"rótulo não reconhecido ({rotulo!r})")
-    renumerado = any(RENUMERACAO in _tokens(x) for x in v.legislativas[: v.indice + 1])
-    if segmento != segmento_fonte and (ausente or not renumerado):
-        raise _Recusa(f"rótulo {rotulo!r} não corresponde ao identificador da fonte")
-    return segmento, rotulo or segmento, ausente
+def _segment(level: ProvisionLevel, source_id: str, v: _Versions) -> tuple[str, str, bool]:
+    """RN-303: (segment, label, label missing). The label in force decides; a difference from the
+    source identifier is accepted only when the source records a renumbering."""
+    source_segment = segment_from_source_id(level, source_id)
+    label = str(v.effective.get("name") or "").strip()
+    missing = not label
+    if missing:
+        previous = [str(x["name"]).strip() for x in v.legislative[: v.index] if x.get("name")]
+        label = previous[-1] if previous else ""
+    segment = segment_from_label(level, label) if label else source_segment
+    if segment is None:
+        raise _Refusal(f"rótulo não reconhecido ({label!r})")
+    renumbered = any(RENUMBERING in _tokens(x) for x in v.legislative[: v.index + 1])
+    if segment != source_segment and (missing or not renumbered):
+        raise _Refusal(f"rótulo {label!r} não corresponde ao identificador da fonte")
+    return segment, label or segment, missing
 
 
-# --- Percurso da árvore ---------------------------------------------------------------------
+# --- Tree walk -------------------------------------------------------------------------------
 
 
-def _filhos(no: Json) -> list[Json]:
-    return [f for f in _lista(no.get("hasPart")) if isinstance(f, Mapping)]
+def _children(node: Json) -> list[Json]:
+    return [f for f in _as_list(node.get("hasPart")) if isinstance(f, Mapping)]
 
 
-def _tipo_no(no: Json) -> str:
-    return _ultimo_segmento(no.get("legislationType"))
+def _node_type(node: Json) -> str:
+    return _last_segment(node.get("legislationType"))
 
 
-def _descendentes(no: Json) -> Iterator[Json]:
-    for filho in _filhos(no):
-        yield filho
-        yield from _descendentes(filho)
+def _descendants(node: Json) -> Iterator[Json]:
+    for child in _children(node):
+        yield child
+        yield from _descendants(child)
 
 
-def _mp_suprimida(no: Json) -> bool:
-    """Nó de MP caducada ou convertida: identificador de MP e versão efetiva de supressão."""
-    if ",mpv-" not in _id_fonte(no):
+def _mp_suppressed(node: Json) -> bool:
+    """Node of a lapsed or converted MP: MP identifier and an effective suppression version."""
+    if ",mpv-" not in _source_id(node):
         return False
     try:
-        return SUPRESSAO in _tokens(_versoes(no).efetiva)
-    except _Recusa:
+        return SUPPRESSION in _tokens(_versions(node).effective)
+    except _Refusal:
         return False
 
 
-def _deslocado(no: Json) -> bool:
-    """RN-106 v1.3: posição antiga de dispositivo deslocado (versão efetiva de movimento)."""
+def _moved(node: Json) -> bool:
+    """RN-106 v1.3: old position of a moved provision (effective movement version)."""
     try:
-        return SUPRESSAO_POR_DESLOCAMENTO in _tokens(_versoes(no).efetiva)
-    except _Recusa:
+        return SUPPRESSION_BY_MOVE in _tokens(_versions(node).effective)
+    except _Refusal:
         return False
 
 
-def _chave(id_fonte: str) -> str:
-    """Identificador sem os sufixos de norma (",mpv-…", ",lei-…", ",emc-…") de cada trecho."""
-    return re.sub(r",[^_]*", "", id_fonte)
+def _key(source_id: str) -> str:
+    """The identifier without the norm suffixes (",mpv-…", ",lei-…", ",emc-…") of each part."""
+    return re.sub(r",[^_]*", "", source_id)
 
 
-def _texto(versao: Json) -> str:
-    return limpar_texto(str(versao.get("text") or ""))
+def _text(version: Json) -> str:
+    return clean_text(str(version.get("text") or ""))
 
 
-class _Conversor:
-    def __init__(self, entrada: EntradaCatalogo, raiz: Json) -> None:
-        diploma_id = entrada.id
-        self.diploma_id = diploma_id
-        self.data_diploma = entrada.data
-        self.relatorio = RelatorioIngestao(diploma_id=diploma_id)
-        self.dispositivos: list[Provision] = []
-        self.blocos: list[AmendmentBlock] = []
+class _TreeConverter:
+    def __init__(self, entry: CatalogEntry, root: Json) -> None:
+        statute_id = entry.id
+        self.statute_id = statute_id
+        self.statute_date = entry.enacted_on
+        self.report = IngestionReport(statute_id=statute_id)
+        self.provisions: list[Provision] = []
+        self.blocks: list[AmendmentBlock] = []
         self._ids: set[str] = set()
-        self._por_chave: dict[str, list[Json]] = {}
-        for no in _descendentes(raiz):
-            self._por_chave.setdefault(_chave(_id_fonte(no)), []).append(no)
+        self._by_key: dict[str, list[Json]] = {}
+        for node in _descendants(root):
+            self._by_key.setdefault(_key(_source_id(node)), []).append(node)
 
-    def _historico(self, no: Json) -> _Versoes:
-        """Versões do nó; no deslocado, precedidas das versões da posição anterior (v1.3)."""
-        v = _versoes(no)
-        if INCLUSAO_POR_DESLOCAMENTO not in _tokens(v.legislativas[0]):
+    def _history(self, node: Json) -> _Versions:
+        """The node's versions; for a moved node, preceded by those of its old position (v1.3)."""
+        v = _versions(node)
+        if INSERTION_BY_MOVE not in _tokens(v.legislative[0]):
             return v
-        origens = [
-            n
-            for n in self._por_chave.get(_chave(_id_fonte(no)), [])
-            if n is not no and _deslocado(n)
+        origins = [
+            n for n in self._by_key.get(_key(_source_id(node)), []) if n is not node and _moved(n)
         ]
-        if len(origens) != 1:
-            raise _Recusa(f"deslocamento sem posição anterior única ({len(origens)} candidatas)")
-        vo = _versoes(origens[0])
-        anteriores = vo.legislativas[: vo.indice]
-        if vo.indice != len(vo.legislativas) - 1 or not anteriores:
-            raise _Recusa("posição anterior do deslocamento sem histórico")
-        if _texto(anteriores[-1]) != _texto(v.legislativas[0]):
-            raise _Recusa("texto deslocado difere do texto na posição anterior")
-        return _Versoes([*anteriores, *v.legislativas], v.indice + len(anteriores))
+        if len(origins) != 1:
+            raise _Refusal(f"deslocamento sem posição anterior única ({len(origins)} candidatas)")
+        vo = _versions(origins[0])
+        previous = vo.legislative[: vo.index]
+        if vo.index != len(vo.legislative) - 1 or not previous:
+            raise _Refusal("posição anterior do deslocamento sem histórico")
+        if _text(previous[-1]) != _text(v.legislative[0]):
+            raise _Refusal("texto deslocado difere do texto na posição anterior")
+        return _Versions([*previous, *v.legislative], v.index + len(previous))
 
-    def _excluir_deslocado(self, no: Json) -> None:
-        """RN-106 v1.3: a posição antiga sai da base; os descendentes também têm de ter saído."""
-        intrusos = [_id_fonte(d) for d in _descendentes(no) if not _deslocado(d)]
-        if intrusos:
-            raise _Recusa(f"posição deslocada com descendentes não deslocados: {intrusos}")
-        for antigo in [no, *_descendentes(no)]:
-            novos = [
+    def _exclude_moved(self, node: Json) -> None:
+        """RN-106 v1.3: the old position leaves the base; its descendants must have left too."""
+        intruders = [_source_id(d) for d in _descendants(node) if not _moved(d)]
+        if intruders:
+            raise _Refusal(f"posição deslocada com descendentes não deslocados: {intruders}")
+        for old_node in [node, *_descendants(node)]:
+            new_nodes = [
                 n
-                for n in self._por_chave.get(_chave(_id_fonte(antigo)), [])
-                if n is not antigo
-                and any(
-                    INCLUSAO_POR_DESLOCAMENTO in _tokens(x)
-                    for x in _lista(n.get("workExample"))[:1]
-                )
+                for n in self._by_key.get(_key(_source_id(old_node)), [])
+                if n is not old_node
+                and any(INSERTION_BY_MOVE in _tokens(x) for x in _as_list(n.get("workExample"))[:1])
             ]
-            if len(novos) != 1:
-                raise _Recusa(
-                    f"posição deslocada sem posição nova única ({_id_fonte(antigo)}: {len(novos)})"
+            if len(new_nodes) != 1:
+                raise _Refusal(
+                    "posição deslocada sem posição nova única "
+                    f"({_source_id(old_node)}: {len(new_nodes)})"
                 )
-        self.relatorio.deslocados.append(_id_fonte(no))
-        self.relatorio.deslocados.extend(
-            _id_fonte(d) for d in _descendentes(no) if _tipo_no(d) in NIVEIS
+        self.report.moved.append(_source_id(node))
+        self.report.moved.extend(
+            _source_id(d) for d in _descendants(node) if _node_type(d) in LEVELS
         )
 
-    def _mp_repetida(self, no: Json) -> bool:
-        """RN-106 v1.3: nó de MP vigente repetido pela lei de conversão com o mesmo texto.
+    def _mp_repeated(self, node: Json) -> bool:
+        """RN-106 v1.3: an MP node in force repeated by the conversion law with the same text.
 
-        Sem outro nó vigente na mesma posição, a MP fica (MP em vigor). Com outro nó de texto
-        diferente, ou com descendentes, recusa.
+        Without another node in force at the same position, the MP stays (MP in force). With
+        another node of different text, or with descendants, refused.
         """
-        outros = []
-        for n in self._por_chave.get(_chave(_id_fonte(no)), []):
-            if n is no or ",mpv-" in _id_fonte(n) or _tipo_no(n) != _tipo_no(no):
+        others = []
+        for n in self._by_key.get(_key(_source_id(node)), []):
+            if n is node or ",mpv-" in _source_id(n) or _node_type(n) != _node_type(node):
                 continue
             try:
-                vn = _versoes(n)
-            except _Recusa:
+                vn = _versions(n)
+            except _Refusal:
                 continue
-            if _status(vn.efetiva).status is ProvisionStatus.IN_FORCE:
-                outros.append(vn)
-        if not outros:
+            if _status(vn.effective).status is ProvisionStatus.IN_FORCE:
+                others.append(vn)
+        if not others:
             return False
-        texto_mp = _texto(_versoes(no).efetiva)
-        iguais = [vn for vn in outros if _texto(vn.efetiva) == texto_mp]
-        if not iguais:
-            raise _Recusa("nó de MP vigente repetido por outro nó com texto diferente")
-        if len(iguais) > 1:
-            raise _Recusa("nó de MP vigente repetido por mais de um nó com o mesmo texto")
-        if any(_tipo_no(d) in NIVEIS for d in _descendentes(no)):
-            raise _Recusa("nó de MP vigente repetido pela lei, mas com descendentes")
-        self.relatorio.mp_repetidas_pela_lei.append(_id_fonte(no))
+        mp_text = _text(_versions(node).effective)
+        equal = [vn for vn in others if _text(vn.effective) == mp_text]
+        if not equal:
+            raise _Refusal("nó de MP vigente repetido por outro nó com texto diferente")
+        if len(equal) > 1:
+            raise _Refusal("nó de MP vigente repetido por mais de um nó com o mesmo texto")
+        if any(_node_type(d) in LEVELS for d in _descendants(node)):
+            raise _Refusal("nó de MP vigente repetido pela lei, mas com descendentes")
+        self.report.mp_repeated_by_law.append(_source_id(node))
         return True
 
-    def percorrer(self, no: Json, pai_id: str | None) -> None:
-        tipo = _tipo_no(no)
-        if tipo == BLOCO_DE_ALTERACAO:
+    def walk(self, node: Json, parent_id: str | None) -> None:
+        type = _node_type(node)
+        if type == AMENDMENT_BLOCK:
             try:
-                self._guardar_bloco(no, pai_id)
-            except _Recusa as e:
-                self.relatorio.erros.append(f"{e.id_fonte or _id_fonte(no)}: {e.motivo}")
+                self._store_block(node, parent_id)
+            except _Refusal as e:
+                self.report.errors.append(f"{e.source_id or _source_id(node)}: {e.reason}")
             return
-        if tipo in NIVEIS:
+        if type in LEVELS:
             try:
-                self._dispositivo(no, NIVEIS[tipo], pai_id)
-            except _Recusa as e:
-                self.relatorio.erros.append(f"{e.id_fonte or _id_fonte(no)}: {e.motivo}")
+                self._provision(node, LEVELS[type], parent_id)
+            except _Refusal as e:
+                self.report.errors.append(f"{e.source_id or _source_id(node)}: {e.reason}")
             return
-        for filho in _filhos(no):
-            self.percorrer(filho, pai_id)
+        for child in _children(node):
+            self.walk(child, parent_id)
 
-    def _guardar_bloco(self, no: Json, pai_id: str | None) -> None:
-        """RN-105 v1.4: o conteúdo é de outra norma; fica fora da base, guardado à parte."""
-        if pai_id is None:
-            raise _Recusa("bloco de alteração fora de dispositivo")
-        textos = []
-        for d in _descendentes(no):
-            if _tipo_no(d) == OMISSIS:
-                continue  # linha pontilhada: marca trecho não reproduzido, sem texto
-            if _tipo_no(d) not in NIVEIS and _tipo_no(d) != CAPUT:
-                raise _Recusa(
-                    f"tipo de nó {_tipo_no(d)!r} dentro de bloco de alteração", _id_fonte(d)
+    def _store_block(self, node: Json, parent_id: str | None) -> None:
+        """RN-105 v1.4: the content is another norm's; it stays out of the base, kept apart."""
+        if parent_id is None:
+            raise _Refusal("bloco de alteração fora de dispositivo")
+        texts = []
+        for d in _descendants(node):
+            if _node_type(d) == OMISSIS:
+                continue  # dotted line: marks a part not reproduced, without text
+            if _node_type(d) not in LEVELS and _node_type(d) != CAPUT:
+                raise _Refusal(
+                    f"tipo de nó {_node_type(d)!r} dentro de bloco de alteração", _source_id(d)
                 )
             try:
-                texto = _texto(_versoes(d).efetiva)
-            except _Recusa as e:
-                raise _Recusa(e.motivo, _id_fonte(d)) from e
-            if texto:
-                textos.append(texto)
-        if not textos:
-            raise _Recusa("bloco de alteração sem texto")
-        self.relatorio.em_blocos_de_alteracao.extend(
-            _id_fonte(d) for d in _descendentes(no) if _tipo_no(d) in NIVEIS
+                text = _text(_versions(d).effective)
+            except _Refusal as e:
+                raise _Refusal(e.reason, _source_id(d)) from e
+            if text:
+                texts.append(text)
+        if not texts:
+            raise _Refusal("bloco de alteração sem texto")
+        self.report.in_amendment_blocks.extend(
+            _source_id(d) for d in _descendants(node) if _node_type(d) in LEVELS
         )
-        self.blocos.append(AmendmentBlock(self.diploma_id, pai_id, _id_fonte(no), " ".join(textos)))
-
-    def _contar_judiciais(self, no: Json) -> None:
-        self.relatorio.versoes_judiciais_ignoradas += sum(
-            1 for v in _lista(no.get("workExample")) if JUDICIAL in _tokens(v)
+        self.blocks.append(
+            AmendmentBlock(self.statute_id, parent_id, _source_id(node), " ".join(texts))
         )
 
-    def _excluir_mp(self, no: Json) -> None:
-        """Exclui o nó de MP e a subárvore, desde que todo descendente também seja MP suprimida."""
-        intrusos = [_id_fonte(d) for d in _descendentes(no) if not _mp_suprimida(d)]
-        if intrusos:
-            raise _Recusa(f"nó de MP suprimido com descendentes não suprimidos: {intrusos}")
-        self.relatorio.excluidos_mp.append(_id_fonte(no))
-        self.relatorio.excluidos_mp.extend(
-            _id_fonte(d) for d in _descendentes(no) if _tipo_no(d) in NIVEIS
+    def _count_judicial(self, node: Json) -> None:
+        self.report.ignored_judicial_versions += sum(
+            1 for v in _as_list(node.get("workExample")) if JUDICIAL in _tokens(v)
         )
 
-    def _dispositivo(self, no: Json, nivel: ProvisionLevel, pai_id: str | None) -> None:
-        id_fonte = _id_fonte(no)
-        self._contar_judiciais(no)
-        if _mp_suprimida(no):
-            self._excluir_mp(no)
+    def _exclude_mp(self, node: Json) -> None:
+        """Excludes the MP node and its subtree if every descendant is a suppressed MP too."""
+        intruders = [_source_id(d) for d in _descendants(node) if not _mp_suppressed(d)]
+        if intruders:
+            raise _Refusal(f"nó de MP suprimido com descendentes não suprimidos: {intruders}")
+        self.report.excluded_mp.append(_source_id(node))
+        self.report.excluded_mp.extend(
+            _source_id(d) for d in _descendants(node) if _node_type(d) in LEVELS
+        )
+
+    def _provision(self, node: Json, level: ProvisionLevel, parent_id: str | None) -> None:
+        source_id = _source_id(node)
+        self._count_judicial(node)
+        if _mp_suppressed(node):
+            self._exclude_mp(node)
             return
-        if _deslocado(no):
-            self._excluir_deslocado(no)
+        if _moved(node):
+            self._exclude_moved(node)
             return
-        if ",mpv-" in id_fonte and self._mp_repetida(no):
+        if ",mpv-" in source_id and self._mp_repeated(node):
             return
 
-        v = self._historico(no)
-        filhos = _filhos(no)
-        caput = next((f for f in filhos if _tipo_no(f) == CAPUT), None)
-        status = _status(v.efetiva)
-        conflito = False
-        alteracoes = [_alteracao(v, self.data_diploma)]
-        texto = str(v.efetiva.get("text") or "")
-        notas = [v.efetiva.get("publisherNote")]
+        v = self._history(node)
+        children = _children(node)
+        caput = next((f for f in children if _node_type(f) == CAPUT), None)
+        status = _status(v.effective)
+        conflict = False
+        amendments = [_amendment(v, self.statute_date)]
+        text = str(v.effective.get("text") or "")
+        notes = [v.effective.get("publisherNote")]
         if caput is not None:
-            self._contar_judiciais(caput)
+            self._count_judicial(caput)
             try:
-                vc = self._historico(caput)
-                alteracoes.append(_alteracao(vc, self.data_diploma))
-            except _Recusa as e:
-                raise _Recusa(e.motivo, _id_fonte(caput)) from e
-            status, conflito = _status_do_artigo(status, _status(vc.efetiva))
-            texto = str(vc.efetiva.get("text") or "")
-            notas.append(vc.efetiva.get("publisherNote"))
-            if conflito:
-                # RN-106 v1.2: no conflito, valem o texto, a norma e as anotações do caput.
-                alteracoes, notas = alteracoes[1:], notas[1:]
+                vc = self._history(caput)
+                amendments.append(_amendment(vc, self.statute_date))
+            except _Refusal as e:
+                raise _Refusal(e.reason, _source_id(caput)) from e
+            status, conflict = _article_status(status, _status(vc.effective))
+            text = str(vc.effective.get("text") or "")
+            notes.append(vc.effective.get("publisherNote"))
+            if conflict:
+                # RN-106 v1.2: in a conflict, the caput's text, norm and annotations prevail.
+                amendments, notes = amendments[1:], notes[1:]
 
-        segmento, rotulo, ausente = _segmento(nivel, id_fonte, v)
-        if ausente:
-            self.relatorio.rotulos_ausentes.append(id_fonte)
-        id_canonico = f"{pai_id}.{segmento}" if pai_id else f"{self.diploma_id}:{segmento}"
-        if id_canonico in self._ids:
-            raise _Recusa(f"ID canônico repetido ({id_canonico})")
+        segment, label, missing = _segment(level, source_id, v)
+        if missing:
+            self.report.missing_labels.append(source_id)
+        new_id = f"{parent_id}.{segment}" if parent_id else f"{self.statute_id}:{segment}"
+        if new_id in self._ids:
+            raise _Refusal(f"ID canônico repetido ({new_id})")
 
-        vigente = status.status is ProvisionStatus.IN_FORCE
-        alteracao = _mais_recente(alteracoes) if vigente else _SEM_ALTERACAO
-        if status.supressao:
-            self.relatorio.supressoes_fora_de_mp.append(id_fonte)
-        if conflito:
-            self.relatorio.conflitos_artigo_caput.append(id_canonico)
-        if alteracao.encontrada and alteracao.data is None:
-            self.relatorio.sem_data_alteracao.append(id_canonico)
+        in_force = status.status is ProvisionStatus.IN_FORCE
+        amendment = _most_recent(amendments) if in_force else _NO_AMENDMENT
+        if status.suppression:
+            self.report.suppressions_outside_mp.append(source_id)
+        if conflict:
+            self.report.article_caput_conflicts.append(new_id)
+        if amendment.found and amendment.norm_date is None:
+            self.report.no_amendment_date.append(new_id)
 
-        self._ids.add(id_canonico)
-        self.dispositivos.append(
+        self._ids.add(new_id)
+        self.provisions.append(
             Provision(
-                id=id_canonico,
-                statute_id=self.diploma_id,
-                parent_id=pai_id,
-                order=len(self.dispositivos) + 1,
-                label=rotulo,
-                text=limpar_texto(texto),
+                id=new_id,
+                statute_id=self.statute_id,
+                parent_id=parent_id,
+                order=len(self.provisions) + 1,
+                label=label,
+                text=clean_text(text),
                 status=status.status,
-                repealed_by=status.revogado_por,
-                amended_by=alteracao.norma,
-                last_amended_on=alteracao.data,
-                level=nivel,
-                source_id=id_fonte,
-                annotations=tuple(dict.fromkeys(limpar_texto(str(n)) for n in notas if n)),
+                repealed_by=status.repealed_by,
+                amended_by=amendment.norm,
+                last_amended_on=amendment.norm_date,
+                level=level,
+                source_id=source_id,
+                annotations=tuple(dict.fromkeys(clean_text(str(n)) for n in notes if n)),
             )
         )
-        netos = _filhos(caput) if caput is not None else []
-        for filho in [*netos, *(f for f in filhos if f is not caput)]:
-            self.percorrer(filho, id_canonico)
+        grandchildren = _children(caput) if caput is not None else []
+        for child in [*grandchildren, *(f for f in children if f is not caput)]:
+            self.walk(child, new_id)
 
-    def fechar(self) -> RelatorioIngestao:
-        r = self.relatorio
-        r.total_dispositivos = len(self.dispositivos)
-        r.por_nivel = dict(sorted(Counter(d.level.value for d in self.dispositivos).items()))
-        r.por_status = dict(sorted(Counter(d.status.value for d in self.dispositivos).items()))
-        vigentes = [d.id for d in self.dispositivos if d.status is ProvisionStatus.IN_FORCE]
-        r.revogados_com_filhos_vigentes = [
+    def finish(self) -> IngestionReport:
+        r = self.report
+        r.total_provisions = len(self.provisions)
+        r.by_level = dict(sorted(Counter(d.level.value for d in self.provisions).items()))
+        r.by_status = dict(sorted(Counter(d.status.value for d in self.provisions).items()))
+        in_force_ids = [d.id for d in self.provisions if d.status is ProvisionStatus.IN_FORCE]
+        r.repealed_with_children_in_force = [
             d.id
-            for d in self.dispositivos
+            for d in self.provisions
             if d.status is not ProvisionStatus.IN_FORCE
-            and any(i.startswith(d.id + ".") for i in vigentes)
+            and any(i.startswith(d.id + ".") for i in in_force_ids)
         ]
         return r
 
 
-def converter_arvore(bruto: Json, entrada: EntradaCatalogo) -> ResultadoConversao:
-    """Converte a árvore da fonte em dispositivos da base (RN-105 a RN-108, RN-303)."""
-    conversor = _Conversor(entrada, bruto)
-    articulados = [n for n in _descendentes(bruto) if _tipo_no(n) == ARTICULADO]
+def convert_tree(raw: Json, entry: CatalogEntry) -> ConversionResult:
+    """Converts the source tree into provisions of the base (RN-105 to RN-108, RN-303)."""
+    tree_converter = _TreeConverter(entry, raw)
+    articulados = [n for n in _descendants(raw) if _node_type(n) == ARTICULATED]
     if len(articulados) > 1:
-        # Ex.: ADCT como segundo articulado da CF (fora de escopo, seção 13).
-        conversor.relatorio.erros.append(
-            f"{_id_fonte(bruto)}: {len(articulados)} articulados na fonte; só um é previsto"
+        # E.g. the ADCT as a second set of articles in the CF (out of scope, section 13).
+        tree_converter.report.errors.append(
+            f"{_source_id(raw)}: {len(articulados)} articulados na fonte; só um é previsto"
         )
-    for no in _filhos(bruto):
-        conversor.percorrer(no, None)
-    return ResultadoConversao(
-        extrair_metadados(bruto), conversor.dispositivos, conversor.fechar(), conversor.blocos
+    for node in _children(raw):
+        tree_converter.walk(node, None)
+    return ConversionResult(
+        extract_metadata(raw),
+        tree_converter.provisions,
+        tree_converter.finish(),
+        tree_converter.blocks,
     )

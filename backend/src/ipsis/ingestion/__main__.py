@@ -1,15 +1,15 @@
-"""Reconstrói a base a partir das fontes oficiais (RN-109).
+"""Rebuilds the base from the official sources (RN-109).
 
     uv run python -m ipsis.ingestion --diploma CC
     uv run python -m ipsis.ingestion --todos
-    uv run python -m ipsis.ingestion --diploma CC --usar-cache   # sem baixar de novo
-    uv run python -m ipsis.ingestion --diploma CLT --sem-rede-lexml  # só as datas guardadas
+    uv run python -m ipsis.ingestion --diploma CC --usar-cache   # without downloading again
+    uv run python -m ipsis.ingestion --diploma CLT --sem-rede-lexml  # only the stored dates
 
-Nos diplomas do Planalto, a data da norma alteradora escrita só com o ano vem do LexML
-(RN-107). As respostas ficam em dados/fontes/lexml/datas_normas.json, versionado, e só o que
-falta é consultado.
+In the Planalto statutes, the date of an amending norm written with the year only comes from
+LexML (RN-107). The answers are kept in dados/fontes/lexml/datas_normas.json, versioned, and only
+what is missing is looked up.
 
-Sai com código 2 se algum diploma tiver erros no relatório da ingestão.
+Exits with code 2 if any statute has errors in its ingestion report.
 """
 
 import argparse
@@ -17,77 +17,82 @@ import sys
 from pathlib import Path
 
 from ipsis.base.lexml import LexmlResolver, StoredDates
-from ipsis.ingestion.catalog import CATALOGO
-from ipsis.ingestion.pipeline import IngestaoComErros, ingerir
+from ipsis.ingestion.catalog import CATALOG
+from ipsis.ingestion.pipeline import IngestionWithErrors, ingest
 
-RAIZ = Path(__file__).resolve().parents[4]
-DIR_BASE = RAIZ / "dados" / "base"
-DIR_CACHE = RAIZ / "dados" / "cache"
-DIR_FONTES_PLANALTO = RAIZ / "dados" / "fontes" / "planalto"
-DATAS_LEXML = RAIZ / "dados" / "fontes" / "lexml" / "datas_normas.json"
+ROOT = Path(__file__).resolve().parents[4]
+BASE_DIR = ROOT / "dados" / "base"
+CACHE_DIR = ROOT / "dados" / "cache"
+PLANALTO_SOURCES_DIR = ROOT / "dados" / "fontes" / "planalto"
+LEXML_DATES = ROOT / "dados" / "fontes" / "lexml" / "datas_normas.json"
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m ipsis.ingestion", description=__doc__)
-    grupo = parser.add_mutually_exclusive_group(required=True)
-    grupo.add_argument("--diploma", choices=sorted(CATALOGO), help="ID do diploma")
-    grupo.add_argument("--todos", action="store_true", help="todos os diplomas do catálogo")
-    parser.add_argument("--usar-cache", action="store_true", help="reaproveita o bruto em cache")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--diploma", dest="statute", choices=sorted(CATALOG), help="ID do diploma")
+    group.add_argument(
+        "--todos", dest="all_statutes", action="store_true", help="todos os diplomas do catálogo"
+    )
+    parser.add_argument(
+        "--usar-cache", dest="use_cache", action="store_true", help="reaproveita o bruto em cache"
+    )
     parser.add_argument(
         "--sem-rede-lexml",
+        dest="no_lexml_network",
         action="store_true",
         help="datas das normas alteradoras só das respostas guardadas do LexML (RN-107)",
     )
     args = parser.parse_args(argv)
-    datas = StoredDates(DATAS_LEXML, None if args.sem_rede_lexml else LexmlResolver(pause=1.0))
+    dates = StoredDates(LEXML_DATES, None if args.no_lexml_network else LexmlResolver(pause=1.0))
 
-    ids = sorted(CATALOGO) if args.todos else [args.diploma]
-    codigo = 0
-    for diploma_id in ids:
+    ids = sorted(CATALOG) if args.all_statutes else [args.statute]
+    exit_code = 0
+    for statute_id in ids:
         try:
-            rel = ingerir(
-                CATALOGO[diploma_id],
-                DIR_BASE,
-                DIR_CACHE,
-                usar_cache=args.usar_cache,
-                dir_fontes=DIR_FONTES_PLANALTO,
-                datas_lexml=datas,
+            report = ingest(
+                CATALOG[statute_id],
+                BASE_DIR,
+                CACHE_DIR,
+                use_cache=args.use_cache,
+                sources_dir=PLANALTO_SOURCES_DIR,
+                lexml_dates=dates,
             )
-        except IngestaoComErros as e:
-            rel = e.relatorio
+        except IngestionWithErrors as e:
+            report = e.report
             print(
-                f"{diploma_id}: base NÃO atualizada; veja relatorio_ingestao.json", file=sys.stderr
+                f"{statute_id}: base NÃO atualizada; veja relatorio_ingestao.json", file=sys.stderr
             )
         print(
-            f"{diploma_id}: {rel.total_dispositivos} dispositivos {rel.por_status} | "
-            f"excluídos de MP: {len(rel.excluidos_mp)} | "
-            f"versões judiciais ignoradas: {rel.versoes_judiciais_ignoradas} | "
-            f"sem data de alteração: {len(rel.sem_data_alteracao)} | "
-            f"datas pelo LexML: {len(rel.datas_pelo_lexml)} | "
-            f"supressões fora de MP: {len(rel.supressoes_fora_de_mp)} | "
-            f"rótulos ausentes: {len(rel.rotulos_ausentes)} | "
-            f"revogados com filhos vigentes: {len(rel.revogados_com_filhos_vigentes)} | "
-            f"artigo × caput (vale o caput): {len(rel.conflitos_artigo_caput)} | "
-            f"deslocados: {len(rel.deslocados)} | "
-            f"MP repetida pela lei: {len(rel.mp_repetidas_pela_lei)} | "
-            f"em blocos de alteração: {len(rel.em_blocos_de_alteracao)} | "
-            f"rótulos repetidos: {len(rel.rotulos_repetidos)} | "
-            f"vigentes sem texto: {len(rel.vigentes_sem_texto)} | "
-            f"artigos ausentes: {rel.artigos_ausentes} | "
-            f"erros: {len(rel.erros)}"
+            f"{statute_id}: {report.total_provisions} dispositivos {report.by_status} | "
+            f"excluídos de MP: {len(report.excluded_mp)} | "
+            f"versões judiciais ignoradas: {report.ignored_judicial_versions} | "
+            f"sem data de alteração: {len(report.no_amendment_date)} | "
+            f"datas pelo LexML: {len(report.dates_from_lexml)} | "
+            f"supressões fora de MP: {len(report.suppressions_outside_mp)} | "
+            f"rótulos ausentes: {len(report.missing_labels)} | "
+            f"revogados com filhos vigentes: {len(report.repealed_with_children_in_force)} | "
+            f"artigo × caput (vale o caput): {len(report.article_caput_conflicts)} | "
+            f"deslocados: {len(report.moved)} | "
+            f"MP repetida pela lei: {len(report.mp_repeated_by_law)} | "
+            f"em blocos de alteração: {len(report.in_amendment_blocks)} | "
+            f"rótulos repetidos: {len(report.repeated_labels)} | "
+            f"vigentes sem texto: {len(report.in_force_without_text)} | "
+            f"artigos ausentes: {report.missing_articles} | "
+            f"erros: {len(report.errors)}"
         )
-        for erro in rel.erros:
-            print(f"  ERRO {erro}", file=sys.stderr)
-        if rel.erros:
-            codigo = 2
-        if datas.new:
-            datas.save()
-    if datas.new or datas.failures or datas.inconclusive:
+        for error in report.errors:
+            print(f"  ERRO {error}", file=sys.stderr)
+        if report.errors:
+            exit_code = 2
+        if dates.new:
+            dates.save()
+    if dates.new or dates.failures or dates.inconclusive:
         print(
-            f"LexML: {datas.new} datas consultadas, {datas.failures} sem resposta, "
-            f"{datas.inconclusive} sem confirmar a norma"
+            f"LexML: {dates.new} datas consultadas, {dates.failures} sem resposta, "
+            f"{dates.inconclusive} sem confirmar a norma"
         )
-    return codigo
+    return exit_code
 
 
 if __name__ == "__main__":

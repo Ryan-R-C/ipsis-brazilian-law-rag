@@ -11,14 +11,14 @@ from datetime import date
 
 
 @dataclass(frozen=True, slots=True)
-class Restauracao:
+class Restoration:
     """Annotation "Redação restabelecida pela norma X": X suspended a norm Y and restored the
     wording prior to Y. `redacao_anterior` lists the provisions (ID prefix, which covers the
     children) whose wording prior to Y came from another norm; outside it, it is the original."""
 
-    anotacao: re.Pattern[str]
+    annotation: re.Pattern[str]
     ano: int
-    redacao_anterior: dict[str, tuple[str, date]]
+    prior_wording: dict[str, tuple[str, date]]
 
 
 # Closed, versioned rule, decided by the user on 03/12/2026 (RN-107 unchanged).
@@ -32,12 +32,12 @@ class Restauracao:
 # record of DL 8.740 at the Senado. The date of DL 8.987-A differs between sources (07/02 or
 # 15/02/1946), which does not matter here: in the original wording, the fields stay empty.
 _DL_8080 = ("Decreto-lei nº 8.080, de 11.10.1945", date(1945, 10, 11))
-RESTAURACOES: dict[str, tuple[Restauracao, ...]] = {
+RESTORATIONS: dict[str, tuple[Restoration, ...]] = {
     "CLT": (
-        Restauracao(
-            anotacao=re.compile(r"Decreto-?\s*lei\s+n[º°o.]*\s*8\.987-A\b", re.IGNORECASE),
+        Restoration(
+            annotation=re.compile(r"Decreto-?\s*lei\s+n[º°o.]*\s*8\.987-A\b", re.IGNORECASE),
             ano=1946,
-            redacao_anterior={
+            prior_wording={
                 "CLT:art529.alia": _DL_8080,
                 "CLT:art530.parunico": _DL_8080,
                 "CLT:art531.par3": _DL_8080,
@@ -53,7 +53,7 @@ RESTAURACOES: dict[str, tuple[Restauracao, ...]] = {
 # corrected; the provision text stays as in the source. Each use goes to the report.
 # The "l" in place of "I" ("Il -", "VlIl -") is corrected by the general rule
 # `labels.ROMAN_WITH_L`.
-CORRECOES_DE_ROTULO: dict[str, dict[str, str]] = {
+LABEL_CORRECTIONS: dict[str, dict[str, str]] = {
     "CC_1916": {
         "Art. 1. 400.": "Art. 1.400.",
         "Art. 1.1504.": "Art. 1.504.",
@@ -70,7 +70,7 @@ CORRECOES_DE_ROTULO: dict[str, dict[str, str]] = {
 
 # Year mistyped in the page annotation, checked against the page's own link and LexML
 # (RN-107). Only the annotation is corrected; the provision text stays as in the source.
-CORRECOES_DE_ANOTACAO: dict[str, dict[str, str]] = {
+ANNOTATION_CORRECTIONS: dict[str, dict[str, str]] = {
     # Link to .../2009/Lei/L11965.htm; LexML: urn:lex:br:federal:lei:2009;11965.
     "CPC_1973": {"Lei nº 11.965, de 20090)": "Lei nº 11.965, de 2009)"},
 }
@@ -83,7 +83,7 @@ CORRECOES_DE_ANOTACAO: dict[str, dict[str, str]] = {
 # ("Diga-se … em vez de …"), out of the text; "sem_dono": text between clauses without a certain
 # owner (previous clause or owner of the list), out of the base. Outside this table, the line
 # after "…:" becomes an error, and the line after a period is a heading.
-SEM_ROTULO: dict[str, dict[str, str]] = {
+UNLABELED: dict[str, dict[str, str]] = {
     "CP": {
         i: "epigrafe"
         for i in (
@@ -162,5 +162,5 @@ SEM_ROTULO: dict[str, dict[str, str]] = {
         for i in ("CPC_1973:art13", "CPC_1973:art99.parunico", "CPC_1973:art690.par1")
     },
 }
-# `SEM_ROTULO` treatments whose line stays out of the base → counter in the report.
+# `UNLABELED` treatments whose line stays out of the base → counter in the report.
 CHECKED_OUT = {"retificacao": "nota_de_retificacao", "sem_dono": "continuacao_sem_dono"}
