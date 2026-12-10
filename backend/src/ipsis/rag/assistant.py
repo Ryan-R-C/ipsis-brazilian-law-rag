@@ -5,7 +5,7 @@ while the text arrives, and the answer is only done (`Final`) after the validati
 regeneration.
 
 RN-504: with at least one DIVERGENTE citation, the LLM receives the divergent ones, with the
-explanations and the official texts, and answers again, up to `max_regeneracoes` times. The
+explanations and the official texts, and answers again, up to `max_regenerations` times. The
 version with the fewest DIVERGENTE wins; on a tie, the most recent one.
 
 The LLM only generates text; each citation's state comes from the validator (RN-401).
@@ -22,9 +22,9 @@ from ipsis.domain import CitationState, CitationType
 from ipsis.llm import Message, TextModel
 from ipsis.privacy import log_failure
 from ipsis.rag.search import article_text
-from ipsis.validator.corrections import TextoVerificado
-from ipsis.validator.index import IndiceBase
-from ipsis.validator.validation import Validador
+from ipsis.validator.corrections import CheckedText
+from ipsis.validator.index import BaseIndex
+from ipsis.validator.validation import Validator
 
 log = logging.getLogger(__name__)
 
@@ -87,11 +87,11 @@ class Checking:
 class Result:
     version: int
     text: str
-    checked: TextoVerificado
+    checked: CheckedText
 
     @property
     def divergent(self) -> int:
-        return sum(r.state is CitationState.DIVERGENTE for r in self.checked.resultados)
+        return sum(r.state is CitationState.DIVERGENTE for r in self.checked.results)
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,20 +119,20 @@ def _cap(text: str) -> str:
 
 @dataclass(slots=True)
 class Assistant:
-    validator: Validador
+    validator: Validator
     retriever: Retriever
     model: TextModel
     extractor: LLMCitationExtractor | None = None
     llm_available: Callable[[], bool] = lambda: True  # RN-706
 
     @property
-    def _index(self) -> IndiceBase:
-        return self.validator.indice
+    def _index(self) -> BaseIndex:
+        return self.validator.index
 
     def _context(self, articles: list[str]) -> str:
         parts = []
         for a in articles:
-            statute = self._index.diplomas[self._index.dispositivos[a].statute_id]
+            statute = self._index.statutes[self._index.provisions[a].statute_id]
             parts.append(
                 f"### {write_id(a)} ({statute.name})\n{_cap(article_text(self._index, a))}"
             )
@@ -142,7 +142,7 @@ class Assistant:
         """RN-504: the divergent citations, with the explanations and the official texts
         retrieved."""
         items = []
-        for r in result.checked.resultados:
+        for r in result.checked.results:
             if r.state is not CitationState.DIVERGENTE:
                 continue
             lines = [f'- "{r.citation.span}": {r.explanation}']
@@ -160,7 +160,7 @@ class Assistant:
     ) -> Iterator[TextDelta | Checking | str]:
         """Text in pieces, and CONFERINDO for the citations recognized by the rules. The last
         item is the whole text."""
-        system = SYSTEM.format(data_base=self._index.data_base)
+        system = SYSTEM.format(data_base=self._index.base_date)
         text = ""
         read = 0
         spans: tuple[tuple[int, int], ...] = ()
@@ -181,14 +181,14 @@ class Assistant:
         yield text
 
     def _spans(self, text: str) -> tuple[tuple[int, int], ...]:
-        citations = extract_by_rule(text, max_range=self.validator.config.max_intervalo)
+        citations = extract_by_rule(text, max_range=self.validator.config.max_range)
         return tuple(
             dict.fromkeys((c.start, c.end) for c in citations if c.type is CitationType.SPECIFIC)
         )
 
     def _validate(self, version: int, text: str) -> Result:
         extractor = self.extractor if self.llm_available() else None  # RN-706
-        return Result(version, text, self.validator.verificar_texto(text, extrator_llm=extractor))
+        return Result(version, text, self.validator.check_text(text, llm_extractor=extractor))
 
     def _request(self, question: str) -> list[Message]:
         articles = self.retriever.retrieve(question, K_ARTICLES)
@@ -199,7 +199,7 @@ class Assistant:
         as `answer`, without validation or regeneration."""
         return "".join(
             self.model.generate(
-                SYSTEM.format(data_base=self._index.data_base), self._request(question)
+                SYSTEM.format(data_base=self._index.base_date), self._request(question)
             )
         )
 
@@ -214,7 +214,7 @@ class Assistant:
         current = self._validate(1, text)
         yield current
         best = current
-        for version in range(2, self.validator.config.max_regeneracoes + 2):
+        for version in range(2, self.validator.config.max_regenerations + 2):
             if current.divergent == 0 or not self.llm_available():
                 break
             yield Regenerating(version)

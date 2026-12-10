@@ -32,7 +32,7 @@ def client_ip(request: Request, trust_proxy: bool) -> str:
 def refuse_over_limit(ctx: Contexto, request: Request, size: int) -> JSONResponse | None:
     """RN-704: the daily limit per IP covers both tabs, and so does the character limit. An
     input that is too long is refused before it counts toward the daily limit."""
-    max_chars = ctx.validador.config.limite_caracteres_entrada
+    max_chars = ctx.validador.config.max_input_characters
     if size > max_chars:
         return JSONResponse({"detalhe": ENTRADA_LONGA.format(limite=max_chars)}, status_code=413)
     if not ctx.limite.registrar(client_ip(request, ctx.ambiente.trust_proxy)):

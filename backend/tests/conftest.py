@@ -10,7 +10,7 @@ import pytest
 
 from ipsis.base.lexml import LexmlAnswer, law_urn
 from ipsis.domain import StatuteType
-from ipsis.validator.index import IndiceBase
+from ipsis.validator.index import BaseIndex
 
 FIXTURES = Path(__file__).parent / "fixtures"
 RAIZ = Path(__file__).resolve().parents[2]
@@ -24,7 +24,7 @@ class ConsultaFalsa:
     def __init__(self, resposta: bool | None) -> None:
         self.resposta = resposta
 
-    def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None:
+    def exists(self, type: StatuteType, number: int, year: int) -> bool | None:
         return self.resposta
 
 
@@ -39,16 +39,16 @@ class ConsultaLexmlFalsa:
 
 
 @pytest.fixture(scope="session")
-def indice_base() -> Iterator[IndiceBase]:
+def indice_base() -> Iterator[BaseIndex]:
     """The validator's view of the versioned base (`dados/base/`), built once per session.
     Shared: tests must not change it; a test that needs other provisions builds its own."""
     from ipsis.assembly import build_index
 
     index = build_index(DIR_BASE)
-    provisions, statutes = dict(index.dispositivos), dict(index.diplomas)
+    provisions, statutes = dict(index.provisions), dict(index.statutes)
     yield index
     # Shared: a test that changed it would contaminate the others without notice.
-    assert index.dispositivos == provisions and index.diplomas == statutes, "indice_base mudou"
+    assert index.provisions == provisions and index.statutes == statutes, "indice_base mudou"
 
 
 def _lista(x: Any) -> list[Any]:

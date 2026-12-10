@@ -274,27 +274,27 @@ class LexmlNormLookup:
 
     Only laws can be looked up for now; another type, a norm without a year, an inconclusive
     answer or a failed lookup return None, which the validator treats as LexML unavailable
-    (step 1c). `existe` keeps the name of the validator's protocol.
+    (step 1c). `exists` follows the validator's protocol.
     """
 
     def __init__(self, lookup: LexmlLookup) -> None:
         self._lookup = lookup
 
-    def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None:
-        if tipo is not StatuteType.LAW:
+    def exists(self, type: StatuteType, number: int, year: int) -> bool | None:
+        if type is not StatuteType.LAW:
             return None
         try:
-            return self._lookup.query_law(numero, ano).exists
+            return self._lookup.query_law(number, year).exists
         except Exception:  # RN-503: a failed lookup decides nothing
             return None
 
 
 class NormLookup(Protocol):
-    """Shape of `validator.validation.ConsultaNormas`, repeated here so `base` does not import
+    """Shape of `validator.validation.NormLookup`, repeated here so `base` does not import
     `validator`.
     None: unavailable or inconclusive (RN-402, 1c)."""
 
-    def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None: ...
+    def exists(self, type: StatuteType, number: int, year: int) -> bool | None: ...
 
 
 class MemoizedNormLookup:
@@ -305,10 +305,10 @@ class MemoizedNormLookup:
         self._lookup = lookup
         self._memo: dict[tuple[StatuteType, int, int], bool | None] = {}
 
-    def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None:
-        key = (tipo, numero, ano)
+    def exists(self, type: StatuteType, number: int, year: int) -> bool | None:
+        key = (type, number, year)
         if key not in self._memo:
-            answer = self._lookup.existe(tipo, numero, ano)
+            answer = self._lookup.exists(type, number, year)
             if answer is None:
                 return None
             self._memo[key] = answer
@@ -318,5 +318,5 @@ class MemoizedNormLookup:
 class NoNormLookup:
     """LexML turned off (`IPSIS_CONSULTAR_LEXML=0`): every answer is inconclusive (RN-402, 1c)."""
 
-    def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None:
+    def exists(self, type: StatuteType, number: int, year: int) -> bool | None:
         return None

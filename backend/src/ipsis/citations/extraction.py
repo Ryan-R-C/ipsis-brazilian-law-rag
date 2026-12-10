@@ -32,7 +32,7 @@ from ipsis.citations.provisions import (
 )
 from ipsis.citations.statutes import Mention, StatuteReader
 from ipsis.citations.text import fold, is_sentence_end, paragraphs, quoted_regions, sentences
-from ipsis.config import carregar_config
+from ipsis.config import load_config
 from ipsis.domain import Citation, CitationType, ExtractionMethod
 from ipsis.privacy import log_failure
 
@@ -96,7 +96,7 @@ def _inside(p: int, spans: list[_Span]) -> bool:
 def extract_by_rule(text: str, *, max_range: int | None = None) -> list[Citation]:
     """RN-202 to RN-207: citations recognized by rule, in order of position."""
     if max_range is None:
-        max_range = carregar_config().max_intervalo
+        max_range = load_config().max_range
     folded = fold(text)
     citations: list[Citation] = []
     for start, end in paragraphs(text):

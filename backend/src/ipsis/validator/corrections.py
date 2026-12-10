@@ -4,16 +4,16 @@ kept in the result)."""
 from dataclasses import dataclass
 
 from ipsis.domain import CitationState, ErrorType, ValidationResult
-from ipsis.validator.explanations import Motivo
+from ipsis.validator.explanations import Reason
 from ipsis.validator.outcomes import demote_correction
 
 
 @dataclass(frozen=True, slots=True)
-class TextoVerificado:
+class CheckedText:
     """Result of the Verificar texto mode (RN-505)."""
 
-    resultados: tuple[ValidationResult, ...]
-    texto_corrigido: str
+    results: tuple[ValidationResult, ...]
+    corrected_text: str
 
 
 def count_by_state(results: tuple[ValidationResult, ...]) -> dict[CitationState, int]:
@@ -35,19 +35,19 @@ def _span(r: ValidationResult) -> tuple[int, int] | None:
     return c.start, c.end
 
 
-def aplicar_correcoes(
-    texto: str, resultados: list[ValidationResult], *, max_candidatos: int
+def apply_corrections(
+    text: str, results: list[ValidationResult], *, max_candidates: int
 ) -> tuple[list[ValidationResult], str]:
     """RN-505. Each correction replaces only its own span; the rest of the text stays the same.
     A correction whose original is not where expected, or that overlaps another, becomes
     DIVERGENTE (RN-503)."""
     spans: dict[int, tuple[int, int]] = {}
     unsafe: set[int] = set()
-    for i, r in enumerate(resultados):
+    for i, r in enumerate(results):
         if r.state is not CitationState.CORRIGIDA or r.correction is None:
             continue
         span = _span(r)
-        if span is None or texto[span[0] : span[1]] != r.correction.original:
+        if span is None or text[span[0] : span[1]] != r.correction.original:
             unsafe.add(i)
             continue
         spans[i] = span
@@ -56,10 +56,10 @@ def aplicar_correcoes(
             if i != j and a < y and x < b:
                 unsafe.update((i, j))
     output = [
-        demote_correction(r, Motivo.CORRECAO_NAO_APLICAVEL, max_candidatos) if i in unsafe else r
-        for i, r in enumerate(resultados)
+        demote_correction(r, Reason.CORRECTION_NOT_APPLICABLE, max_candidates) if i in unsafe else r
+        for i, r in enumerate(results)
     ]
-    corrected = texto
+    corrected = text
     safe = sorted(((span, i) for i, span in spans.items() if i not in unsafe), reverse=True)
     for (a, b), i in safe:
         correction = output[i].correction

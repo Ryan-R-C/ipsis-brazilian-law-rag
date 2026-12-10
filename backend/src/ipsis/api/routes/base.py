@@ -14,22 +14,22 @@ from ipsis.api.textos import (
 
 def build_router(ctx: Contexto) -> APIRouter:
     router = APIRouter()
-    index = ctx.validador.indice
+    index = ctx.validador.index
     config = ctx.validador.config
 
     @router.get("/api/base")
     def base() -> e.RespostaBase:
         """RN-109, RN-601, RN-603, RN-604, RN-702."""
         return e.RespostaBase(
-            data_base=index.data_base,
+            data_base=index.base_date,
             diplomas=[
                 e.Diploma(id=d.id, nome=d.name, url=d.url, data_coleta=d.collected_on)
-                for d in index.diplomas.values()
+                for d in index.statutes.values()
             ],
             estados=[e.EstadoRotulado(estado=k, rotulo=v) for k, v in ROTULOS_DE_ESTADO.items()],
             aviso_resultados=AVISO_RESULTADOS,
             aviso_privacidade=AVISO_PRIVACIDADE.format(provedor=ctx.ambiente.llm_provider),
-            limite_caracteres=config.limite_caracteres_entrada,
+            limite_caracteres=config.max_input_characters,
             perguntar_disponivel=ask_available(ctx),
             extracao_llm=ctx.extrator is not None and ctx.llm_disponivel(),
             aviso_llm=None if ask_available(ctx) else PERGUNTAR_DESLIGADO,

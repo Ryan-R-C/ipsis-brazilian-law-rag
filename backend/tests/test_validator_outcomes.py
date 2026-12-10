@@ -14,7 +14,7 @@ from ipsis.domain import (
     ValidationResult,
     ValidationWarning,
 )
-from ipsis.validator.explanations import Motivo, explicar
+from ipsis.validator.explanations import Reason, explain
 from ipsis.validator.outcomes import demote_correction, incomplete_out_of_base
 
 CITATION = Citation(
@@ -45,7 +45,7 @@ def test_rn402_incomplete_out_of_base_has_the_warning() -> None:
 
 
 def test_rn503_demoted_correction_keeps_errors_and_targets_the_candidate() -> None:
-    r = demote_correction(_corrected(), Motivo.CORRECAO_NAO_APLICAVEL, 3)
+    r = demote_correction(_corrected(), Reason.CORRECTION_NOT_APPLICABLE, 3)
     assert r.state is CitationState.DIVERGENTE
     assert r.errors == (ErrorType.T3,)
     assert (r.provision_id, r.quoted_text_provision_id, r.correction) == (None, None, None)
@@ -53,10 +53,10 @@ def test_rn503_demoted_correction_keeps_errors_and_targets_the_candidate() -> No
     assert r.warnings == (
         ValidationWarning.REDACAO_ALTERADA,
     )  # ALTERACAO_RECENTE only on CONFERIDA/CORRIGIDA
-    assert r.explanation == explicar(Motivo.CORRECAO_NAO_APLICAVEL, novo=write_id(TARGET))
+    assert r.explanation == explain(Reason.CORRECTION_NOT_APPLICABLE, new=write_id(TARGET))
 
 
 def test_rn503_demoted_correction_uses_the_given_new_text_and_candidate_limit() -> None:
-    r = demote_correction(_corrected(), Motivo.CORRECAO_EM_LISTA, 0, new="novo escrito")
+    r = demote_correction(_corrected(), Reason.CORRECTION_IN_LIST, 0, new="novo escrito")
     assert r.candidates == ()
-    assert r.explanation == explicar(Motivo.CORRECAO_EM_LISTA, novo="novo escrito")
+    assert r.explanation == explain(Reason.CORRECTION_IN_LIST, new="novo escrito")

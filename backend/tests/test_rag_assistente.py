@@ -21,8 +21,8 @@ from ipsis.rag.assistant import (
     TextDelta,
 )
 from ipsis.rag.search import HybridSearch, article_text
-from ipsis.validator.index import IndiceBase
-from ipsis.validator.validation import Validador
+from ipsis.validator.index import BaseIndex
+from ipsis.validator.validation import Validator
 from tests.conftest import ConsultaFalsa
 from tests.test_validador import F_ART1, F_ART1_INC1, _repo
 
@@ -51,21 +51,21 @@ class ModeloFalso:
 
 
 @pytest.fixture(scope="module")
-def indice() -> IndiceBase:
-    return IndiceBase(_repo())
+def indice() -> BaseIndex:
+    return BaseIndex(_repo())
 
 
 def _assistente(
-    indice: IndiceBase,
+    indice: BaseIndex,
     modelo: ModeloFalso,
     *,
     max_regeneracoes: int = 1,
     disponivel: list[bool] | None = None,
 ) -> Assistant:
-    config = Config(max_regeneracoes=max_regeneracoes)
+    config = Config(max_regenerations=max_regeneracoes)
     estado = disponivel if disponivel is not None else [True]
     return Assistant(
-        Validador(indice, ConsultaFalsa(None), config),
+        Validator(indice, ConsultaFalsa(None), config),
         HybridSearch(indice),
         modelo,
         llm_available=lambda: estado[0],
@@ -76,7 +76,7 @@ def _eventos(a: Assistant, pergunta: str = "o que diz a regra do gato azul?") ->
     return list(a.answer(pergunta))
 
 
-def test_rag_contexto_so_com_texto_da_base(indice: IndiceBase) -> None:
+def test_rag_contexto_so_com_texto_da_base(indice: BaseIndex) -> None:
     modelo = ModeloFalso([CERTA])
     _eventos(_assistente(indice, modelo), "o gato azul pula o muro?")
     ((sistema, mensagens),) = modelo.chamadas
@@ -88,7 +88,7 @@ def test_rag_contexto_so_com_texto_da_base(indice: IndiceBase) -> None:
     assert F_ART1 not in sistema
 
 
-def test_rn606_conferindo_durante_o_texto_e_resultado_so_depois(indice: IndiceBase) -> None:
+def test_rn606_conferindo_durante_o_texto_e_resultado_so_depois(indice: BaseIndex) -> None:
     eventos = _eventos(_assistente(indice, ModeloFalso([CERTA])))
     tipos = [type(e) for e in eventos]
     assert tipos[0] is TextDelta
@@ -102,7 +102,7 @@ def test_rn606_conferindo_durante_o_texto_e_resultado_so_depois(indice: IndiceBa
     assert tipos[-2:] == [Result, Final]
 
 
-def test_rn606_so_conclui_depois_da_validacao_e_da_regeneracao(indice: IndiceBase) -> None:
+def test_rn606_so_conclui_depois_da_validacao_e_da_regeneracao(indice: BaseIndex) -> None:
     eventos = _eventos(_assistente(indice, ModeloFalso([ERRADA, CERTA])))
     tipos = [type(e) for e in eventos]
     assert tipos.count(Final) == 1 and tipos[-1] is Final
@@ -111,47 +111,47 @@ def test_rn606_so_conclui_depois_da_validacao_e_da_regeneracao(indice: IndiceBas
     assert [r.version for r in resultados] == [1, 2]
 
 
-def test_rn504_regenera_quando_ha_divergente(indice: IndiceBase) -> None:
+def test_rn504_regenera_quando_ha_divergente(indice: BaseIndex) -> None:
     modelo = ModeloFalso([ERRADA, CERTA])
     eventos = _eventos(_assistente(indice, modelo))
     assert len(modelo.chamadas) == 2
     final = eventos[-1]
     assert isinstance(final, Final) and final.version == 2
-    assert [r.state for r in final.result.checked.resultados] == [C.CONFERIDA]
+    assert [r.state for r in final.result.checked.results] == [C.CONFERIDA]
 
 
-def test_rn504_sem_divergente_nao_regenera(indice: IndiceBase) -> None:
+def test_rn504_sem_divergente_nao_regenera(indice: BaseIndex) -> None:
     modelo = ModeloFalso([CERTA])
     eventos = _eventos(_assistente(indice, modelo))
     assert len(modelo.chamadas) == 1 and not any(isinstance(e, Regenerating) for e in eventos)
 
 
-def test_rn504_fica_a_versao_com_menos_divergentes(indice: IndiceBase) -> None:
+def test_rn504_fica_a_versao_com_menos_divergentes(indice: BaseIndex) -> None:
     eventos = _eventos(_assistente(indice, ModeloFalso([ERRADA, DUAS_ERRADAS])))
     final = eventos[-1]
     assert isinstance(final, Final) and final.version == 1
     assert final.result.text == ERRADA
 
 
-def test_rn504_empate_fica_a_regenerada(indice: IndiceBase) -> None:
+def test_rn504_empate_fica_a_regenerada(indice: BaseIndex) -> None:
     outra = "Segundo o art. 98 do CC, vale a regra."
     final = _eventos(_assistente(indice, ModeloFalso([ERRADA, outra])))[-1]
     assert isinstance(final, Final) and (final.version, final.result.text) == (2, outra)
 
 
 @pytest.mark.parametrize("maximo", [0, 1, 2])
-def test_rn504_respeita_max_regeneracoes(indice: IndiceBase, maximo: int) -> None:
+def test_rn504_respeita_max_regeneracoes(indice: BaseIndex, maximo: int) -> None:
     modelo = ModeloFalso([ERRADA] * 5)
     eventos = _eventos(_assistente(indice, modelo, max_regeneracoes=maximo))
     assert len(modelo.chamadas) == 1 + maximo
     assert sum(isinstance(e, Regenerating) for e in eventos) == maximo
 
 
-def test_rn504_regeneracao_recebe_explicacoes_e_textos_oficiais(indice: IndiceBase) -> None:
+def test_rn504_regeneracao_recebe_explicacoes_e_textos_oficiais(indice: BaseIndex) -> None:
     modelo = ModeloFalso([ERRADA, CERTA])
     eventos = _eventos(_assistente(indice, modelo))
     (r1,) = [e for e in eventos if isinstance(e, Result) and e.version == 1]
-    (divergente,) = r1.checked.resultados
+    (divergente,) = r1.checked.results
     assert divergente.state is C.DIVERGENTE and divergente.candidates
     _, mensagens = modelo.chamadas[1]
     assert mensagens[:2] == [modelo.chamadas[0][1][0], ("assistant", ERRADA)]
@@ -159,10 +159,10 @@ def test_rn504_regeneracao_recebe_explicacoes_e_textos_oficiais(indice: IndiceBa
     assert papel == "user"
     assert "art. 99 do CC" in retorno and divergente.explanation in retorno
     for candidato in divergente.candidates:
-        assert indice.texto_integral(candidato).split()[0] in retorno
+        assert indice.full_text(candidato).split()[0] in retorno
 
 
-def test_rn706_teto_atingido_nao_regenera(indice: IndiceBase) -> None:
+def test_rn706_teto_atingido_nao_regenera(indice: BaseIndex) -> None:
     disponivel = [True]
     modelo = ModeloFalso([ERRADA, CERTA])
     a = _assistente(indice, modelo, disponivel=disponivel)
@@ -177,7 +177,7 @@ def test_rn706_teto_atingido_nao_regenera(indice: IndiceBase) -> None:
     assert isinstance(final, Final) and final.version == 1
 
 
-def test_rn504_falha_na_regeneracao_fica_a_primeira(indice: IndiceBase) -> None:
+def test_rn504_falha_na_regeneracao_fica_a_primeira(indice: BaseIndex) -> None:
     modelo = ModeloFalso([ERRADA, CERTA])
     a = _assistente(indice, modelo)
     original = modelo.generate

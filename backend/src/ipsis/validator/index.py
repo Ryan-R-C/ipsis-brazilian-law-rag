@@ -14,7 +14,7 @@ from datetime import date
 
 from ipsis.base.repository import BaseRepository, date_of_base
 from ipsis.domain import AmendmentBlock, Provision, ProvisionLevel, ProvisionStatus, Statute
-from ipsis.validator.comparison import normalizar_peca, similaridade
+from ipsis.validator.comparison import normalize_piece, similarity
 
 _ARTICLE = re.compile(r"art(\d+)([A-Z]?)$")
 _WORD = re.compile(r"\w{4,}")
@@ -37,34 +37,34 @@ class _Corpus:
     parents: list[int] = field(default_factory=list)  # index of the parent, or -1
 
 
-class IndiceBase:
-    """In-memory view of the base, built from a `RepositorioBase` (no I/O of its own)."""
+class BaseIndex:
+    """In-memory view of the base, built from a `BaseRepository` (no I/O of its own)."""
 
     def __init__(self, repo: BaseRepository) -> None:
-        self.diplomas: dict[str, Statute] = {d.id: d for d in repo.list_statutes()}
-        self.dispositivos: dict[str, Provision] = {}
-        self.filhos: dict[str, list[str]] = {}
-        self.artigos: dict[str, list[str]] = {}
+        self.statutes: dict[str, Statute] = {d.id: d for d in repo.list_statutes()}
+        self.provisions: dict[str, Provision] = {}
+        self.children: dict[str, list[str]] = {}
+        self.articles: dict[str, list[str]] = {}
         self._corpora: dict[str, _Corpus] = {}
         self._position: dict[str, tuple[str, int]] = {}
-        for statute_id in sorted(self.diplomas):
+        for statute_id in sorted(self.statutes):
             self._index_statute(statute_id, repo.list_provisions(statute_id))
-        self.blocos: list[AmendmentBlock] = repo.amendment_blocks()
+        self.blocks: list[AmendmentBlock] = repo.amendment_blocks()
         # RN-105 v1.7: ID in the base → position in the source (RN-402: out-of-base citation
         # and locks).
-        self.estrutura_fora_do_padrao: dict[str, str] = repo.nonstandard_structure()
+        self.nonstandard_structure: dict[str, str] = repo.nonstandard_structure()
         # Extraction orders the levels by RN-303 ("alínea a, inciso I" becomes `inc1.alia`), so
         # the position in the source is compared by its segments, without their order.
-        self.posicoes_na_fonte: frozenset[tuple[str, ...]] = frozenset(
-            segmentos_sem_ordem(f) for f in self.estrutura_fora_do_padrao.values()
+        self.source_positions: frozenset[tuple[str, ...]] = frozenset(
+            unordered_segments(f) for f in self.nonstandard_structure.values()
         )
-        self.ancestrais_de_estrutura: frozenset[str] = frozenset(
+        self.structure_ancestors: frozenset[str] = frozenset(
             id_.rsplit(".", k)[0]
-            for id_ in self.estrutura_fora_do_padrao
+            for id_ in self.nonstandard_structure
             for k in range(1, id_.count(".") + 1)
         )
-        self._normalized_blocks = [normalizar_peca(b.text) for b in self.blocos]
-        self.data_base: date | None = date_of_base(self.diplomas.values())
+        self._normalized_blocks = [normalize_piece(b.text) for b in self.blocks]
+        self.base_date: date | None = date_of_base(self.statutes.values())
         self._full_texts: dict[str, str] = {}
         self._by_word: dict[str, list[str]] | None = None
 
@@ -73,13 +73,13 @@ class IndiceBase:
         pieces: list[str] = []
         pos = 0
         for d in sorted(provisions, key=lambda d: d.order):
-            self.dispositivos[d.id] = d
-            self.filhos.setdefault(d.id, [])
+            self.provisions[d.id] = d
+            self.children.setdefault(d.id, [])
             if d.parent_id is not None:
-                self.filhos.setdefault(d.parent_id, []).append(d.id)
+                self.children.setdefault(d.parent_id, []).append(d.id)
             if d.level is ProvisionLevel.ARTICLE:
-                self.artigos.setdefault(statute_id, []).append(d.id)
-            piece = normalizar_peca(d.text)
+                self.articles.setdefault(statute_id, []).append(d.id)
+            piece = normalize_piece(d.text)
             if pieces:
                 pos += 1  # separator
             self._position[d.id] = (statute_id, len(corpus.ids))
@@ -100,50 +100,50 @@ class IndiceBase:
 
     # --- Tree and status -----------------------------------------------------------------------
 
-    def ascendentes(self, dispositivo_id: str) -> list[str]:
+    def ancestors(self, provision_id: str) -> list[str]:
         """From the parent up to the root."""
         output = []
-        parent = self.dispositivos[dispositivo_id].parent_id
+        parent = self.provisions[provision_id].parent_id
         while parent is not None:
             output.append(parent)
-            parent = self.dispositivos[parent].parent_id
+            parent = self.provisions[parent].parent_id
         return output
 
-    def primeiro_nao_vigente(self, dispositivo_id: str) -> Provision | None:
+    def first_not_in_force(self, provision_id: str) -> Provision | None:
         """The provision itself or the nearest ancestor that is not VIGENTE."""
-        for i in [dispositivo_id, *self.ascendentes(dispositivo_id)]:
-            if self.dispositivos[i].status is not ProvisionStatus.IN_FORCE:
-                return self.dispositivos[i]
+        for i in [provision_id, *self.ancestors(provision_id)]:
+            if self.provisions[i].status is not ProvisionStatus.IN_FORCE:
+                return self.provisions[i]
         return None
 
-    def vigente_na_linha(self, dispositivo_id: str) -> bool:
-        return self.primeiro_nao_vigente(dispositivo_id) is None
+    def in_force_along_line(self, provision_id: str) -> bool:
+        return self.first_not_in_force(provision_id) is None
 
-    def descende_de(self, dispositivo_id: str, ascendente_id: str) -> bool:
-        return ascendente_id in self.ascendentes(dispositivo_id)
+    def descends_from(self, provision_id: str, ancestor_id: str) -> bool:
+        return ancestor_id in self.ancestors(provision_id)
 
-    def diploma_revogado(self, dispositivo_id: str) -> bool:
-        return self.diplomas[self.dispositivos[dispositivo_id].statute_id].repealed
+    def statute_repealed(self, provision_id: str) -> bool:
+        return self.statutes[self.provisions[provision_id].statute_id].repealed
 
     # --- Text ----------------------------------------------------------------------------------
 
-    def texto_integral(self, dispositivo_id: str) -> str:
+    def full_text(self, provision_id: str) -> str:
         """RN-404: own text followed by the descendants' text, in base order (not
         normalized)."""
-        if dispositivo_id not in self._full_texts:
-            parts = [self.dispositivos[dispositivo_id].text]
-            parts += [self.texto_integral(f) for f in self.filhos.get(dispositivo_id, [])]
-            self._full_texts[dispositivo_id] = " ".join(p for p in parts if p)
-        return self._full_texts[dispositivo_id]
+        if provision_id not in self._full_texts:
+            parts = [self.provisions[provision_id].text]
+            parts += [self.full_text(f) for f in self.children.get(provision_id, [])]
+            self._full_texts[provision_id] = " ".join(p for p in parts if p)
+        return self._full_texts[provision_id]
 
-    def em_um_texto(self, dispositivo_id: str, trecho: str) -> bool:
+    def in_one_text(self, provision_id: str, excerpt: str) -> bool:
         """The excerpt lies whole in the own text of a single provision of the subtree."""
-        stack = [dispositivo_id]
+        stack = [provision_id]
         while stack:
             i = stack.pop()
-            if trecho in self.dispositivos[i].text:
+            if excerpt in self.provisions[i].text:
                 return True
-            stack.extend(self.filhos.get(i, []))
+            stack.extend(self.children.get(i, []))
         return False
 
     def _deepest(self, corpus: _Corpus, start: int, end: int) -> str | None:
@@ -172,44 +172,44 @@ class IndiceBase:
             p = text.find(quoted, p + 1, limit)
         return found
 
-    def achar(self, citado: str) -> list[str]:
+    def find(self, quoted: str) -> list[str]:
         """RN-404: for each occurrence of the quoted text (already normalized), the deepest
         provision whose full text contains it. No repeats, in statute and base order."""
-        if not citado:
+        if not quoted:
             return []
         output: list[str] = []
         for statute_id in sorted(self._corpora):
-            output += self._occurrences(self._corpora[statute_id], citado)
+            output += self._occurrences(self._corpora[statute_id], quoted)
         return output
 
-    def achar_em(self, dispositivo_id: str, citado: str) -> str | None:
+    def find_in(self, provision_id: str, quoted: str) -> str | None:
         """RN-402, step 5a: the deepest provision, within the full text of `dispositivo_id`,
         where the quoted text appears (its first occurrence), or None."""
-        if not citado:
+        if not quoted:
             return None
-        statute_id, k = self._position[dispositivo_id]
+        statute_id, k = self._position[provision_id]
         corpus = self._corpora[statute_id]
-        found = self._occurrences(corpus, citado, corpus.starts[k], corpus.ends[k])
+        found = self._occurrences(corpus, quoted, corpus.starts[k], corpus.ends[k])
         return found[0] if found else None
 
-    def blocos_com(self, citado: str) -> list[AmendmentBlock]:
+    def blocks_with(self, quoted: str) -> list[AmendmentBlock]:
         """RN-402 v1.4: amendment blocks that the quoted text also matches."""
-        if not citado:
+        if not quoted:
             return []
         return [
             b
-            for b, t in zip(self.blocos, self._normalized_blocks, strict=True)
-            if self._occurrences(_Corpus(t, [0], [len(t)], ["bloco"], [-1]), citado)
+            for b, t in zip(self.blocks, self._normalized_blocks, strict=True)
+            if self._occurrences(_Corpus(t, [0], [len(t)], ["bloco"], [-1]), quoted)
         ]
 
     # --- Articles ------------------------------------------------------------------------------
 
-    def vizinhos(self, diploma_id: str, caminho: str, quantos: int = 2) -> list[str]:
+    def neighbors(self, statute_id: str, path: str, count: int = 2) -> list[str]:
         """RN-405: neighboring articles (`quantos` before and after) of the cited article, from
         the nearest to the farthest, alternating before and after. The article itself is left
         out."""
-        m = _ARTICLE.match(caminho.split(".", 1)[0])
-        articles = self.artigos.get(diploma_id, [])
+        m = _ARTICLE.match(path.split(".", 1)[0])
+        articles = self.articles.get(statute_id, [])
         if m is None or not articles:
             return []
         key = (int(m[1]), m[2])
@@ -220,37 +220,37 @@ class IndiceBase:
             return int(a[1]), a[2]
 
         keys = [key_of(a) for a in articles]
-        before = [a for a, k in zip(articles, keys, strict=True) if k < key][-quantos:][::-1]
-        after = [a for a, k in zip(articles, keys, strict=True) if k > key][:quantos]
+        before = [a for a, k in zip(articles, keys, strict=True) if k < key][-count:][::-1]
+        after = [a for a, k in zip(articles, keys, strict=True) if k > key][:count]
         output: list[str] = []
-        for i in range(quantos):
+        for i in range(count):
             output += [side[i] for side in (before, after) if i < len(side)]
         return output
 
     # --- Similarity (RN-405) -------------------------------------------------------------------
 
-    def parecidos(self, citado: str, minimo: float) -> list[str]:
+    def similar(self, quoted: str, minimum: float) -> list[str]:
         """RN-405: provisions in force whose own text has similarity (section 12) ≥ `minimo`
         with the quoted text, from highest to lowest. Preselection by the words in common."""
         if self._by_word is None:
             self._by_word = {}
-            for id_, d in self.dispositivos.items():
-                if not self.vigente_na_linha(id_):
+            for id_, d in self.provisions.items():
+                if not self.in_force_along_line(id_):
                     continue
-                for word in set(_WORD.findall(normalizar_peca(d.text))):
+                for word in set(_WORD.findall(normalize_piece(d.text))):
                     self._by_word.setdefault(word, []).append(id_)
         shared_words: dict[str, int] = {}
-        for word in set(_WORD.findall(citado)):
+        for word in set(_WORD.findall(quoted)):
             for id_ in self._by_word.get(word, ()):
                 shared_words[id_] = shared_words.get(id_, 0) + 1
-        order = {id_: i for i, id_ in enumerate(self.dispositivos)}
+        order = {id_: i for i, id_ in enumerate(self.provisions)}
         pre = sorted(shared_words, key=lambda i: (-shared_words[i], order[i]))[:_PRESELECTION]
-        scores = [(similaridade(citado, self.dispositivos[i].text).razao, i) for i in pre]
-        return [i for r, i in sorted(scores, key=lambda x: (-x[0], order[x[1]])) if r >= minimo]
+        scores = [(similarity(quoted, self.provisions[i].text).ratio, i) for i in pre]
+        return [i for r, i in sorted(scores, key=lambda x: (-x[0], order[x[1]])) if r >= minimum]
 
 
-def segmentos_sem_ordem(dispositivo_id: str) -> tuple[str, ...]:
+def unordered_segments(provision_id: str) -> tuple[str, ...]:
     """RN-402 v1.7: key of the position in the source (the article and the other segments, in a
     fixed order)."""
-    article, *rest = dispositivo_id.split(".")
+    article, *rest = provision_id.split(".")
     return (article, *sorted(rest))

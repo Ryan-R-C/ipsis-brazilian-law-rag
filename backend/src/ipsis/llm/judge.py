@@ -51,18 +51,18 @@ class _Response(BaseModel):
 
 
 class LLMJudge:
-    """`JuizT8` (RN-408) over the `TextModel`. An answer outside the format raises ValueError."""
+    """`T8Judge` (RN-408) over the `TextModel`. An answer outside the format raises ValueError."""
 
     def __init__(self, model: TextModel) -> None:
         self.model = model
 
-    def julgar(self, afirmacao: str, dispositivo_id: str, texto_oficial: str) -> dict[str, Any]:
-        """`JuizT8.julgar`; the method name follows the protocol in `validator.t8`. The keys of
-        the returned dict are evaluation data and stay as they are."""
+    def judge(self, claim: str, provision_id: str, official_text: str) -> dict[str, Any]:
+        """`T8Judge.judge`, the protocol in `validator.t8`. The keys of the returned dict are
+        evaluation data and stay as they are."""
         request = REQUEST.format(
-            afirmacao=afirmacao,
-            dispositivo=write_id(dispositivo_id),
-            texto_oficial=texto_oficial,
+            afirmacao=claim,
+            dispositivo=write_id(provision_id),
+            texto_oficial=official_text,
         )
         raw = self.model.generate_json(SYSTEM, request, SCHEMA)
         try:

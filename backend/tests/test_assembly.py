@@ -11,12 +11,12 @@ from ipsis.domain import CitationState, StatuteType
 from ipsis.environment import Environment, load_environment, prices_by_model
 from ipsis.llm import AnthropicClient
 from ipsis.validator.corrections import count_by_state
-from ipsis.validator.index import IndiceBase
+from ipsis.validator.index import BaseIndex
 
 
 def test_rn101_order_lists_the_ten_statutes_in_force_in_table_order() -> None:
     """RN-402, step 1e: candidates follow the RN-101 table; reordering `DIPLOMAS_RN` would
-    silently change which ones fit in `max_candidatos`."""
+    silently change which ones fit in `max_candidates`."""
     expected = ("CF", "CC", "CPC", "CP", "CPP", "CLT", "CDC", "CTN", "ECA", "LGPD")
     assert expected == RN_101_ORDER
     assert not set(RN_101_ORDER) & REPEALED_STATUTES
@@ -30,7 +30,7 @@ class _Lookup:
     def __init__(self, answers: list[bool | None]) -> None:
         self.answers, self.calls = answers, 0
 
-    def existe(self, tipo: StatuteType, numero: int, ano: int) -> bool | None:
+    def exists(self, type: StatuteType, number: int, year: int) -> bool | None:
         self.calls += 1
         return self.answers.pop(0)
 
@@ -38,21 +38,21 @@ class _Lookup:
 def test_rn402_1c_inconclusive_answer_is_asked_again_and_conclusive_is_kept() -> None:
     inner = _Lookup([None, True])
     memo = MemoizedNormLookup(inner)
-    assert memo.existe(StatuteType.LAW, 1, 2000) is None
-    assert memo.existe(StatuteType.LAW, 1, 2000) is True
-    assert memo.existe(StatuteType.LAW, 1, 2000) is True
+    assert memo.exists(StatuteType.LAW, 1, 2000) is None
+    assert memo.exists(StatuteType.LAW, 1, 2000) is True
+    assert memo.exists(StatuteType.LAW, 1, 2000) is True
     assert inner.calls == 2
 
 
 def test_lexml_turned_off_is_always_inconclusive() -> None:
     lookup = norm_lookup(Environment("Anthropic", query_lexml=False))
     assert isinstance(lookup, NoNormLookup)
-    assert lookup.existe(StatuteType.LAW, 1, 2000) is None
+    assert lookup.exists(StatuteType.LAW, 1, 2000) is None
 
 
-def test_assembly_builds_the_validator_and_the_provider_client(indice_base: IndiceBase) -> None:
+def test_assembly_builds_the_validator_and_the_provider_client(indice_base: BaseIndex) -> None:
     validator = build_validator(indice_base, NoNormLookup())
-    assert validator.indice.diplomas
+    assert validator.index.statutes
     client = create_llm_client(Environment("Anthropic"), extraction=True, meter=lambda m, u: None)
     assert isinstance(client, AnthropicClient)
 
@@ -81,8 +81,8 @@ def test_rn706_build_api_wires_one_meter_and_the_ceiling(tmp_path: Path, monkeyp
     assert assistant.llm_available == ctx.custo.disponivel
     assert assistant.model._meter == ctx.custo.registrar
     assert assistant.extractor.model._meter == ctx.custo.registrar
-    assert ctx.validador.busca is assistant.retriever
-    assert isinstance(ctx.validador.consulta, NoNormLookup)
+    assert ctx.validador.search is assistant.retriever
+    assert isinstance(ctx.validador.lookup, NoNormLookup)
     assert ctx.hoje is today_in_brazil
 
 

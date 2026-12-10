@@ -13,7 +13,7 @@ from avaliacao.gerador.transformacoes import Gerador
 from avaliacao.gerador.trechos import IndiceBase
 from avaliacao.modelo import Caso, gravar_casos
 from ipsis.base.lexml import LexmlResolver, StoredLookup
-from ipsis.config import carregar_config
+from ipsis.config import load_config
 
 RAIZ = Path(__file__).resolve().parents[3]
 DIR_BASE = RAIZ / "dados" / "base"
@@ -27,20 +27,20 @@ def gerar(
     por_tipo: int, *, sem_rede: bool, semente: str = SEMENTE
 ) -> tuple[list[Caso], StoredLookup, Gerador]:
     consulta = StoredLookup(ARQ_CONSULTAS, None if sem_rede else LexmlResolver())
-    minimo = carregar_config().min_palavras_texto_citado
+    minimo = load_config().min_quoted_text_words
     gerador = Gerador(IndiceBase.carregar(DIR_BASE), consulta, semente, minimo)
     return gerador.gerar(por_tipo), consulta, gerador
 
 
 def main(argv: list[str] | None = None) -> int:
-    config = carregar_config()
+    config = load_config()
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--por-tipo", type=int, default=config.min_casos_por_tipo)
+    p.add_argument("--por-tipo", type=int, default=config.min_cases_per_type)
     p.add_argument("--sem-rede", action="store_true")
     args = p.parse_args(argv)
 
     casos, consulta, gerador = gerar(args.por_tipo, sem_rede=args.sem_rede)
-    problemas = problemas_de_composicao(casos, config.min_casos_por_tipo)
+    problemas = problemas_de_composicao(casos, config.min_cases_per_type)
     problemas += [p for c in casos for p in problemas_de_rotulo(c)]
     if problemas:
         print("\n".join(problemas), file=sys.stderr)

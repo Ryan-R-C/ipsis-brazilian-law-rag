@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from ipsis.citations.writing import write_id
 from ipsis.domain import Citation, CitationState, ValidationResult, ValidationWarning
-from ipsis.validator.explanations import Motivo, explicar
+from ipsis.validator.explanations import Reason, explain
 
 
 def incomplete_out_of_base(citation: Citation, explanation: str) -> ValidationResult:
@@ -20,7 +20,7 @@ def incomplete_out_of_base(citation: Citation, explanation: str) -> ValidationRe
 
 def demote_correction(
     result: ValidationResult,
-    reason: Motivo,
+    reason: Reason,
     max_candidates: int,
     *,
     new: str | None = None,
@@ -30,7 +30,7 @@ def demote_correction(
     to CONFERIDA and CORRIGIDA, RN-402 step 7) and the explanation says why there is no
     correction. `new` is the target as shown in the explanation; by default, the target's ID
     written out (`write_id`)."""
-    if result.correction is None:  # kept under `python -O`; `validar` turns it into DIVERGENTE
+    if result.correction is None:  # kept under `python -O`; `validate` turns it into DIVERGENTE
         raise ValueError("demote_correction needs a CORRIGIDA")
     target = result.correction.provision_id
     return replace(
@@ -41,5 +41,5 @@ def demote_correction(
         correction=None,
         candidates=(target,)[:max_candidates],
         warnings=tuple(a for a in result.warnings if a is not ValidationWarning.ALTERACAO_RECENTE),
-        explanation=explicar(reason, novo=write_id(target) if new is None else new),
+        explanation=explain(reason, new=write_id(target) if new is None else new),
     )

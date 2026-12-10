@@ -19,7 +19,7 @@ from numpy.typing import NDArray
 
 from ipsis.citations.text import fold
 from ipsis.domain import ProvisionStatus
-from ipsis.validator.index import IndiceBase
+from ipsis.validator.index import BaseIndex
 
 log = logging.getLogger(__name__)
 
@@ -37,16 +37,16 @@ class Embedder(Protocol):
     def embed(self, texts: list[str]) -> NDArray[np.floating]: ...
 
 
-def article_text(index: IndiceBase, article_id: str) -> str:
+def article_text(index: BaseIndex, article_id: str) -> str:
     """The article with its descendants, one line per provision ("label text"), in the base's
     order. Official text, with nothing added."""
     lines = []
     stack = [article_id]
     while stack:
         current = stack.pop()
-        d = index.dispositivos[current]
+        d = index.provisions[current]
         lines.append(f"{d.label} {d.text}".strip())
-        stack.extend(reversed(index.filhos.get(current, [])))
+        stack.extend(reversed(index.children.get(current, [])))
     return "\n".join(lines)
 
 
@@ -65,7 +65,7 @@ def _normalize(m: NDArray[np.floating]) -> NDArray[np.float32]:
 class HybridSearch:
     def __init__(
         self,
-        index: IndiceBase,
+        index: BaseIndex,
         embedder: Embedder | None = None,
         *,
         cache_dir: Path | None = None,
@@ -75,13 +75,13 @@ class HybridSearch:
         # Only articles in force of statutes in force: the RAG must not cite what no longer holds.
         self.ids = [
             a
-            for statute_id in sorted(index.artigos)
-            if not index.diplomas[statute_id].repealed
-            for a in index.artigos[statute_id]
-            if index.dispositivos[a].status is ProvisionStatus.IN_FORCE
+            for statute_id in sorted(index.articles)
+            if not index.statutes[statute_id].repealed
+            for a in index.articles[statute_id]
+            if index.provisions[a].status is ProvisionStatus.IN_FORCE
         ]
         self.texts = [article_text(index, a) for a in self.ids]
-        self._statute = np.array([index.dispositivos[a].statute_id for a in self.ids])
+        self._statute = np.array([index.provisions[a].statute_id for a in self.ids])
         self._bm25_index()
         self._vectors = self._embeddings(cache_dir) if embedder is not None else None
 
@@ -157,10 +157,10 @@ class HybridSearch:
         order = sorted(fused, key=lambda i: (-fused[i], self.ids[i]))
         return [self.ids[i] for i in order[:k]]
 
-    def buscar(self, frase: str, diploma_id: str) -> list[str]:
-        """RN-405 (`BuscaAfirmacao.buscar`; the name follows the protocol in `validator`): the
-        claim's sentence, in the same statute."""
-        return self.retrieve(frase, SEARCH_CANDIDATES, diploma_id)
+    def search(self, sentence: str, statute_id: str) -> list[str]:
+        """RN-405 (`ClaimSearch.search`, the protocol in `validator`): the claim's sentence, in
+        the same statute."""
+        return self.retrieve(sentence, SEARCH_CANDIDATES, statute_id)
 
     def texts_of(self, ids: Iterable[str]) -> list[tuple[str, str]]:
         return [(i, article_text(self.index, i)) for i in ids]

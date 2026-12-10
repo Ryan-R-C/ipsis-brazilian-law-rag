@@ -21,7 +21,7 @@ def build_router(ctx: Contexto) -> APIRouter:
         if refusal is not None:
             return refusal
         extractor = ctx.extrator if ctx.llm_disponivel() else None
-        verified = ctx.validador.verificar_texto(pedido.texto, extrator_llm=extractor)
-        return VerificationSerializer(ctx.validador.indice).response(verified)
+        verified = ctx.validador.check_text(pedido.texto, llm_extractor=extractor)
+        return VerificationSerializer(ctx.validador.index).response(verified)
 
     return router

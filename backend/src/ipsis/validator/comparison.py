@@ -3,7 +3,7 @@ step 5c).
 
 The comparison is by characters ("contiguous excerpt"), after the RN-404 normalization.
 Provision labels appear only in the quoted text: in the base, the label is in
-`Dispositivo.rotulo`, outside `texto`.
+`Provision.label`, outside `text`.
 """
 
 import re
@@ -46,20 +46,20 @@ def _unify(text: str) -> str:
     return _SPACES.sub(" ", t).strip()
 
 
-def normalizar_oficial(texto: str) -> str:
+def normalize_official(text: str) -> str:
     """RN-404: normalization of a text from the base (without the final punctuation)."""
-    return _unify(_without_annotations(texto)).rstrip(_FINAL_PUNCTUATION).strip()
+    return _unify(_without_annotations(text)).rstrip(_FINAL_PUNCTUATION).strip()
 
 
-def normalizar_peca(texto: str) -> str:
+def normalize_piece(text: str) -> str:
     """RN-404 for a piece of the full text: keeps the final punctuation, which separates the
     provision's text from the next child's text."""
-    return _unify(_without_annotations(texto))
+    return _unify(_without_annotations(text))
 
 
-def normalizar_citado(texto: str) -> str:
+def normalize_quoted(text: str) -> str:
     """RN-404: normalization of the quoted text, with the provision labels removed."""
-    t = _without_annotations(texto).strip()
+    t = _without_annotations(text).strip()
     t = _QUOTES.sub('"', t).strip('"').strip()
     previous = None
     while previous != t:
@@ -69,21 +69,21 @@ def normalizar_citado(texto: str) -> str:
     return t.strip("\"' ").rstrip(_FINAL_PUNCTUATION).strip().strip("\"' ").strip()
 
 
-def contar_palavras(normalizado: str) -> int:
+def count_words(normalized: str) -> int:
     """RN-404: words of the quoted text, already normalized."""
-    return len(normalizado.split())
+    return len(normalized.split())
 
 
 @dataclass(frozen=True, slots=True)
-class Semelhanca:
+class Similarity:
     """Best alignment of the quoted text with an excerpt of the official text."""
 
-    razao: float  # 0 to 1
-    inicio: int = 0  # position of the aligned excerpt in the official text (NFC)
-    fim: int = 0
+    ratio: float  # 0 to 1
+    start: int = 0  # position of the aligned excerpt in the official text (NFC)
+    end: int = 0
 
 
-def similaridade(citado: str, oficial: str) -> Semelhanca:
+def similarity(quoted: str, official: str) -> Similarity:
     """RN-402, step 5c (metric recorded in section 12).
 
     The quoted text is aligned word by word, in order (Ratcliff/Obershelp, `difflib`), with the
@@ -92,37 +92,39 @@ def similaridade(citado: str, oficial: str) -> Semelhanca:
     where M is the number of words in common: invented words and omitted words lower the score.
     Words are compared after the RN-404 normalization.
     """
-    quoted = _TOKEN.findall(normalizar_citado(citado))
-    text = unicodedata.normalize("NFC", oficial)
-    clean = _ANNOTATION.sub(lambda m: " " * len(m[0]), text).lower()
+    quoted_words = _TOKEN.findall(normalize_quoted(quoted))
+    nfc_text = unicodedata.normalize("NFC", official)
+    clean = _ANNOTATION.sub(lambda m: " " * len(m[0]), nfc_text).lower()
     tokens = list(_TOKEN.finditer(clean))
-    official = [t[0] for t in tokens]
-    if not quoted or not official:
-        return Semelhanca(0.0)
-    width = len(quoted) + 2
+    official_words = [t[0] for t in tokens]
+    if not quoted_words or not official_words:
+        return Similarity(0.0)
+    width = len(quoted_words) + 2
     positions: dict[str, list[int]] = {}
-    for j, word in enumerate(quoted):
+    for j, word in enumerate(quoted_words):
         positions.setdefault(word, []).append(j)
     starts = sorted(
         {
-            min(max(i - j, 0), max(len(official) - width, 0))
-            for i, word in enumerate(official)
+            min(max(i - j, 0), max(len(official_words) - width, 0))
+            for i, word in enumerate(official_words)
             for j in positions.get(word, ())
         }
     )
-    best = Semelhanca(0.0)
+    best = Similarity(0.0)
     for s in starts:
-        window = official[s : s + width]
+        window = official_words[s : s + width]
         blocks = [
             b
-            for b in SequenceMatcher(None, quoted, window, autojunk=False).get_matching_blocks()
+            for b in SequenceMatcher(
+                None, quoted_words, window, autojunk=False
+            ).get_matching_blocks()
             if b.size
         ]
         if not blocks:
             continue
         m = sum(b.size for b in blocks)
         first, last = s + blocks[0].b, s + blocks[-1].b + blocks[-1].size - 1
-        ratio = m / max(len(quoted), last - first + 1)
-        if ratio > best.razao:
-            best = Semelhanca(ratio, tokens[first].start(), tokens[last].end())
+        ratio = m / max(len(quoted_words), last - first + 1)
+        if ratio > best.ratio:
+            best = Similarity(ratio, tokens[first].start(), tokens[last].end())
     return best

@@ -49,7 +49,7 @@ def _palavras(texto: str) -> list[str]:
 
 def test_rn806_readme_sem_texto_de_lei() -> None:
     """Nenhuma sequência de MIN_PALAVRAS_TEXTO_CITADO + 1 palavras do README está na base."""
-    n = Config().min_palavras_texto_citado + 1
+    n = Config().min_quoted_text_words + 1
     gramas: set[tuple[str, ...]] = set()
     for arquivo in (RAIZ / "dados" / "base").glob("*.jsonl"):
         if arquivo.name.endswith(".blocos.jsonl"):
