@@ -18,7 +18,7 @@ _REPEAL_VERBS = r"Revogad[oa]s?|Suprimid[oa]s?|Eliminad[oa]s?"
 # does not define; on a provision, it becomes an error.
 _RECTIFICATION_VERBS = r"Corrigid[oa]|Retificad[oa]"
 # "Redação restabelecida pelo …": the page does not say which norm gave the restored wording
-# (RN-107); it only counts with a rule in the closed table `RESTAURACOES` (see
+# (RN-107); it only counts with a rule in the closed table `RESTORATIONS` (see
 # `ProvisionBuilder._restoration`).
 _RESTORATION_VERBS = r"Reda[çc][ãa]o\s+restabelecida|Reda[çc][ãa]o\s+restaurada"
 _NEUTRAL_VERBS = (
@@ -86,12 +86,12 @@ _YEAR = re.compile(r"\bde\s+(\d{4})\b")
 
 
 @dataclass(frozen=True, slots=True)
-class Anotacao:
-    verbo: str
-    norma: str  # what comes after "pela"/"pelo", without the date
-    texto: str  # the whole annotation, as in the source
-    data: date | None
-    ano: int | None
+class Annotation:
+    verb: str
+    norm: str  # what comes after "pela"/"pelo", without the date
+    text: str  # the whole annotation, as in the source
+    norm_date: date | None
+    year: int | None
 
 
 def _four_digit_year(year: str) -> int:
@@ -116,11 +116,11 @@ def _annotation_date(text: str) -> tuple[date | None, int | None]:
     return None, (int(m.group(1)) if m else None)
 
 
-def ler_anotacoes(texto: str) -> tuple[str, list[Anotacao]]:
+def read_annotations(text: str) -> tuple[str, list[Annotation]]:
     """Splits the source annotations ("(Redação dada pela Lei nº …)", "(Vide …)") from the
     text."""
     annotations = []
-    for m in _ANNOTATION.finditer(texto):
+    for m in _ANNOTATION.finditer(text):
         raw = re.sub(r"\s+", " ", m.group(0)).strip()
         if _BARE_MARK.match(raw):
             continue
@@ -129,50 +129,50 @@ def ler_anotacoes(texto: str) -> tuple[str, list[Anotacao]]:
         # Without "pela" ("Redação dada Decreto-lei nº …"): the norm is what follows the verb.
         norm = n.group(1).strip() if n else rest.strip()
         norm = re.sub(r",?\s+de\s+(?:\d.*|\d{4}).*$", "", norm).strip() if norm else ""
-        data, year = _annotation_date(rest)
-        annotations.append(Anotacao(m.group("verbo"), norm, raw, data, year))
+        norm_date, year = _annotation_date(rest)
+        annotations.append(Annotation(m.group("verbo"), norm, raw, norm_date, year))
     without = re.sub(
         r"\s+",
         " ",
-        _ANNOTATION.sub(lambda m: m.group(0) if _BARE_MARK.match(m.group(0)) else " ", texto),
+        _ANNOTATION.sub(lambda m: m.group(0) if _BARE_MARK.match(m.group(0)) else " ", text),
     ).strip()
     # Annotation without the closing parenthesis at the end of the line (source error).
     unclosed = _ANNOTATION.search(without + ")")
     if unclosed and unclosed.end() == len(without) + 1 and without.rfind("(") == unclosed.start():
-        without_unclosed, extra = ler_anotacoes(without + ")")
+        without_unclosed, extra = read_annotations(without + ")")
         return without_unclosed, annotations + extra
     return without, annotations
 
 
-def annotation_kind(a: Anotacao) -> str:
+def annotation_kind(a: Annotation) -> str:
     """Kind of the annotation: "alteracao", "revogacao", "retificacao", "restauracao" or
     "neutra"."""
-    if re.match(_AMENDMENT_VERBS, a.verbo, re.I):
+    if re.match(_AMENDMENT_VERBS, a.verb, re.I):
         return "alteracao"
-    if re.match(r"Renumerad", a.verbo, re.I) and re.search(r"nova\s+reda", a.texto, re.I):
+    if re.match(r"Renumerad", a.verb, re.I) and re.search(r"nova\s+reda", a.text, re.I):
         # RN-107: renumbering is not an amendment, but "com nova redação" is.
         return "alteracao"
-    if re.match(_REPEAL_VERBS, a.verbo, re.I):
+    if re.match(_REPEAL_VERBS, a.verb, re.I):
         return "revogacao"
-    if re.match(_RECTIFICATION_VERBS, a.verbo, re.I):
+    if re.match(_RECTIFICATION_VERBS, a.verb, re.I):
         return "retificacao"
-    if re.match(_RESTORATION_VERBS, a.verbo, re.I):
+    if re.match(_RESTORATION_VERBS, a.verb, re.I):
         return "restauracao"
     return "neutra"
 
 
-def norm_with_date(a: Anotacao) -> str:
+def norm_with_date(a: Annotation) -> str:
     """Name of the norm as in the source, with the date (e.g. "Lei nº 9.008, de 21.3.1995")."""
-    m = re.search(r"\bpel[oa]s?\s+(.+?)\s*\)?$", a.texto, re.IGNORECASE)
+    m = re.search(r"\bpel[oa]s?\s+(.+?)\s*\)?$", a.text, re.IGNORECASE)
     if m:
         return m.group(1).rstrip(")").strip()
-    m = re.search(r"^\(\s*" + re.escape(a.verbo) + r"\s+(.+?)\s*\)?$", a.texto, re.IGNORECASE)
-    return m.group(1).rstrip(")").strip() if m else a.norma
+    m = re.search(r"^\(\s*" + re.escape(a.verb) + r"\s+(.+?)\s*\)?$", a.text, re.IGNORECASE)
+    return m.group(1).rstrip(")").strip() if m else a.norm
 
 
 # RN-107: date from LexML when the source only has the year. Takes (type in the URN, number,
 # year).
-DatasLexml = Callable[[str, str, int], "date | None"]
+LexmlDates = Callable[[str, str, int], "date | None"]
 # Only the simple form "Tipo nº N, de AAAA" (with the irregular spellings of the source:
 # "Leinº", "Lei 12.550. de"): an annotation with more than one norm is not looked up.
 _NORM_WITH_YEAR_ONLY = re.compile(
@@ -193,10 +193,10 @@ _URN_TYPE = {
 }
 
 
-def norma_para_lexml(norma: str) -> tuple[str, str, int] | None:
+def norm_for_lexml(norm: str) -> tuple[str, str, int] | None:
     """(type in the URN, number, year) of the amending norm written with the year only, or
     None."""
-    m = _NORM_WITH_YEAR_ONLY.match(norma)
+    m = _NORM_WITH_YEAR_ONLY.match(norm)
     if m is None:
         return None
     urn_type = _URN_TYPE.get(re.sub(r"\s+", " ", m["tipo"]).casefold())

@@ -14,11 +14,11 @@ import pytest
 
 from ipsis.base.files import read_amendment_blocks, read_provisions, read_statutes
 from ipsis.domain import Provision, ProvisionLevel, ProvisionStatus
-from ipsis.ingestion.arvore_normas import NIVEIS, converter_arvore, limpar_texto
-from ipsis.ingestion.catalogo import CATALOGO
+from ipsis.ingestion.catalog import CATALOG
+from ipsis.ingestion.normas_tree import LEVELS, clean_text, convert_tree
 from tests.conftest import DIR_BASE, DIR_CACHE, id_fonte, nos_da_fonte, versoes
 
-DIPLOMAS = sorted(CATALOGO)
+DIPLOMAS = sorted(CATALOG)
 
 
 @pytest.fixture(scope="module", params=DIPLOMAS)
@@ -57,15 +57,15 @@ def _numero_artigo(d: Provision) -> int:
 
 def test_rn101_rn104_diploma_registrado_com_fonte_oficial(diploma_id: str) -> None:
     (diploma,) = [d for d in read_statutes(DIR_BASE) if d.id == diploma_id]
-    e = CATALOGO[diploma_id]
+    e = CATALOG[diploma_id]
     assert (diploma.type, diploma.number, diploma.enacted_on, diploma.repealed) == (
-        e.tipo,
-        e.numero,
-        e.data,
-        e.revogado,
+        e.type,
+        e.number,
+        e.enacted_on,
+        e.repealed,
     )
-    assert diploma.name == e.nome
-    assert diploma.url == e.url and diploma.source == e.fonte
+    assert diploma.name == e.name
+    assert diploma.url == e.url and diploma.source == e.source
     assert diploma.urn.startswith("urn:lex:br:federal:")
     assert len(diploma.source_hash) == 64
 
@@ -124,7 +124,7 @@ def test_rn109_base_reconstruida_da_fonte_e_identica(
     cache = DIR_CACHE / f"{diploma_id}.json"
     if hashlib.sha256(cache.read_bytes()).hexdigest() != diploma.source_hash:
         pytest.skip("cache mais novo que a base versionada")
-    assert converter_arvore(bruto, CATALOGO[diploma_id]).dispositivos == base
+    assert convert_tree(bruto, CATALOG[diploma_id]).provisions == base
 
 
 @pytest.mark.fonte
@@ -141,7 +141,7 @@ def test_rn105_todo_dispositivo_da_fonte_esta_na_base_ou_no_relatorio(
     vistos = 0
     for no in nos_da_fonte(bruto):
         tipo = str((no.get("legislationType") or {}).get("@id", "")).rsplit(":", 1)[-1]
-        if tipo not in NIVEIS:
+        if tipo not in LEVELS:
             continue
         vistos += 1
         assert (id_fonte(no) in na_base) != (id_fonte(no) in excluidos), id_fonte(no)
@@ -162,7 +162,7 @@ def test_rn105_exclusao_de_mp_na_base_nao_remove_dispositivo_vigente(
         vigente = [v for v in versoes(no) if v.get("legislationLegalForce") != "NotInForce"]
         assert ",mpv-" in id_fonte(no)
         assert "Suppression" in vigente[-1]["legislationType"], id_fonte(no)
-        texto = limpar_texto(str(vigente[-1].get("text") or ""))
+        texto = clean_text(str(vigente[-1].get("text") or ""))
         assert (
             texto.startswith("(Suprimid")
             or not texto
@@ -189,7 +189,7 @@ def test_rn106_deslocado_e_mp_repetida_tem_equivalente_vigente_na_base(
     for no in nos_da_fonte(bruto):
         if id_fonte(no) in relatorio["mp_repetidas_pela_lei"]:
             (vigente,) = [v for v in versoes(no) if v.get("legislationLegalForce") != "NotInForce"]
-            texto = limpar_texto(str(vigente.get("text") or ""))
+            texto = clean_text(str(vigente.get("text") or ""))
             assert por_chave[_chave(id_fonte(no))].text == texto
 
 

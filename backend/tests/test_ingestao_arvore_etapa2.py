@@ -12,9 +12,9 @@ from typing import Any
 import pytest
 
 from ipsis.domain import AmendmentBlock, Provision, ProvisionStatus
-from ipsis.ingestion.arvore_normas import conferir_metadados, converter_arvore, limpar_texto
-from ipsis.ingestion.catalogo import CATALOGO
-from ipsis.ingestion.common import ResultadoConversao
+from ipsis.ingestion.catalog import CATALOG
+from ipsis.ingestion.common import ConversionResult
+from ipsis.ingestion.normas_tree import check_metadata, clean_text, convert_tree
 from tests.conftest import FIXTURES, no_da_fonte, versoes
 from tests.test_ingestao_arvore import (
     _artigo,
@@ -25,7 +25,7 @@ from tests.test_ingestao_arvore import (
     _versao,
 )
 
-CC = CATALOGO["CC"]
+CC = CATALOG["CC"]
 
 
 def _recorte(diploma_id: str) -> dict[str, Any]:
@@ -41,13 +41,13 @@ def recortes() -> dict[str, dict[str, Any]]:
 
 
 @pytest.fixture(scope="module")
-def resultados(recortes: dict[str, dict[str, Any]]) -> dict[str, ResultadoConversao]:
-    return {d: converter_arvore(r, CATALOGO[d]) for d, r in recortes.items()}
+def resultados(recortes: dict[str, dict[str, Any]]) -> dict[str, ConversionResult]:
+    return {d: convert_tree(r, CATALOG[d]) for d, r in recortes.items()}
 
 
 @pytest.fixture(scope="module")
-def por_id(resultados: dict[str, ResultadoConversao]) -> dict[str, Provision]:
-    return {d.id: d for r in resultados.values() for d in r.dispositivos}
+def por_id(resultados: dict[str, ConversionResult]) -> dict[str, Provision]:
+    return {d.id: d for r in resultados.values() for d in r.provisions}
 
 
 def _versao_do_tipo(arvore: dict[str, Any], id_fonte: str, tipo: str) -> dict[str, Any]:
@@ -68,18 +68,16 @@ def _norma_e_data(versao: dict[str, Any]) -> tuple[str, date]:
 
 @pytest.mark.parametrize("diploma_id", ["CPC", "CF", "LGPD"])
 def test_rn103_metadados_cpc_cf_lgpd_conferem(
-    diploma_id: str, recortes: dict[str, dict[str, Any]], resultados: dict[str, ResultadoConversao]
+    diploma_id: str, recortes: dict[str, dict[str, Any]], resultados: dict[str, ConversionResult]
 ) -> None:
-    meta = resultados[diploma_id].metadados
-    conferir_metadados(meta, CATALOGO[diploma_id])
+    meta = resultados[diploma_id].metadata
+    check_metadata(meta, CATALOG[diploma_id])
     assert meta.urn == recortes[diploma_id]["legislationIdentifier"]
 
 
 @pytest.mark.parametrize("diploma_id", ["CPC", "CF", "LGPD"])
-def test_rn105_recortes_sem_erros(
-    diploma_id: str, resultados: dict[str, ResultadoConversao]
-) -> None:
-    assert resultados[diploma_id].relatorio.erros == []
+def test_rn105_recortes_sem_erros(diploma_id: str, resultados: dict[str, ConversionResult]) -> None:
+    assert resultados[diploma_id].report.errors == []
 
 
 # --- Tipos de versão --------------------------------------------------------------------------
@@ -93,8 +91,8 @@ def test_rn503_ingestao_recusa_tipo_de_versao_desconhecido() -> None:
             _versao("Tipo_Sintetico_Version", "texto sintético novo", norma="Norma sintética"),
         ],
     )
-    r = converter_arvore(_arvore_sintetica(_artigo("art1", [caput])), CC)
-    assert r.dispositivos == []
+    r = convert_tree(_arvore_sintetica(_artigo("art1", [caput])), CC)
+    assert r.provisions == []
     assert _erros_de(r, "art1_cpt")
 
 
@@ -108,8 +106,8 @@ def test_rn107_historico_com_versao_que_nao_da_redacao_vira_erro() -> None:
             _versao("Renumbering_Version", "texto sintético", norma="Norma sintética"),
         ],
     )
-    r = converter_arvore(_arvore_sintetica(_artigo("art1", [caput])), CC)
-    assert r.dispositivos == [] and _erros_de(r, "art1_cpt")
+    r = convert_tree(_arvore_sintetica(_artigo("art1", [caput])), CC)
+    assert r.provisions == [] and _erros_de(r, "art1_cpt")
 
 
 # --- RN-106: supressão ----------------------------------------------------------------------
@@ -117,14 +115,14 @@ def test_rn107_historico_com_versao_que_nao_da_redacao_vira_erro() -> None:
 
 def test_rn106_supressao_por_emenda_e_revogado_com_a_norma(
     recortes: dict[str, dict[str, Any]],
-    resultados: dict[str, ResultadoConversao],
+    resultados: dict[str, ConversionResult],
     por_id: dict[str, Provision],
 ) -> None:
     d = por_id["CF:art40.inc1"]
     supressao = _versao_do_tipo(recortes["CF"], "art40_cpt_inc1", "Suppression_Version")
     assert d.status is ProvisionStatus.REPEALED
     assert d.repealed_by == supressao["legislationConsolidates"]["name"]
-    assert "art40_cpt_inc1" in resultados["CF"].relatorio.supressoes_fora_de_mp
+    assert "art40_cpt_inc1" in resultados["CF"].report.suppressions_outside_mp
 
 
 def test_rn106_supressao_por_lei_e_revogado_com_a_norma(
@@ -142,7 +140,7 @@ def test_rn106_supressao_de_aplicabilidade_mantem_vigente(
     d = por_id["CPC:art833.inc10"]
     vigente = _versao_do_tipo(recortes["CPC"], d.source_id, "Applicability_Suppression_Version")
     assert d.status is ProvisionStatus.IN_FORCE
-    assert d.text == limpar_texto(vigente["text"])
+    assert d.text == clean_text(vigente["text"])
     assert d.amended_by is None  # a supressão de aplicabilidade não dá redação
 
 
@@ -150,15 +148,15 @@ def test_rn106_supressao_de_aplicabilidade_mantem_vigente(
 
 
 def test_rn106_deslocado_fica_so_na_posicao_nova_e_e_contado(
-    resultados: dict[str, ResultadoConversao], por_id: dict[str, Provision]
+    resultados: dict[str, ConversionResult], por_id: dict[str, Provision]
 ) -> None:
-    rel = resultados["CF"].relatorio
+    rel = resultados["CF"].report
     assert por_id["CF:art134"].source_id == "art134,emc-80-2014-06-04"
     assert por_id["CF:art135"].source_id == "art135,emc-80-2014-06-04"
-    assert {"art134", "art134_par1u", "art135"} <= set(rel.deslocados)
-    assert all("," not in i or ",emc-80" not in i for i in rel.deslocados)
-    ids_fonte = {d.source_id for d in resultados["CF"].dispositivos}
-    assert not ids_fonte & set(rel.deslocados)
+    assert {"art134", "art134_par1u", "art135"} <= set(rel.moved)
+    assert all("," not in i or ",emc-80" not in i for i in rel.moved)
+    ids_fonte = {d.source_id for d in resultados["CF"].provisions}
+    assert not ids_fonte & set(rel.moved)
 
 
 def test_rn107_deslocamento_nao_conta_como_alteracao_e_mantem_historico(
@@ -217,24 +215,24 @@ def _deslocamento_sintetico(texto_novo: str) -> dict[str, Any]:
 
 
 def test_rn106_deslocamento_sintetico_sem_alteracao() -> None:
-    r = converter_arvore(_deslocamento_sintetico("texto sintético"), CC)
-    assert r.relatorio.erros == []
-    (d,) = r.dispositivos
+    r = convert_tree(_deslocamento_sintetico("texto sintético"), CC)
+    assert r.report.errors == []
+    (d,) = r.provisions
     assert (d.id, d.source_id, d.amended_by) == ("CC:art2", "art2,emc-1-2020-01-01", None)
-    assert r.relatorio.deslocados == ["art2"]
+    assert r.report.moved == ["art2"]
 
 
 def test_rn106_deslocamento_com_texto_diferente_vira_erro() -> None:
-    r = converter_arvore(_deslocamento_sintetico("texto sintético diferente"), CC)
-    assert r.dispositivos == []
+    r = convert_tree(_deslocamento_sintetico("texto sintético diferente"), CC)
+    assert r.provisions == []
     assert _erros_de(r, "art2_cpt,emc-1-2020-01-01")
 
 
 def test_rn106_deslocamento_sem_posicao_anterior_vira_erro() -> None:
     arvore = _deslocamento_sintetico("texto sintético")
     del arvore["hasPart"]["hasPart"][0]  # some o nó antigo
-    r = converter_arvore(arvore, CC)
-    assert r.dispositivos == [] and r.relatorio.erros
+    r = convert_tree(arvore, CC)
+    assert r.provisions == [] and r.report.errors
 
 
 def test_rn106_posicao_antiga_com_descendente_nao_deslocado_vira_erro() -> None:
@@ -247,9 +245,9 @@ def test_rn106_posicao_antiga_com_descendente_nao_deslocado_vira_erro() -> None:
             "workExample": [_versao("Original_Version", "texto sintético", nome="§ 1º")],
         }
     )
-    r = converter_arvore(arvore, CC)
+    r = convert_tree(arvore, CC)
     assert _erros_de(r, "art2")
-    assert r.relatorio.deslocados == []
+    assert r.report.moved == []
 
 
 # --- RN-106: MP repetida pela lei de conversão --------------------------------------------------
@@ -257,12 +255,12 @@ def test_rn106_posicao_antiga_com_descendente_nao_deslocado_vira_erro() -> None:
 
 def test_rn106_mp_repetida_pela_lei_de_conversao_fica_uma_vez(
     recortes: dict[str, dict[str, Any]],
-    resultados: dict[str, ResultadoConversao],
+    resultados: dict[str, ConversionResult],
     por_id: dict[str, Provision],
 ) -> None:
     d = por_id["LGPD:art55C.inc5B"]
     assert ",lei-" in d.source_id
-    repetidas = resultados["LGPD"].relatorio.mp_repetidas_pela_lei
+    repetidas = resultados["LGPD"].report.mp_repeated_by_law
     assert len(repetidas) == 1 and ",mpv-" in repetidas[0]
     assert repetidas[0].split(",")[0] == d.source_id.split(",")[0]
     norma, data = _norma_e_data(_versao_do_tipo(recortes["LGPD"], d.source_id, "Insertion_Version"))
@@ -296,18 +294,18 @@ def _mp_e_lei(texto_mp: str) -> dict[str, Any]:
 
 
 def test_rn106_mp_repetida_sintetica_fica_a_da_lei() -> None:
-    r = converter_arvore(_mp_e_lei("texto sintético"), CC)
-    assert r.relatorio.erros == []
-    inc = {d.id: d for d in r.dispositivos}["CC:art1.inc1A"]
+    r = convert_tree(_mp_e_lei("texto sintético"), CC)
+    assert r.report.errors == []
+    inc = {d.id: d for d in r.provisions}["CC:art1.inc1A"]
     assert inc.source_id == "art1_cpt_inc1-1,lei-2-2020-06-01"
     assert inc.amended_by == "Lei sintética"
-    assert r.relatorio.mp_repetidas_pela_lei == ["art1_cpt_inc1-1,mpv-1-2020-01-01"]
+    assert r.report.mp_repeated_by_law == ["art1_cpt_inc1-1,mpv-1-2020-01-01"]
 
 
 def test_rn106_mp_repetida_com_texto_diferente_vira_erro() -> None:
-    r = converter_arvore(_mp_e_lei("texto sintético da MP"), CC)
+    r = convert_tree(_mp_e_lei("texto sintético da MP"), CC)
     assert _erros_de(r, "art1_cpt_inc1-1,mpv-1-2020-01-01")
-    assert r.relatorio.mp_repetidas_pela_lei == []
+    assert r.report.mp_repeated_by_law == []
 
 
 # --- RN-107: veto rejeitado e retificação -----------------------------------------------------
@@ -324,7 +322,7 @@ def test_rn107_veto_rejeitado_vale_a_lei_vetada(
         d = por_id[id_]
         assert d.status is ProvisionStatus.IN_FORCE, id_
         assert (d.amended_by, d.last_amended_on) == (norma, data), id_
-    assert por_id["LGPD:art52.inc10"].text == limpar_texto(rejeitado["text"])
+    assert por_id["LGPD:art52.inc10"].text == clean_text(rejeitado["text"])
 
 
 def test_rn107_veto_rejeitado_sem_lei_identificavel_vira_erro() -> None:
@@ -335,8 +333,8 @@ def test_rn107_veto_rejeitado_sem_lei_identificavel_vira_erro() -> None:
             _versao("Rejected_Veto_Version", "texto sintético novo", norma="Norma sintética"),
         ],
     )
-    r = converter_arvore(_arvore_sintetica(_artigo("art1", [caput])), CC)
-    assert r.dispositivos == [] and _erros_de(r, "art1_cpt")
+    r = convert_tree(_arvore_sintetica(_artigo("art1", [caput])), CC)
+    assert r.provisions == [] and _erros_de(r, "art1_cpt")
 
 
 def test_rn107_retificacao_vale_a_norma_retificada(
@@ -346,7 +344,7 @@ def test_rn107_retificacao_vale_a_norma_retificada(
     norma, data = _norma_e_data(_versao_do_tipo(cf, "art7_cpt_inc29", "Text_Change_Version"))
     retificada = _versao_do_tipo(cf, "art7_cpt_inc29", "Text_Rectification_Version")
     d = por_id["CF:art7.inc29"]
-    assert d.text == limpar_texto(retificada["text"])
+    assert d.text == clean_text(retificada["text"])
     assert (d.amended_by, d.last_amended_on) == (norma, data)
 
 
@@ -358,8 +356,8 @@ def test_rn107_retificacao_sem_norma_identificavel_vira_erro() -> None:
             _versao("Text_Rectification_Version", "texto sintético novo", norma="Norma sintética"),
         ],
     )
-    r = converter_arvore(_arvore_sintetica(_artigo("art1", [caput])), CC)
-    assert r.dispositivos == [] and _erros_de(r, "art1_cpt")
+    r = convert_tree(_arvore_sintetica(_artigo("art1", [caput])), CC)
+    assert r.provisions == [] and _erros_de(r, "art1_cpt")
 
 
 # --- RN-105 v1.4: texto de outra norma em bloco de alteração ---------------------------------
@@ -393,18 +391,18 @@ def _bloco_sintetico(versoes_inc: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def test_rn105_bloco_de_alteracao_fica_fora_e_guardado_a_parte() -> None:
-    r = converter_arvore(
+    r = convert_tree(
         _bloco_sintetico([_versao("Original_Version", "texto sintético do inciso", nome="I –")]),
         CC,
     )
-    assert [d.id for d in r.dispositivos] == ["CC:art2"]
-    assert r.dispositivos[0].text == "texto sintético"
-    assert r.relatorio.em_blocos_de_alteracao == [
+    assert [d.id for d in r.provisions] == ["CC:art2"]
+    assert r.provisions[0].text == "texto sintético"
+    assert r.report.in_amendment_blocks == [
         "art2_cpt_alt1_art7",
         "art2_cpt_alt1_art7_cpt_inc1",
     ]
-    assert r.relatorio.erros == []
-    assert r.blocos == [
+    assert r.report.errors == []
+    assert r.blocks == [
         AmendmentBlock(
             statute_id="CC",
             provision_id="CC:art2",
@@ -419,9 +417,9 @@ def test_rn105_bloco_de_alteracao_com_versao_indefinida_vira_erro() -> None:
         _versao("Original_Version", "texto sintético", nome="I –"),
         _versao("Text_Change_Version", "outro texto sintético", nome="I –"),
     ]
-    r = converter_arvore(_bloco_sintetico(duas_vigentes), CC)
+    r = convert_tree(_bloco_sintetico(duas_vigentes), CC)
     assert _erros_de(r, "art2_cpt_alt1_art7_cpt_inc1")
-    assert r.blocos == []
+    assert r.blocks == []
 
 
 def test_rn105_bloco_com_tipo_de_no_desconhecido_vira_erro() -> None:
@@ -434,8 +432,8 @@ def test_rn105_bloco_com_tipo_de_no_desconhecido_vira_erro() -> None:
             "workExample": [_versao("Original_Version", "texto sintético")],
         }
     )
-    r = converter_arvore(arvore, CC)
-    assert r.blocos == [] and _erros_de(r, "art2_cpt_alt1_tipo1")
+    r = convert_tree(arvore, CC)
+    assert r.blocks == [] and _erros_de(r, "art2_cpt_alt1_tipo1")
 
 
 def test_rn105_omissis_no_bloco_e_ignorado_e_bloco_vazio_vira_erro() -> None:
@@ -443,12 +441,12 @@ def test_rn105_omissis_no_bloco_e_ignorado_e_bloco_vazio_vira_erro() -> None:
     bloco = arvore["hasPart"]["hasPart"][0]["hasPart"][0]["hasPart"][0]
     omissis = {"legislationIdentifier": "x!art2_cpt_alt1_omi1", "legislationType": _tipo("omissis")}
     bloco["hasPart"].append(omissis)
-    r = converter_arvore(arvore, CC)
-    assert r.relatorio.erros == [] and len(r.blocos) == 1
+    r = convert_tree(arvore, CC)
+    assert r.report.errors == [] and len(r.blocks) == 1
 
     bloco["hasPart"] = [omissis]
-    r = converter_arvore(arvore, CC)
-    assert r.blocos == [] and _erros_de(r, "art2_cpt_alt1")
+    r = convert_tree(arvore, CC)
+    assert r.blocks == [] and _erros_de(r, "art2_cpt_alt1")
 
 
 # --- Ajustes da revisão (01/12/2026) ----------------------------------------------------------
@@ -458,14 +456,14 @@ def test_rn106_posicao_antiga_sem_posicao_nova_vira_erro() -> None:
     """O nó antigo só sai da base se houver exatamente um nó novo deslocado na mesma posição."""
     arvore = _deslocamento_sintetico("texto sintético")
     del arvore["hasPart"]["hasPart"][1]  # some o nó novo
-    r = converter_arvore(arvore, CC)
+    r = convert_tree(arvore, CC)
     assert _erros_de(r, "art2")
-    assert r.relatorio.deslocados == []
+    assert r.report.moved == []
 
 
 def test_rn107_alteracao_indireta_conta_como_alteracao(recorte_cc: dict[str, Any]) -> None:
-    r = converter_arvore(recorte_cc, CC)
-    d = {x.id: x for x in r.dispositivos}["CC:art44.inc3"]
+    r = convert_tree(recorte_cc, CC)
+    d = {x.id: x for x in r.provisions}["CC:art44.inc3"]
     norma, data = _norma_e_data(
         _versao_do_tipo(recorte_cc, "art44_cpt_inc3", "Text_Indirect_Change_Version")
     )
@@ -475,7 +473,7 @@ def test_rn107_alteracao_indireta_conta_como_alteracao(recorte_cc: dict[str, Any
 @pytest.mark.parametrize("tipo", ["Text_Rectification_Version", "Rejected_Veto_Version"])
 def test_rn107_norma_alteradora_igual_ao_proprio_diploma_vira_erro(tipo: str) -> None:
     """Retificação ou veto rejeitado do próprio diploma: a RN-107 não diz o que fazer."""
-    proprio = f"Lei nº 10.406 de {CC.data:%d/%m/%Y}"
+    proprio = f"Lei nº 10.406 de {CC.enacted_on:%d/%m/%Y}"
     nome = (
         f"Retificação à {proprio}"
         if "Rectification" in tipo
@@ -488,8 +486,8 @@ def test_rn107_norma_alteradora_igual_ao_proprio_diploma_vira_erro(tipo: str) ->
             _versao(tipo, "texto sintético novo", norma=nome),
         ],
     )
-    r = converter_arvore(_arvore_sintetica(_artigo("art1", [caput])), CC)
-    assert r.dispositivos == [] and _erros_de(r, "art1_cpt")
+    r = convert_tree(_arvore_sintetica(_artigo("art1", [caput])), CC)
+    assert r.provisions == [] and _erros_de(r, "art1_cpt")
 
 
 def test_rn101_mais_de_um_articulado_vira_erro() -> None:
@@ -506,5 +504,5 @@ def test_rn101_mais_de_um_articulado_vira_erro() -> None:
         }
         for i in (1, 2)
     ]
-    r = converter_arvore(arvore, CC)
-    assert any("articulado" in e for e in r.relatorio.erros)
+    r = convert_tree(arvore, CC)
+    assert any("articulado" in e for e in r.report.errors)

@@ -19,54 +19,54 @@ Modules, by responsibility:
 - `labels`: labels of the provisions (RN-303), including the collective ones;
 - `annotations`: source annotations, their kind and date (RN-106, RN-107);
 - `metadata`: normas.leg.br metadata and the heading check (RN-103);
-- `tables`: the closed, named tables (`SEM_ROTULO`, `CORRECOES_DE_ROTULO`,
-  `CORRECOES_DE_ANOTACAO`, `RESTAURACOES`);
+- `tables`: the closed, named tables (`UNLABELED`, `LABEL_CORRECTIONS`,
+  `ANNOTATION_CORRECTIONS`, `RESTORATIONS`);
 - `converter`: the line-by-line conversion into nodes;
-- `provisions`: from nodes to `Dispositivo`, and the report checks at the end.
+- `provisions`: from nodes to `Provision`, and the report checks at the end.
 """
 
 from ipsis.ingestion.planalto_html.annotations import (
-    Anotacao,
-    DatasLexml,
-    ler_anotacoes,
-    norma_para_lexml,
+    Annotation,
+    LexmlDates,
+    norm_for_lexml,
+    read_annotations,
 )
-from ipsis.ingestion.planalto_html.converter import converter_planalto
-from ipsis.ingestion.planalto_html.labels import Rotulo, ler_rotulo
-from ipsis.ingestion.planalto_html.metadata import conferir_epigrafe, metadados_normas
+from ipsis.ingestion.planalto_html.converter import convert_planalto
+from ipsis.ingestion.planalto_html.labels import Label, read_label
+from ipsis.ingestion.planalto_html.metadata import check_heading, normas_metadata
 from ipsis.ingestion.planalto_html.page import (
-    CODIFICACAO,
-    Linha,
-    decodificar,
-    limpar,
-    linhas_da_pagina,
+    ENCODING,
+    Line,
+    clean,
+    decode,
+    page_lines,
 )
 from ipsis.ingestion.planalto_html.tables import (
-    CORRECOES_DE_ANOTACAO,
-    CORRECOES_DE_ROTULO,
-    RESTAURACOES,
-    SEM_ROTULO,
-    Restauracao,
+    ANNOTATION_CORRECTIONS,
+    LABEL_CORRECTIONS,
+    RESTORATIONS,
+    UNLABELED,
+    Restoration,
 )
 
 __all__ = [
-    "CODIFICACAO",
-    "CORRECOES_DE_ANOTACAO",
-    "CORRECOES_DE_ROTULO",
-    "RESTAURACOES",
-    "SEM_ROTULO",
-    "Anotacao",
-    "DatasLexml",
-    "Linha",
-    "Restauracao",
-    "Rotulo",
-    "conferir_epigrafe",
-    "converter_planalto",
-    "decodificar",
-    "ler_anotacoes",
-    "ler_rotulo",
-    "limpar",
-    "linhas_da_pagina",
-    "metadados_normas",
-    "norma_para_lexml",
+    "ANNOTATION_CORRECTIONS",
+    "ENCODING",
+    "LABEL_CORRECTIONS",
+    "RESTORATIONS",
+    "UNLABELED",
+    "Annotation",
+    "Label",
+    "LexmlDates",
+    "Line",
+    "Restoration",
+    "check_heading",
+    "clean",
+    "convert_planalto",
+    "decode",
+    "norm_for_lexml",
+    "normas_metadata",
+    "page_lines",
+    "read_annotations",
+    "read_label",
 ]

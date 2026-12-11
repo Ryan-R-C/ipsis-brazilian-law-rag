@@ -9,12 +9,12 @@ import re
 from dataclasses import dataclass
 
 from ipsis.domain import ProvisionLevel
-from ipsis.ingestion.common import romano_para_int
+from ipsis.ingestion.common import roman_to_int
 from ipsis.ingestion.planalto_html.annotations import (
     REPEALED_MARK,
     VETOED_MARK,
     annotation_kind,
-    ler_anotacoes,
+    read_annotations,
 )
 
 _ORD = r"(?:\s*\.?\s*[º°ª]|\s*o\b)?"  # "1º", "1°", "4.°" and "6 o" (ordinal in a separate <sup>)
@@ -43,40 +43,40 @@ _LABELS: tuple[tuple[ProvisionLevel, re.Pattern[str]], ...] = (
 
 
 @dataclass(frozen=True, slots=True)
-class Rotulo:
-    nivel: ProvisionLevel
-    segmento: str
-    ordem: tuple[int, str]  # to check the sequence of the articles
-    rotulo: str
-    resto: str
+class Label:
+    level: ProvisionLevel
+    segment: str
+    order: tuple[int, str]  # to check the sequence of the articles
+    label: str
+    rest: str
 
 
-def ler_rotulo(texto: str) -> Rotulo | None:
+def read_label(text: str) -> Label | None:
     """RN-303: level, segment of the canonical ID and the text after the label."""
     for level, pattern in _LABELS:
-        m = pattern.match(texto)
+        m = pattern.match(text)
         if not m:
             continue
-        label, rest = texto[: m.end()].strip(), texto[m.end() :]
+        label, rest = text[: m.end()].strip(), text[m.end() :]
         suffix = next((g for g in m.groups()[1:] if g), "").upper()
         if level is ProvisionLevel.ARTICLE:
             n = int(m.group(1).replace(".", ""))
-            return Rotulo(level, f"art{n}{suffix}", (n, suffix), label, rest)
+            return Label(level, f"art{n}{suffix}", (n, suffix), label, rest)
         if level is ProvisionLevel.PARAGRAPH:
             if m.group(1) is None:
-                return Rotulo(level, "parunico", (0, ""), label, rest)
+                return Label(level, "parunico", (0, ""), label, rest)
             n = int(m.group(1))
-            return Rotulo(level, f"par{n}{suffix}", (n, suffix), label, rest)
+            return Label(level, f"par{n}{suffix}", (n, suffix), label, rest)
         if level is ProvisionLevel.CLAUSE:
-            roman = romano_para_int(m.group(1))
+            roman = roman_to_int(m.group(1))
             if roman is None:
                 return None
-            return Rotulo(level, f"inc{roman}{suffix}", (roman, suffix), label, rest)
+            return Label(level, f"inc{roman}{suffix}", (roman, suffix), label, rest)
         if level is ProvisionLevel.SUBCLAUSE:
             letter = m.group(1)
-            return Rotulo(level, f"ali{letter}{suffix}", (ord(letter), suffix), label, rest)
+            return Label(level, f"ali{letter}{suffix}", (ord(letter), suffix), label, rest)
         n = int(m.group(1))
-        return Rotulo(level, f"item{n}{suffix}", (n, suffix), label, rest)
+        return Label(level, f"item{n}{suffix}", (n, suffix), label, rest)
     return None
 
 
@@ -118,7 +118,7 @@ _GROUP = re.compile(
 )
 
 
-def collective_labels(text: str) -> list[Rotulo]:
+def collective_labels(text: str) -> list[Label]:
     """Collective label ("§§ 4º e 5º (Revogados …)", "Arts. 10 a 12. (Revogados …)").
 
     Only for provisions without their own text (repealed or vetoed): each one gets the rest.
@@ -133,7 +133,7 @@ def collective_labels(text: str) -> list[Rotulo]:
     if not m or not re.search(r"\d\D+\d", m.group(2)):
         return []
     rest = text[m.end() :].lstrip(" .:-–—")
-    without, annotations = ler_anotacoes(rest.lstrip(" .:-–—"))
+    without, annotations = read_annotations(rest.lstrip(" .:-–—"))
     marked = REPEALED_MARK.match(without) or VETOED_MARK.match(without)
     if not (
         marked or (not without and any(annotation_kind(a) == "revogacao" for a in annotations))
@@ -151,4 +151,4 @@ def collective_labels(text: str) -> list[Rotulo]:
     elif span:
         return []
     label = text[: m.end()].strip()
-    return [Rotulo(level, f"{prefix}{i}{suf}", (i, suf), label, rest) for i, suf in items]
+    return [Label(level, f"{prefix}{i}{suf}", (i, suf), label, rest) for i, suf in items]

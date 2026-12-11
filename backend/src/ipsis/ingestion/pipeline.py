@@ -1,93 +1,92 @@
-"""Ingestão de um diploma: coleta, conversão, conferência e gravação (RN-103, RN-104, RN-109)."""
+"""Ingestion of one statute: fetch, conversion, checks and writing (RN-103, RN-104, RN-109)."""
 
 import json
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Protocol
 
 from ipsis.base.files import write_report, write_statute
 from ipsis.domain import Statute
-from ipsis.ingestion.arvore_normas import conferir_metadados, converter_arvore
-from ipsis.ingestion.catalogo import Adaptador, EntradaCatalogo
-from ipsis.ingestion.coleta import Coleta, baixar, ler_fonte_local
-from ipsis.ingestion.common import RelatorioIngestao
-from ipsis.ingestion.planalto_html import DatasLexml, converter_planalto, metadados_normas
+from ipsis.ingestion.catalog import Adapter, CatalogEntry
+from ipsis.ingestion.collection import FetchedSource, download, read_local_source
+from ipsis.ingestion.common import IngestionReport, report_to_dict
+from ipsis.ingestion.normas_tree import check_metadata, convert_tree
+from ipsis.ingestion.planalto_html import LexmlDates, convert_planalto, normas_metadata
 
 
-class IngestaoComErros(RuntimeError):
-    """O relatório tem erros: só o relatório é gravado; a base do diploma fica como estava."""
+class IngestionWithErrors(RuntimeError):
+    """The report has errors: only the report is written; the statute's base stays as it was."""
 
-    def __init__(self, relatorio: RelatorioIngestao) -> None:
-        super().__init__(f"{relatorio.diploma_id}: {len(relatorio.erros)} erro(s) na ingestão")
-        self.relatorio = relatorio
+    def __init__(self, report: IngestionReport) -> None:
+        super().__init__(f"{report.statute_id}: {len(report.errors)} erro(s) na ingestão")
+        self.report = report
 
 
-def _relatorio(relatorio: RelatorioIngestao, coleta: Coleta) -> dict[str, Any]:
-    """Relatório com a identificação da coleta, para saber a que bruto ele se refere."""
+def _report_record(report: IngestionReport, fetched: FetchedSource) -> dict[str, Any]:
+    """The report with the fetch's identification, to know which raw source it refers to."""
     return {
-        **asdict(relatorio),
-        "data_coleta": coleta.data_coleta.isoformat(),
-        "hash_fonte": coleta.hash_sha256,
+        **report_to_dict(report),
+        "data_coleta": fetched.collected_on.isoformat(),
+        "hash_fonte": fetched.hash_sha256,
     }
 
 
-class Baixador(Protocol):
-    def __call__(self, url: str, cache: Path, *, usar_cache: bool = False) -> Coleta: ...
+class Downloader(Protocol):
+    def __call__(self, url: str, cache: Path, *, use_cache: bool = False) -> FetchedSource: ...
 
 
-def ingerir(
-    entrada: EntradaCatalogo,
-    dir_base: Path,
-    dir_cache: Path,
-    baixador: Baixador = baixar,
+def ingest(
+    entry: CatalogEntry,
+    base_dir: Path,
+    cache_dir: Path,
+    downloader: Downloader = download,
     *,
-    usar_cache: bool = False,
-    dir_fontes: Path | None = None,
-    datas_lexml: DatasLexml | None = None,
-) -> RelatorioIngestao:
-    """Reconstrói um diploma na base.
+    use_cache: bool = False,
+    sources_dir: Path | None = None,
+    lexml_dates: LexmlDates | None = None,
+) -> IngestionReport:
+    """Rebuilds one statute in the base.
 
-    Metadados divergentes (RN-103) ou erros no relatório interrompem antes de gravar a base.
-    Os diplomas do Planalto (etapa 2b) vêm de `dir_fontes`, sem rede; `datas_lexml` completa a
-    data da norma alteradora quando a página só traz o ano (RN-107).
+    Divergent metadata (RN-103) or errors in the report stop before the base is written. The
+    Planalto statutes (stage 2b) come from `sources_dir`, without network; `lexml_dates` fills in
+    the date of the amending norm when the page only has the year (RN-107).
     """
-    if entrada.adaptador is Adaptador.HTML_PLANALTO:
-        if dir_fontes is None:
-            raise ValueError(f"{entrada.id}: fonte local exigida (dados/fontes/planalto)")
-        fonte = ler_fonte_local(dir_fontes, entrada.id, entrada.url)
-        coleta = fonte.texto
-        meta_fonte = metadados_normas(json.loads(fonte.metadados.conteudo))
-        conferir_metadados(meta_fonte, entrada)
-        resultado = converter_planalto(coleta.conteudo, entrada, meta_fonte, datas_lexml)
+    if entry.adapter is Adapter.PLANALTO_HTML:
+        if sources_dir is None:
+            raise ValueError(f"{entry.id}: fonte local exigida (dados/fontes/planalto)")
+        source = read_local_source(sources_dir, entry.id, entry.url)
+        fetched = source.text
+        source_meta = normas_metadata(json.loads(source.metadata.content))
+        check_metadata(source_meta, entry)
+        result = convert_planalto(fetched.content, entry, source_meta, lexml_dates)
     else:
-        coleta = baixador(entrada.url, dir_cache / f"{entrada.id}.json", usar_cache=usar_cache)
-        resultado = converter_arvore(json.loads(coleta.conteudo), entrada)
-        conferir_metadados(resultado.metadados, entrada)
-    if resultado.relatorio.erros:
-        # Faltar um dispositivo vigente abriria caminho para correção indevida (RN-402, 3b).
-        write_report(dir_base, entrada.id, _relatorio(resultado.relatorio, coleta))
-        raise IngestaoComErros(resultado.relatorio)
+        fetched = downloader(entry.url, cache_dir / f"{entry.id}.json", use_cache=use_cache)
+        result = convert_tree(json.loads(fetched.content), entry)
+        check_metadata(result.metadata, entry)
+    if result.report.errors:
+        # A missing provision in force would open the way to a wrongful correction (RN-402, 3b).
+        write_report(base_dir, entry.id, _report_record(result.report, fetched))
+        raise IngestionWithErrors(result.report)
 
-    meta = resultado.metadados
-    assert meta.tipo is not None  # garantido pela conferência
-    diploma = Statute(
-        id=entrada.id,
-        name=entrada.nome,
-        type=meta.tipo,
-        number=meta.numero,
-        enacted_on=meta.data,
+    meta = result.metadata
+    assert meta.type is not None  # guaranteed by the check
+    statute = Statute(
+        id=entry.id,
+        name=entry.name,
+        type=meta.type,
+        number=meta.number,
+        enacted_on=meta.enacted_on,
         urn=meta.urn,
-        repealed=meta.revogado,
-        source=entrada.fonte,
-        url=coleta.url,
-        collected_on=coleta.data_coleta,
-        source_hash=coleta.hash_sha256,
+        repealed=meta.repealed,
+        source=entry.source,
+        url=fetched.url,
+        collected_on=fetched.collected_on,
+        source_hash=fetched.hash_sha256,
     )
     write_statute(
-        dir_base,
-        diploma,
-        resultado.dispositivos,
-        _relatorio(resultado.relatorio, coleta),
-        resultado.blocos,
+        base_dir,
+        statute,
+        result.provisions,
+        _report_record(result.report, fetched),
+        result.blocks,
     )
-    return resultado.relatorio
+    return result.report
