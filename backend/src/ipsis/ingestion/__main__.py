@@ -30,18 +30,18 @@ LEXML_DATES = ROOT / "dados" / "fontes" / "lexml" / "datas_normas.json"
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m ipsis.ingestion", description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--diploma", dest="statute", choices=sorted(CATALOG), help="ID do diploma")
+    group.add_argument("--diploma", dest="statute", choices=sorted(CATALOG), help="statute ID")
     group.add_argument(
-        "--todos", dest="all_statutes", action="store_true", help="todos os diplomas do catálogo"
+        "--todos", dest="all_statutes", action="store_true", help="every statute in the catalog"
     )
     parser.add_argument(
-        "--usar-cache", dest="use_cache", action="store_true", help="reaproveita o bruto em cache"
+        "--usar-cache", dest="use_cache", action="store_true", help="reuse the cached raw source"
     )
     parser.add_argument(
         "--sem-rede-lexml",
         dest="no_lexml_network",
         action="store_true",
-        help="datas das normas alteradoras só das respostas guardadas do LexML (RN-107)",
+        help="amending-norm dates only from the stored LexML answers (RN-107)",
     )
     args = parser.parse_args(argv)
     dates = StoredDates(LEXML_DATES, None if args.no_lexml_network else LexmlResolver(pause=1.0))
@@ -60,37 +60,35 @@ def main(argv: list[str] | None = None) -> int:
             )
         except IngestionWithErrors as e:
             report = e.report
-            print(
-                f"{statute_id}: base NÃO atualizada; veja relatorio_ingestao.json", file=sys.stderr
-            )
+            print(f"{statute_id}: base NOT updated; see relatorio_ingestao.json", file=sys.stderr)
         print(
-            f"{statute_id}: {report.total_provisions} dispositivos {report.by_status} | "
-            f"excluídos de MP: {len(report.excluded_mp)} | "
-            f"versões judiciais ignoradas: {report.ignored_judicial_versions} | "
-            f"sem data de alteração: {len(report.no_amendment_date)} | "
-            f"datas pelo LexML: {len(report.dates_from_lexml)} | "
-            f"supressões fora de MP: {len(report.suppressions_outside_mp)} | "
-            f"rótulos ausentes: {len(report.missing_labels)} | "
-            f"revogados com filhos vigentes: {len(report.repealed_with_children_in_force)} | "
-            f"artigo × caput (vale o caput): {len(report.article_caput_conflicts)} | "
-            f"deslocados: {len(report.moved)} | "
-            f"MP repetida pela lei: {len(report.mp_repeated_by_law)} | "
-            f"em blocos de alteração: {len(report.in_amendment_blocks)} | "
-            f"rótulos repetidos: {len(report.repeated_labels)} | "
-            f"vigentes sem texto: {len(report.in_force_without_text)} | "
-            f"artigos ausentes: {report.missing_articles} | "
-            f"erros: {len(report.errors)}"
+            f"{statute_id}: {report.total_provisions} provisions {report.by_status} | "
+            f"excluded MP nodes: {len(report.excluded_mp)} | "
+            f"ignored court-decision versions: {report.ignored_judicial_versions} | "
+            f"no amendment date: {len(report.no_amendment_date)} | "
+            f"dates from LexML: {len(report.dates_from_lexml)} | "
+            f"suppressions outside MP: {len(report.suppressions_outside_mp)} | "
+            f"missing labels: {len(report.missing_labels)} | "
+            f"repealed with children in force: {len(report.repealed_with_children_in_force)} | "
+            f"article × caput (caput prevails): {len(report.article_caput_conflicts)} | "
+            f"moved: {len(report.moved)} | "
+            f"MP repeated by the law: {len(report.mp_repeated_by_law)} | "
+            f"in amendment blocks: {len(report.in_amendment_blocks)} | "
+            f"repeated labels: {len(report.repeated_labels)} | "
+            f"in force without text: {len(report.in_force_without_text)} | "
+            f"missing articles: {report.missing_articles} | "
+            f"errors: {len(report.errors)}"
         )
         for error in report.errors:
-            print(f"  ERRO {error}", file=sys.stderr)
+            print(f"  ERROR {error}", file=sys.stderr)
         if report.errors:
             exit_code = 2
         if dates.new:
             dates.save()
     if dates.new or dates.failures or dates.inconclusive:
         print(
-            f"LexML: {dates.new} datas consultadas, {dates.failures} sem resposta, "
-            f"{dates.inconclusive} sem confirmar a norma"
+            f"LexML: {dates.new} dates looked up, {dates.failures} without an answer, "
+            f"{dates.inconclusive} without confirming the norm"
         )
     return exit_code
 

@@ -13,11 +13,11 @@ from datetime import date
 @dataclass(frozen=True, slots=True)
 class Restoration:
     """Annotation "Redação restabelecida pela norma X": X suspended a norm Y and restored the
-    wording prior to Y. `redacao_anterior` lists the provisions (ID prefix, which covers the
+    wording prior to Y. `prior_wording` lists the provisions (ID prefix, which covers the
     children) whose wording prior to Y came from another norm; outside it, it is the original."""
 
     annotation: re.Pattern[str]
-    ano: int
+    year: int
     prior_wording: dict[str, tuple[str, date]]
 
 
@@ -36,7 +36,7 @@ RESTORATIONS: dict[str, tuple[Restoration, ...]] = {
     "CLT": (
         Restoration(
             annotation=re.compile(r"Decreto-?\s*lei\s+n[º°o.]*\s*8\.987-A\b", re.IGNORECASE),
-            ano=1946,
+            year=1946,
             prior_wording={
                 "CLT:art529.alia": _DL_8080,
                 "CLT:art530.parunico": _DL_8080,

@@ -91,7 +91,7 @@ class Annotation:
     norm: str  # what comes after "pela"/"pelo", without the date
     text: str  # the whole annotation, as in the source
     norm_date: date | None
-    ano: int | None
+    year: int | None
 
 
 def _four_digit_year(year: str) -> int:

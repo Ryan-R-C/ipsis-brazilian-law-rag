@@ -159,7 +159,7 @@ class ProvisionBuilder:
                     "redação restabelecida sem regra em RESTAURACOES: a página não diz que norma "
                     "deu a redação restaurada (RN-107)"
                 )
-            years.append(rule.ano)
+            years.append(rule.year)
             result = next(
                 (
                     (norm, norm_date)
@@ -169,7 +169,7 @@ class ProvisionBuilder:
                 _ORIGINAL,
             )
         if amendments:
-            if any(a.ano is None or a.ano <= max(years) for a in amendments):
+            if any(a.year is None or a.year <= max(years) for a in amendments):
                 raise Refusal("alteração e restauração sem ordem certa entre elas (RN-107)")
             return None
         return result
@@ -207,10 +207,10 @@ def _latest(amendments: list[Annotation]) -> Annotation:
     norms = {norm_with_date(a): a for a in amendments}
     if len(norms) == 1:
         return next(iter(norms.values()))
-    if any(a.ano is None for a in norms.values()):
+    if any(a.year is None for a in norms.values()):
         raise Refusal("alteração sem ano: não dá para saber a mais recente (RN-107)")
-    latest_year = max(a.ano or 0 for a in norms.values())
-    of_year = [a for a in norms.values() if a.ano == latest_year]
+    latest_year = max(a.year or 0 for a in norms.values())
+    of_year = [a for a in norms.values() if a.year == latest_year]
     if len(of_year) == 1:
         return of_year[0]
     if any(a.norm_date is None for a in of_year):
