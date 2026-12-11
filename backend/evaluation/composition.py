@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from avaliacao.modelo import INEXISTENTE, Caso
+from evaluation.model import INEXISTENTE, Caso
 from ipsis.domain import CitationState, ErrorType
 
 # RN-802: tipos com mínimo de casos (T8 é rotulado só à mão e fica fora).

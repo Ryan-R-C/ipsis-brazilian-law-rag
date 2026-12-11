@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from avaliacao.modelo import Caso, ler_casos
-from avaliacao.rodar import CASOS, avaliar, main, montar_validador, resumo
+from evaluation.model import Caso, ler_casos
+from evaluation.run import CASOS, avaliar, main, montar_validador, resumo
 from ipsis.base.ids import canonical_id
 from ipsis.citations.extraction import extract_by_rule
 from ipsis.citations.normalization import normalize_citation

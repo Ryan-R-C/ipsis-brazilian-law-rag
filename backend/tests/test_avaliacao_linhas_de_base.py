@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from avaliacao.linhas_de_base import (
+from evaluation.baselines import (
     PERGUNTAS,
     SISTEMA_SOZINHO,
     MedidorDeRodada,
@@ -25,7 +25,7 @@ from avaliacao.linhas_de_base import (
     relatorio_md,
     resumir,
 )
-from avaliacao.t8 import avaliar_t8
+from evaluation.t8 import avaliar_t8
 from ipsis.config import Config
 from ipsis.llm import Message, Prices, Usage
 from ipsis.rag.assistant import Assistant

@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from avaliacao.readme import README, RESUMO, atualizar, bloco_numeros
+from evaluation.readme import README, RESUMO, atualizar, bloco_numeros
 from ipsis.config import Config
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -36,7 +36,7 @@ def test_rn804_atualizar_troca_so_o_bloco() -> None:
 
 
 def test_rn804_readme_numeros_batem_com_resumo() -> None:
-    """Se falhar, rode `uv run python -m avaliacao.readme` depois de `avaliacao.rodar`."""
+    """Se falhar, rode `uv run python -m evaluation.readme` depois de `evaluation.run`."""
     texto = README.read_text(encoding="utf-8")
     for lingua in ("pt", "en"):
         assert f"<!-- numeros:{lingua}:inicio -->" in texto, lingua

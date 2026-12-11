@@ -5,7 +5,7 @@ Os IDs aqui só exercitam a forma; nenhum texto legal é usado.
 
 import pytest
 
-from avaliacao.gerador.escrita import (
+from evaluation.generator.writing import (
     Forma,
     escrever_citacao,
     escrever_dispositivo,

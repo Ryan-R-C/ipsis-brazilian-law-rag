@@ -1,9 +1,9 @@
 """Números da avaliação no README (etapa 9), tirados de `relatorios/resumo.json` (RN-804).
 
 O README tem um bloco por língua entre `<!-- numeros:<lingua>:inicio -->` e
-`<!-- numeros:<lingua>:fim -->`. Depois de `avaliacao.rodar`, regrave os blocos:
+`<!-- numeros:<lingua>:fim -->`. Depois de `evaluation.run`, regrave os blocos:
 
-    uv run python -m avaliacao.readme
+    uv run python -m evaluation.readme
 """
 
 import json

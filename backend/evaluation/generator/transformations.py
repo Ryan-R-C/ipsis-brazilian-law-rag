@@ -15,19 +15,19 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from avaliacao.gerador.escrita import (
+from evaluation.generator.passages import (
+    IndiceBase,
+    normalizar_forte,
+    trecho_aceitavel,
+)
+from evaluation.generator.writing import (
     Forma,
     escrever_citacao,
     escrever_t7,
     numero_legal,
     segmentos,
 )
-from avaliacao.gerador.trechos import (
-    IndiceBase,
-    normalizar_forte,
-    trecho_aceitavel,
-)
-from avaliacao.modelo import INEXISTENTE, Caso, CitacaoOuro, FonteCaso, Transformacao
+from evaluation.model import INEXISTENTE, Caso, CitacaoOuro, FonteCaso, Transformacao
 from ipsis.base.aliases import statute_expressions
 from ipsis.base.lexml import LexmlLookup
 from ipsis.domain import CitationState, ErrorType, ProvisionStatus

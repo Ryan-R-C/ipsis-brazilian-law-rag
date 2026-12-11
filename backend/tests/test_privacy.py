@@ -76,7 +76,7 @@ def _problems(path: Path) -> list[str]:
 
 
 def test_rn701_failures_are_logged_only_through_the_helper() -> None:
-    files = [*(BACKEND / "src").rglob("*.py"), *(BACKEND / "avaliacao").rglob("*.py")]
+    files = [*(BACKEND / "src").rglob("*.py"), *(BACKEND / "evaluation").rglob("*.py")]
     found = [hit for p in files if p.name != "privacy.py" for hit in _problems(p)]
     assert found == []
 

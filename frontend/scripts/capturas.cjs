@@ -12,7 +12,7 @@ const CASES = ["inj-correta-001", "inj-t4-001", "inj-t2-001", "inj-fora_da_base-
 const URL = process.env.IPSIS_URL || "http://localhost:8000/";
 
 function sampleText() {
-  const file = path.join(ROOT, "backend", "avaliacao", "dados", "injetados.jsonl");
+  const file = path.join(ROOT, "backend", "evaluation", "dados", "injetados.jsonl");
   const byId = new Map(
     fs
       .readFileSync(file, "utf8")

@@ -8,8 +8,8 @@
       "Bash(uv run pytest *)",
       "Bash(uv run ruff *)",
       "Bash(uv run mypy *)",
-      "Bash(uv run python -m avaliacao.rodar)",
-      "Bash(uv run python -m avaliacao.rodar *)",
+      "Bash(uv run python -m evaluation.run)",
+      "Bash(uv run python -m evaluation.run *)",
       "Bash(npm run lint)",
       "Bash(npm run test *)",
       "Bash(npm run build)",
@@ -20,7 +20,7 @@
     "ask": [
       "Edit(/docs/regras-de-negocio.md)",
       "Edit(/dados/base/**)",
-      "Edit(/backend/avaliacao/dados/**)"
+      "Edit(/backend/evaluation/dados/**)"
     ],
     "deny": [
       "Read(.env)",

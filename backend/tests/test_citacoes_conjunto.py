@@ -4,9 +4,9 @@ from datetime import date
 
 import pytest
 
-from avaliacao.gerador.__main__ import ARQ_CASOS
-from avaliacao.gerador.escrita import Forma, escrever_citacao, escrever_t7
-from avaliacao.modelo import Caso, Transformacao, ler_casos
+from evaluation.generator.__main__ import ARQ_CASOS
+from evaluation.generator.writing import Forma, escrever_citacao, escrever_t7
+from evaluation.model import Caso, Transformacao, ler_casos
 from ipsis.base.aliases import statute_expressions
 from ipsis.base.files import read_provisions, read_statutes
 from ipsis.citations.extraction import extract_by_rule

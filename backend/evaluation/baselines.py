@@ -10,7 +10,7 @@ Chama o provedor de verdade e custa dinheiro: não roda no CI. Precisa da chave 
 (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` ou `MOONSHOT_API_KEY`, conforme `IPSIS_LLM_PROVEDOR`) e,
 para medir o custo, dos preços `IPSIS_LLM_PRECO_*_USD_MTOK` (variáveis em `.env.example`).
 
-    uv run python -m avaliacao.linhas_de_base --limite 5 --teto-usd 2
+    uv run python -m evaluation.baselines --limite 5 --teto-usd 2
 """
 
 import argparse
@@ -289,7 +289,7 @@ def amostra_t8(medidas: list[Medida], indice: BaseIndex) -> list[dict[str, Any]]
 
 def _montar(medidor: MedidorDeRodada) -> Assistant:  # pragma: no cover - usa o provedor
     """Falta de preço para um modelo usado levanta erro: o teto da rodada não mediria o gasto."""
-    from avaliacao.rodar import CONSULTAS, DIR_BASE
+    from evaluation.run import CONSULTAS, DIR_BASE
     from ipsis.assembly import build_assistant, build_index, build_search, build_validator
     from ipsis.base.lexml import LexmlNormLookup, LexmlResolver, StoredLookup
     from ipsis.environment import load_environment, prices_by_model

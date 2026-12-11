@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from avaliacao.composicao import problemas_de_composicao, problemas_de_rotulo
-from avaliacao.gerador.__main__ import ARQ_CASOS, gerar
-from avaliacao.gerador.transformacoes import MIN_PALAVRAS_TRECHO_GERADO, NUMEROS_DOS_DIPLOMAS
-from avaliacao.gerador.trechos import IndiceBase, normalizar_forte
-from avaliacao.modelo import INEXISTENTE, Caso, Transformacao, ler_casos, serializar
+from evaluation.composition import problemas_de_composicao, problemas_de_rotulo
+from evaluation.generator.__main__ import ARQ_CASOS, gerar
+from evaluation.generator.passages import IndiceBase, normalizar_forte
+from evaluation.generator.transformations import MIN_PALAVRAS_TRECHO_GERADO, NUMEROS_DOS_DIPLOMAS
+from evaluation.model import INEXISTENTE, Caso, Transformacao, ler_casos, serializar
 from ipsis.base.files import read_amendment_blocks, read_statutes
 from ipsis.config import load_config
 from ipsis.domain import CitationState, ErrorType, ProvisionStatus

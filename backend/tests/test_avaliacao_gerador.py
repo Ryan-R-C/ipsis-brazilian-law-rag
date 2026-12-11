@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from avaliacao.gerador.transformacoes import Gerador, montar_paragrafo
-from avaliacao.gerador.trechos import (
+from evaluation.generator.passages import (
     IndiceBase,
     normalizar_forte,
     tem_indicio_de_citacao,
     trecho_aceitavel,
 )
-from avaliacao.modelo import INEXISTENTE, Caso, Transformacao
+from evaluation.generator.transformations import Gerador, montar_paragrafo
+from evaluation.model import INEXISTENTE, Caso, Transformacao
 from ipsis.base.aliases import statute_expressions
 from ipsis.base.lexml import (
     LexmlAnswer,

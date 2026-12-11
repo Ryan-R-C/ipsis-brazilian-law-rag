@@ -7,7 +7,7 @@ que é o erro que o T8 quer achar; INCERTO e falhas do juiz são contados à par
 
 Chama o provedor e exige `IPSIS_T8_EXPERIMENTAL=1`; não roda no CI.
 
-    IPSIS_T8_EXPERIMENTAL=1 uv run python -m avaliacao.t8
+    IPSIS_T8_EXPERIMENTAL=1 uv run python -m evaluation.t8
 """
 
 import argparse
@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from avaliacao.linhas_de_base import percentil
+from evaluation.baselines import percentil
 from ipsis.config import Config
 from ipsis.validator.t8 import T8Judge
 
@@ -122,7 +122,7 @@ def relatorio_md(r: Mapping[str, Any], data: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o provedor
-    from avaliacao.linhas_de_base import MedidorDeRodada
+    from evaluation.baselines import MedidorDeRodada
     from ipsis.assembly import build_index, create_llm_client
     from ipsis.clock import today_in_brazil
     from ipsis.config import load_config

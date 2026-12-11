@@ -7,8 +7,8 @@ Lê o conjunto de teste, extrai (só regras), normaliza e valida cada caso, e gr
 Com `--comparar-com <resumo.json>`, termina com código 1 se a contagem de correções indevidas
 subir em relação à referência (RN-808).
 
-    uv run python -m avaliacao.rodar
-    uv run python -m avaliacao.rodar --comparar-com /tmp/resumo_main.json --sem-gravar
+    uv run python -m evaluation.run
+    uv run python -m evaluation.run --comparar-com /tmp/resumo_main.json --sem-gravar
 """
 
 import argparse
@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from avaliacao.modelo import Caso, CitacaoOuro, ler_casos
+from evaluation.model import Caso, CitacaoOuro, ler_casos
 from ipsis.assembly import build_index, build_validator
 from ipsis.base.lexml import LexmlNormLookup, LexmlResolver, StoredLookup
 from ipsis.clock import today_in_brazil
