@@ -65,7 +65,7 @@ def test_rn706_build_api_wires_one_meter_and_the_ceiling(tmp_path: Path, monkeyp
     from ipsis.clock import today_in_brazil
 
     captured: list[Any] = []
-    monkeypatch.setattr(api_main, "criar_app", lambda ctx: captured.append(ctx) or ctx)
+    monkeypatch.setattr(api_main, "create_app", lambda ctx: captured.append(ctx) or ctx)
     env = Environment(
         "Anthropic",
         use_embeddings=False,
@@ -76,14 +76,14 @@ def test_rn706_build_api_wires_one_meter_and_the_ceiling(tmp_path: Path, monkeyp
     )
     build_api(env)
     (ctx,) = captured
-    assistant = ctx.assistente
-    assert ctx.extrator is assistant.extractor
-    assert assistant.llm_available == ctx.custo.disponivel
-    assert assistant.model._meter == ctx.custo.registrar
-    assert assistant.extractor.model._meter == ctx.custo.registrar
-    assert ctx.validador.search is assistant.retriever
-    assert isinstance(ctx.validador.lookup, NoNormLookup)
-    assert ctx.hoje is today_in_brazil
+    assistant = ctx.assistant
+    assert ctx.extractor is assistant.extractor
+    assert assistant.llm_available == ctx.cost.available
+    assert assistant.model._meter == ctx.cost.record
+    assert assistant.extractor.model._meter == ctx.cost.record
+    assert ctx.validator.search is assistant.retriever
+    assert isinstance(ctx.validator.lookup, NoNormLookup)
+    assert ctx.today is today_in_brazil
 
 
 def test_rn706_price_variables_are_read() -> None:

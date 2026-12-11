@@ -97,7 +97,7 @@ cd frontend && npm install && npm run build
 ```
 
 ```bash
-cd backend && IPSIS_LLM_PROVEDOR=Anthropic uv run uvicorn --factory ipsis.api.main:criar_app_padrao --no-access-log
+cd backend && IPSIS_LLM_PROVEDOR=Anthropic uv run uvicorn --factory ipsis.api.main:create_default_app --no-access-log
 ```
 
 Abra `http://localhost:8000`. Sem chave do provedor, a aba Verificar texto funciona só com regras. A aba Perguntar precisa da chave do provedor, do teto mensal e dos preços do modelo. Os provedores aceitos são Anthropic (`ANTHROPIC_API_KEY`), OpenAI (`OPENAI_API_KEY`) e Kimi, da Moonshot AI (`MOONSHOT_API_KEY`); as variáveis estão em [`.env.example`](.env.example).

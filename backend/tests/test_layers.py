@@ -20,7 +20,7 @@ FORBIDDEN = {
     "llm": {"validator", "rag", "api", "ingestion"},
     "ingestion": {"citations", "validator", "rag", "api", "llm"},
 }
-# Only entry points (`__main__.py`, `api.main.criar_app_padrao`) may reach the composition root.
+# Only entry points (`__main__.py`, `api.main.create_default_app`) may reach the composition root.
 for _package in FORBIDDEN:
     FORBIDDEN[_package] = FORBIDDEN[_package] | {"assembly"}
 

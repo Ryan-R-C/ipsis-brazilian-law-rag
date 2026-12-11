@@ -100,33 +100,31 @@ def build_assistant(
 
 def build_api(env: Environment | None = None, config: Config | None = None) -> FastAPI:
     """The API with the base in `dados/base/` and the `IPSIS_*` variables."""
-    from ipsis.api.cost import ControleDeCusto
-    from ipsis.api.limits import LimitePorIP
-    from ipsis.api.main import Contexto, criar_app
-    from ipsis.api.report_store import Reportes
+    from ipsis.api.cost import CostControl
+    from ipsis.api.limits import PerIPLimit
+    from ipsis.api.main import ApiContext, create_app
+    from ipsis.api.report_store import ReportStore
 
     env = env or load_environment()
     config = config or load_config()
     index = build_index(env.base_dir)
     search = build_search(index, env)
     validator = build_validator(index, norm_lookup(env), config, search)
-    cost = ControleDeCusto(
+    cost = CostControl(
         config.monthly_cost_cap_usd,
         env.cost_path,
         prices_by_model(env),
         today_in_brazil,
-        modelos=(env.llm_model, env.llm_extraction_model),
+        models=(env.llm_model, env.llm_extraction_model),
     )
-    assistant = build_assistant(
-        env, validator, search, cost.registrar, llm_available=cost.disponivel
-    )
-    context = Contexto(
+    assistant = build_assistant(env, validator, search, cost.record, llm_available=cost.available)
+    context = ApiContext(
         validator,
         env,
-        LimitePorIP(config.max_requests_per_ip_per_day, today_in_brazil),
-        Reportes(env.reports_path),
-        assistente=assistant,
-        custo=cost,
-        extrator=assistant.extractor,
+        PerIPLimit(config.max_requests_per_ip_per_day, today_in_brazil),
+        ReportStore(env.reports_path),
+        assistant=assistant,
+        cost=cost,
+        extractor=assistant.extractor,
     )
-    return criar_app(context)
+    return create_app(context)

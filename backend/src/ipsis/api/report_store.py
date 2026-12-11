@@ -1,5 +1,8 @@
-"""RN-703: reportes do usuário sobre uma citação. Guarda só `dispositivo_id`, estado, tipos de
-erro, ação e data, sem nenhum texto."""
+"""RN-703: the user's reports on a citation. Keeps only the provision ID, state, error types,
+action and date, with no text.
+
+The SQLite table and column names are stored data and keep their Portuguese names.
+"""
 
 import sqlite3
 import threading
@@ -11,52 +14,52 @@ from pathlib import Path
 from ipsis.domain import CitationState, ErrorType
 
 
-class Acao(StrEnum):
-    ACEITAR = "ACEITAR"
-    REPORTAR = "REPORTAR"
+class Action(StrEnum):
+    ACCEPT = "ACEITAR"
+    REPORT = "REPORTAR"
 
 
 @dataclass(frozen=True, slots=True)
-class Reporte:
-    dispositivo_id: str
-    estado: CitationState
-    erros: tuple[ErrorType, ...]
-    acao: Acao
-    data: date
+class Report:
+    provision_id: str
+    state: CitationState
+    errors: tuple[ErrorType, ...]
+    action: Action
+    reported_on: date
 
 
-class Reportes:
-    """Reportes num SQLite próprio, fora do git."""
+class ReportStore:
+    """Reports in their own SQLite file, outside git."""
 
-    def __init__(self, caminho: Path | str) -> None:
-        if isinstance(caminho, Path):
-            caminho.parent.mkdir(parents=True, exist_ok=True)
-        self._con = sqlite3.connect(caminho, check_same_thread=False)
-        self._trava = threading.Lock()
-        with self._trava, self._con:
+    def __init__(self, path: Path | str) -> None:
+        if isinstance(path, Path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        self._con = sqlite3.connect(path, check_same_thread=False)
+        self._lock = threading.Lock()
+        with self._lock, self._con:
             self._con.execute(
                 "CREATE TABLE IF NOT EXISTS reporte ("
                 " dispositivo_id TEXT NOT NULL, estado TEXT NOT NULL, erros TEXT NOT NULL,"
                 " acao TEXT NOT NULL, data TEXT NOT NULL)"
             )
 
-    def guardar(self, r: Reporte) -> None:
-        with self._trava, self._con:
+    def save(self, r: Report) -> None:
+        with self._lock, self._con:
             self._con.execute(
                 "INSERT INTO reporte VALUES (?, ?, ?, ?, ?)",
-                (r.dispositivo_id, r.estado, ",".join(r.erros), r.acao, r.data.isoformat()),
+                (r.provision_id, r.state, ",".join(r.errors), r.action, r.reported_on.isoformat()),
             )
 
-    def listar(self) -> list[Reporte]:
-        with self._trava:
-            linhas = self._con.execute("SELECT * FROM reporte ORDER BY rowid").fetchall()
+    def list_all(self) -> list[Report]:
+        with self._lock:
+            rows = self._con.execute("SELECT * FROM reporte ORDER BY rowid").fetchall()
         return [
-            Reporte(
-                d,
-                CitationState(e),
-                tuple(ErrorType(x) for x in erros.split(",") if x),
-                Acao(a),
-                date.fromisoformat(dt),
+            Report(
+                provision_id,
+                CitationState(state),
+                tuple(ErrorType(x) for x in errors.split(",") if x),
+                Action(action),
+                date.fromisoformat(reported_on),
             )
-            for d, e, erros, a, dt in linhas
+            for provision_id, state, errors, action, reported_on in rows
         ]

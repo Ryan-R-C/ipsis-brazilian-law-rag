@@ -1,21 +1,24 @@
-"""Textos fixos da interface (RN-601, RN-604, RN-702). Nenhum deles vem de LLM."""
+"""Fixed texts of the interface (RN-601, RN-604, RN-702). None of them comes from an LLM.
+
+The texts are shown to the user and stay in Portuguese.
+"""
 
 from ipsis.domain import CitationState
 
-# RN-604: exatamente assim.
-AVISO_RESULTADOS = (
+# RN-604: exactly like this.
+RESULTS_NOTICE = (
     "Conferida significa que o dispositivo existe, está vigente na data da base e, quando há "
     "trecho entre aspas, que ele confere com o texto oficial. Não significa que o argumento "
     "esteja correto. A responsabilidade pela peça é de quem a assina."
 )
 
 # RN-702.
-AVISO_PRIVACIDADE = (
-    "Não cole dados pessoais de clientes. O texto pode ser enviado ao provedor de LLM {provedor}."
+PRIVACY_NOTICE = (
+    "Não cole dados pessoais de clientes. O texto pode ser enviado ao provedor de LLM {provider}."
 )
 
 # RN-601.
-ROTULOS_DE_ESTADO = {
+STATE_LABELS = {
     CitationState.CONFERIDA: "Conferida",
     CitationState.CORRIGIDA: "Corrigida",
     CitationState.DIVERGENTE: "Divergente",
@@ -24,17 +27,17 @@ ROTULOS_DE_ESTADO = {
 }
 
 # RN-605.
-VOCABULARIO_PROIBIDO = ("garantido", "100%", "validado juridicamente", "sem erros")
+FORBIDDEN_WORDS = ("garantido", "100%", "validado juridicamente", "sem erros")
 
-ENTRADA_INVALIDA = "Entrada inválida: envie um texto."
-ENTRADA_LONGA = "O texto passa do limite de {limite} caracteres."
-LIMITE_DIARIO = "Limite diário de {limite} verificações atingido. Tente amanhã."
-ERRO_INTERNO = "Não foi possível verificar o texto agora."
-CORPO_GRANDE_DEMAIS = "Texto grande demais."  # RN-704, before the JSON is read
+INVALID_INPUT = "Entrada inválida: envie um texto."
+INPUT_TOO_LONG = "O texto passa do limite de {limit} caracteres."
+DAILY_LIMIT = "Limite diário de {limit} verificações atingido. Tente amanhã."
+INTERNAL_ERROR = "Não foi possível verificar o texto agora."
+BODY_TOO_LARGE = "Texto grande demais."  # RN-704, before the JSON is read
 
 # RN-706.
-PERGUNTAR_DESLIGADO = (
+ASK_DISABLED = (
     "O modo Perguntar está desligado: o limite mensal de custo do LLM foi atingido ou não foi "
     "definido. O Verificar texto continua, só com extração por regras."
 )
-ERRO_PERGUNTAR = "Não foi possível gerar a resposta agora. Tente de novo mais tarde."
+ASK_ERROR = "Não foi possível gerar a resposta agora. Tente de novo mais tarde."

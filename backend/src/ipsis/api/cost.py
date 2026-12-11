@@ -1,8 +1,10 @@
-"""RN-706: teto de custo mensal do LLM.
+"""RN-706: monthly cost ceiling of the LLM.
 
-Guarda num SQLite fora do git só o mês e o valor gasto, sem nenhum texto (RN-701). O mês segue
-o fuso de Brasília. O teto é conferido antes de cada uso; uma requisição já iniciada termina,
-então o gasto pode passar do teto pelo custo de uma resposta.
+Keeps in a SQLite file outside git only the month and the amount spent, with no text (RN-701).
+The month follows the Brasília time zone. The ceiling is checked before each use; a request
+already started finishes, so the spending can pass the ceiling by the cost of one answer.
+
+The SQLite table and column names are stored data and keep their Portuguese names.
 """
 
 import sqlite3
@@ -14,55 +16,55 @@ from pathlib import Path
 from ipsis.llm import Prices, Usage
 
 
-class ControleDeCusto:
+class CostControl:
     def __init__(
         self,
-        teto_usd: float | None,
-        caminho: Path | str,
-        precos: Mapping[str, Prices],
-        hoje: Callable[[], date],
+        cap_usd: float | None,
+        path: Path | str,
+        prices: Mapping[str, Prices],
+        today: Callable[[], date],
         *,
-        modelos: Iterable[str] = (),
+        models: Iterable[str] = (),
     ) -> None:
-        self.teto_usd = teto_usd
-        self._precos = dict(precos)
-        self._hoje = hoje
-        # Um modelo que será usado e não tem preço desliga o LLM desde o início.
-        self._sem_preco = any(m not in self._precos for m in modelos)
-        if isinstance(caminho, Path):
-            caminho.parent.mkdir(parents=True, exist_ok=True)
-        self._con = sqlite3.connect(caminho, check_same_thread=False)
-        self._trava = threading.Lock()
-        with self._trava, self._con:
+        self.cap_usd = cap_usd
+        self._prices = dict(prices)
+        self._today = today
+        # A model that will be used and has no price turns the LLM off from the start.
+        self._unpriced = any(m not in self._prices for m in models)
+        if isinstance(path, Path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        self._con = sqlite3.connect(path, check_same_thread=False)
+        self._lock = threading.Lock()
+        with self._lock, self._con:
             self._con.execute(
                 "CREATE TABLE IF NOT EXISTS custo (mes TEXT PRIMARY KEY, usd REAL NOT NULL)"
             )
 
-    def _mes(self) -> str:
-        return self._hoje().strftime("%Y-%m")
+    def _month(self) -> str:
+        return self._today().strftime("%Y-%m")
 
-    def gasto_do_mes(self) -> float:
-        with self._trava:
-            linha = self._con.execute(
-                "SELECT usd FROM custo WHERE mes = ?", (self._mes(),)
+    def month_spending(self) -> float:
+        with self._lock:
+            row = self._con.execute(
+                "SELECT usd FROM custo WHERE mes = ?", (self._month(),)
             ).fetchone()
-        return float(linha[0]) if linha else 0.0
+        return float(row[0]) if row else 0.0
 
-    def disponivel(self) -> bool:
-        """RN-706. Sem teto definido (parâmetro "a definir"), o LLM fica desligado. Um uso de
-        modelo sem preço conhecido também desliga: o gasto deixaria de ser medido."""
-        if self.teto_usd is None or self._sem_preco:
+    def available(self) -> bool:
+        """RN-706. With no ceiling set (parameter "a definir"), the LLM stays off. Using a model
+        with no known price also turns it off: the spending would no longer be measured."""
+        if self.cap_usd is None or self._unpriced:
             return False
-        return self.gasto_do_mes() < self.teto_usd
+        return self.month_spending() < self.cap_usd
 
-    def registrar(self, modelo: str, uso: Usage) -> None:
-        precos = self._precos.get(modelo)
-        if precos is None:
-            self._sem_preco = True
+    def record(self, model: str, usage: Usage) -> None:
+        prices = self._prices.get(model)
+        if prices is None:
+            self._unpriced = True
             return
-        with self._trava, self._con:
+        with self._lock, self._con:
             self._con.execute(
                 "INSERT INTO custo (mes, usd) VALUES (?, ?)"
                 " ON CONFLICT(mes) DO UPDATE SET usd = usd + excluded.usd",
-                (self._mes(), precos.cost(uso)),
+                (self._month(), prices.cost(usage)),
             )

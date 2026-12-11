@@ -1,24 +1,24 @@
 // API client. The JSON shapes come from `api.gen.ts`, generated from the backend's OpenAPI
-// schema (backend/src/ipsis/api/esquemas.py) by `npm run gen:api`; this module re-exports them
+// schema (backend/src/ipsis/api/schemas.py) by `npm run gen:api`; this module re-exports them
 // under the names the components use. JSON fields stay in Portuguese: they are the API contract.
 import type { components } from "./api.gen";
 
 type Schemas = components["schemas"];
 
 export type Estado = Schemas["CitationState"];
-export type Diploma = Schemas["Diploma"];
-export type RespostaBase = Schemas["RespostaBase"];
-export type Linha = Schemas["Linha"];
-export type DispositivoDetalhe = Schemas["DispositivoDetalhe"];
-export type Nomeado = Schemas["Nomeado"];
-export type Correcao = Schemas["CorrecaoSaida"];
-export type Citacao = Schemas["CitacaoSaida"];
-export type Acao = Schemas["Acao"];
+export type Diploma = Schemas["StatuteInfo"];
+export type RespostaBase = Schemas["BaseResponse"];
+export type Linha = Schemas["DetailLine"];
+export type DispositivoDetalhe = Schemas["ProvisionDetail"];
+export type Nomeado = Schemas["Named"];
+export type Correcao = Schemas["CorrectionOut"];
+export type Citacao = Schemas["CitationOut"];
+export type Acao = Schemas["Action"];
 
 // openapi-typescript drops the schema's `propertyNames` (the keys are `CitationState`), so the
 // summary comes out as `{ [key: string]: number }`; the keys are narrowed back here. `Partial`
 // because the schema does not promise every state as a key (`Resumo` reads it with `?? 0`).
-export type RespostaVerificar = Omit<Schemas["RespostaVerificar"], "resumo"> & {
+export type RespostaVerificar = Omit<Schemas["VerifyResponse"], "resumo"> & {
   resumo: Partial<Record<Estado, number>>;
 };
 

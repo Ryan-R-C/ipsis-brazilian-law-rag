@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from ipsis.api.schemas import CitacaoSaida
+from ipsis.api.schemas import CitationOut
 from ipsis.config import Config
 from ipsis.domain import CitationState
 from ipsis.llm.judge import SCHEMA, LLMJudge
@@ -93,7 +93,7 @@ def test_rn408_falha_do_juiz_nao_bloqueia(indice: BaseIndex) -> None:
 
 
 def test_rn408_api_nao_expoe_experimental_t8() -> None:
-    assert not any("t8" in nome for nome in CitacaoSaida.model_fields)
+    assert not any("t8" in nome for nome in CitationOut.model_fields)
 
 
 class _ModeloJson:

@@ -57,3 +57,6 @@ python_version = "3.12"
 strict = true
 mypy_path = "src"
 files = ["src", "avaliacao"]
+# The API schemas have English fields with Portuguese JSON aliases and are built by field name
+# (`validate_by_name`); the plugin teaches mypy that, so constructors are checked by field name.
+plugins = ["pydantic.mypy"]

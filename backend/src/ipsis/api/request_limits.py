@@ -5,11 +5,11 @@ import ipaddress
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from ipsis.api.context import Contexto
-from ipsis.api.texts import ENTRADA_LONGA, LIMITE_DIARIO
+from ipsis.api.context import ApiContext
+from ipsis.api.texts import DAILY_LIMIT, INPUT_TOO_LONG
 
 # Key used when the server does not know the client address (only counted, never shown).
-UNKNOWN_CLIENT = "desconhecido"
+UNKNOWN_CLIENT = "unknown"
 
 
 def client_ip(request: Request, trust_proxy: bool) -> str:
@@ -29,13 +29,13 @@ def client_ip(request: Request, trust_proxy: bool) -> str:
     return str(address)
 
 
-def refuse_over_limit(ctx: Contexto, request: Request, size: int) -> JSONResponse | None:
+def refuse_over_limit(ctx: ApiContext, request: Request, size: int) -> JSONResponse | None:
     """RN-704: the daily limit per IP covers both tabs, and so does the character limit. An
     input that is too long is refused before it counts toward the daily limit."""
-    max_chars = ctx.validador.config.max_input_characters
+    max_chars = ctx.validator.config.max_input_characters
     if size > max_chars:
-        return JSONResponse({"detalhe": ENTRADA_LONGA.format(limite=max_chars)}, status_code=413)
-    if not ctx.limite.registrar(client_ip(request, ctx.ambiente.trust_proxy)):
-        message = LIMITE_DIARIO.format(limite=ctx.limite.limite)
+        return JSONResponse({"detalhe": INPUT_TOO_LONG.format(limit=max_chars)}, status_code=413)
+    if not ctx.limit.register(client_ip(request, ctx.environment.trust_proxy)):
+        message = DAILY_LIMIT.format(limit=ctx.limit.limit)
         return JSONResponse({"detalhe": message}, status_code=429)
     return None
