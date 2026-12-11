@@ -1,4 +1,7 @@
-"""POST /api/perguntar: the Perguntar mode, streamed as server-sent events (RN-606)."""
+"""POST /api/perguntar: the Perguntar mode, streamed as server-sent events (RN-606).
+
+The event names and data fields are part of the API contract and keep their Portuguese names.
+"""
 
 import json
 import logging
@@ -7,11 +10,11 @@ from collections.abc import Iterator
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from ipsis.api import esquemas as e
-from ipsis.api.context import Contexto, ask_available
+from ipsis.api import schemas as e
+from ipsis.api.context import ApiContext, ask_available
 from ipsis.api.request_limits import refuse_over_limit
 from ipsis.api.serialization import VerificationSerializer
-from ipsis.api.textos import ERRO_PERGUNTAR, PERGUNTAR_DESLIGADO
+from ipsis.api.texts import ASK_DISABLED, ASK_ERROR
 from ipsis.privacy import log_failure
 from ipsis.rag.assistant import Checking, Event, Final, Regenerating, Result, TextDelta
 from ipsis.validator.index import BaseIndex
@@ -30,8 +33,12 @@ def _sse_event(ev: Event, index: BaseIndex) -> str:
     if isinstance(ev, Checking):
         return _sse("conferindo", {"versao": ev.version, "trechos": ev.spans})
     if isinstance(ev, Result):
-        response = VerificationSerializer(index).response(ev.checked).model_dump(mode="json")
-        data = {"versao": ev.version, "texto": ev.text, "resposta": response}
+        response = VerificationSerializer(index).response(ev.checked)
+        data = {
+            "versao": ev.version,
+            "texto": ev.text,
+            "resposta": response.model_dump(mode="json", by_alias=True),
+        }
         return _sse("resultado", data)
     if isinstance(ev, Regenerating):
         return _sse("regenerando", {"versao": ev.version})
@@ -39,28 +46,33 @@ def _sse_event(ev: Event, index: BaseIndex) -> str:
     return _sse("final", {"versao": ev.version})
 
 
-def build_router(ctx: Contexto) -> APIRouter:
+def build_router(ctx: ApiContext) -> APIRouter:
     router = APIRouter()
 
-    @router.post("/api/perguntar", response_model=None)
-    def perguntar(pedido: e.PedidoPerguntar, request: Request) -> Response:
-        """RN-606: resposta em SSE (texto, conferindo, resultado, regenerando, final). RN-704 e
-        RN-706. RN-701: a pergunta e a resposta não vão para log."""
+    @router.post(
+        "/api/perguntar",
+        response_model=None,
+        operation_id="perguntar_api_perguntar_post",
+        summary="Perguntar",
+    )
+    def ask(request_body: e.AskRequest, request: Request) -> Response:
+        """RN-606: answer as SSE (texto, conferindo, resultado, regenerando, final). RN-704 and
+        RN-706. RN-701: the question and the answer do not go to the log."""
         if not ask_available(ctx):
-            return JSONResponse({"detalhe": PERGUNTAR_DESLIGADO}, status_code=503)
-        refusal = refuse_over_limit(ctx, request, len(pedido.pergunta))
+            return JSONResponse({"detalhe": ASK_DISABLED}, status_code=503)
+        refusal = refuse_over_limit(ctx, request, len(request_body.question))
         if refusal is not None:
             return refusal
-        assistant = ctx.assistente
+        assistant = ctx.assistant
         assert assistant is not None
 
         def stream() -> Iterator[str]:
             try:
-                for ev in assistant.answer(pedido.pergunta):
-                    yield _sse_event(ev, ctx.validador.index)
+                for ev in assistant.answer(request_body.question):
+                    yield _sse_event(ev, ctx.validator.index)
             except Exception as exc:
-                log_failure(log, "erro no Perguntar", exc, level=logging.ERROR)  # RN-701
-                yield _sse("erro", {"detalhe": ERRO_PERGUNTAR})
+                log_failure(log, "Perguntar error", exc, level=logging.ERROR)  # RN-701
+                yield _sse("erro", {"detalhe": ASK_ERROR})
 
         return StreamingResponse(
             stream(),

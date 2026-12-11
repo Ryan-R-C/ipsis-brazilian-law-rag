@@ -1,26 +1,114 @@
 {
   "components": {
     "schemas": {
-      "Acao": {
+      "Action": {
         "enum": [
           "ACEITAR",
           "REPORTAR"
         ],
-        "title": "Acao",
+        "title": "Action",
         "type": "string"
       },
-      "CitacaoSaida": {
+      "AskRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "pergunta": {
+            "title": "Pergunta",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pergunta"
+        ],
+        "title": "AskRequest",
+        "type": "object"
+      },
+      "BaseResponse": {
+        "properties": {
+          "aviso_llm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso Llm"
+          },
+          "aviso_privacidade": {
+            "title": "Aviso Privacidade",
+            "type": "string"
+          },
+          "aviso_resultados": {
+            "title": "Aviso Resultados",
+            "type": "string"
+          },
+          "data_base": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Base"
+          },
+          "diplomas": {
+            "items": {
+              "$ref": "#/components/schemas/StatuteInfo"
+            },
+            "title": "Diplomas",
+            "type": "array"
+          },
+          "estados": {
+            "items": {
+              "$ref": "#/components/schemas/LabeledState"
+            },
+            "title": "Estados",
+            "type": "array"
+          },
+          "extracao_llm": {
+            "title": "Extracao Llm",
+            "type": "boolean"
+          },
+          "limite_caracteres": {
+            "title": "Limite Caracteres",
+            "type": "integer"
+          },
+          "perguntar_disponivel": {
+            "title": "Perguntar Disponivel",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "data_base",
+          "diplomas",
+          "estados",
+          "aviso_resultados",
+          "aviso_privacidade",
+          "limite_caracteres",
+          "perguntar_disponivel",
+          "extracao_llm",
+          "aviso_llm"
+        ],
+        "title": "BaseResponse",
+        "type": "object"
+      },
+      "CitationOut": {
         "properties": {
           "avisos": {
             "items": {
-              "$ref": "#/components/schemas/Nomeado"
+              "$ref": "#/components/schemas/Named"
             },
             "title": "Avisos",
             "type": "array"
           },
           "candidatos": {
             "items": {
-              "$ref": "#/components/schemas/DispositivoDetalhe"
+              "$ref": "#/components/schemas/ProvisionDetail"
             },
             "title": "Candidatos",
             "type": "array"
@@ -28,7 +116,7 @@
           "correcao": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CorrecaoSaida"
+                "$ref": "#/components/schemas/CorrectionOut"
               },
               {
                 "type": "null"
@@ -38,7 +126,7 @@
           "dispositivo": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DispositivoDetalhe"
+                "$ref": "#/components/schemas/ProvisionDetail"
               },
               {
                 "type": "null"
@@ -47,7 +135,7 @@
           },
           "erros": {
             "items": {
-              "$ref": "#/components/schemas/Nomeado"
+              "$ref": "#/components/schemas/Named"
             },
             "title": "Erros",
             "type": "array"
@@ -93,7 +181,7 @@
           "correcao",
           "candidatos"
         ],
-        "title": "CitacaoSaida",
+        "title": "CitationOut",
         "type": "object"
       },
       "CitationState": {
@@ -108,8 +196,8 @@
         "title": "CitationState",
         "type": "string"
       },
-      "CorrecaoSaida": {
-        "description": "RN-502: original e novo; `inicio` e `fim` dizem onde o original está no texto enviado.",
+      "CorrectionOut": {
+        "description": "RN-502: original and new; `start` and `end` say where the original is in the text sent.",
         "properties": {
           "dispositivo_id": {
             "title": "Dispositivo Id",
@@ -143,40 +231,113 @@
           "inicio",
           "fim"
         ],
-        "title": "CorrecaoSaida",
+        "title": "CorrectionOut",
         "type": "object"
       },
-      "Diploma": {
+      "DetailLine": {
+        "description": "One provision of the official text: label, text and depth below the cited one.",
         "properties": {
-          "data_coleta": {
-            "format": "date",
-            "title": "Data Coleta",
-            "type": "string"
-          },
           "id": {
             "title": "Id",
             "type": "string"
           },
-          "nome": {
-            "title": "Nome",
+          "nivel": {
+            "title": "Nivel",
+            "type": "integer"
+          },
+          "rotulo": {
+            "title": "Rotulo",
             "type": "string"
           },
-          "url": {
-            "title": "Url",
+          "texto": {
+            "title": "Texto",
             "type": "string"
           }
         },
         "required": [
           "id",
-          "nome",
-          "url",
-          "data_coleta"
+          "rotulo",
+          "texto",
+          "nivel"
         ],
-        "title": "Diploma",
+        "title": "DetailLine",
         "type": "object"
       },
-      "DispositivoDetalhe": {
-        "description": "RN-602: texto oficial e link para a fonte.",
+      "ErrorType": {
+        "description": "RN section 2.",
+        "enum": [
+          "T1",
+          "T2",
+          "T3",
+          "T4",
+          "T5",
+          "T6",
+          "T7",
+          "T8",
+          "T9"
+        ],
+        "title": "ErrorType",
+        "type": "string"
+      },
+      "ExtractionMethod": {
+        "description": "RN-201.",
+        "enum": [
+          "REGRA",
+          "LLM"
+        ],
+        "title": "ExtractionMethod",
+        "type": "string"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "LabeledState": {
+        "properties": {
+          "estado": {
+            "$ref": "#/components/schemas/CitationState"
+          },
+          "rotulo": {
+            "title": "Rotulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "estado",
+          "rotulo"
+        ],
+        "title": "LabeledState",
+        "type": "object"
+      },
+      "Named": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo",
+          "nome"
+        ],
+        "title": "Named",
+        "type": "object"
+      },
+      "ProvisionDetail": {
+        "description": "RN-602: official text and link to the source.",
         "properties": {
           "diploma": {
             "title": "Diploma",
@@ -192,7 +353,7 @@
           },
           "linhas": {
             "items": {
-              "$ref": "#/components/schemas/Linha"
+              "$ref": "#/components/schemas/DetailLine"
             },
             "title": "Linhas",
             "type": "array"
@@ -218,131 +379,25 @@
           "url_fonte",
           "linhas"
         ],
-        "title": "DispositivoDetalhe",
+        "title": "ProvisionDetail",
         "type": "object"
       },
-      "ErrorType": {
-        "description": "RN section 2.",
+      "ProvisionStatus": {
+        "description": "RN-106.",
         "enum": [
-          "T1",
-          "T2",
-          "T3",
-          "T4",
-          "T5",
-          "T6",
-          "T7",
-          "T8",
-          "T9"
+          "VIGENTE",
+          "REVOGADO",
+          "VETADO"
         ],
-        "title": "ErrorType",
+        "title": "ProvisionStatus",
         "type": "string"
       },
-      "EstadoRotulado": {
-        "properties": {
-          "estado": {
-            "$ref": "#/components/schemas/CitationState"
-          },
-          "rotulo": {
-            "title": "Rotulo",
-            "type": "string"
-          }
-        },
-        "required": [
-          "estado",
-          "rotulo"
-        ],
-        "title": "EstadoRotulado",
-        "type": "object"
-      },
-      "ExtractionMethod": {
-        "description": "RN-201.",
-        "enum": [
-          "REGRA",
-          "LLM"
-        ],
-        "title": "ExtractionMethod",
-        "type": "string"
-      },
-      "HTTPValidationError": {
-        "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "title": "Detail",
-            "type": "array"
-          }
-        },
-        "title": "HTTPValidationError",
-        "type": "object"
-      },
-      "Linha": {
-        "description": "Um dispositivo do texto oficial: o rótulo, o texto e a profundidade abaixo do citado.",
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "nivel": {
-            "title": "Nivel",
-            "type": "integer"
-          },
-          "rotulo": {
-            "title": "Rotulo",
-            "type": "string"
-          },
-          "texto": {
-            "title": "Texto",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "rotulo",
-          "texto",
-          "nivel"
-        ],
-        "title": "Linha",
-        "type": "object"
-      },
-      "Nomeado": {
-        "properties": {
-          "codigo": {
-            "title": "Codigo",
-            "type": "string"
-          },
-          "nome": {
-            "title": "Nome",
-            "type": "string"
-          }
-        },
-        "required": [
-          "codigo",
-          "nome"
-        ],
-        "title": "Nomeado",
-        "type": "object"
-      },
-      "PedidoPerguntar": {
+      "ReportRequest": {
         "additionalProperties": false,
-        "properties": {
-          "pergunta": {
-            "title": "Pergunta",
-            "type": "string"
-          }
-        },
-        "required": [
-          "pergunta"
-        ],
-        "title": "PedidoPerguntar",
-        "type": "object"
-      },
-      "PedidoReporte": {
-        "additionalProperties": false,
-        "description": "RN-703: só estes campos; nenhum texto.",
+        "description": "RN-703: only these fields; no text.",
         "properties": {
           "acao": {
-            "$ref": "#/components/schemas/Acao"
+            "$ref": "#/components/schemas/Action"
           },
           "dispositivo_id": {
             "maxLength": 80,
@@ -368,150 +423,36 @@
           "erros",
           "acao"
         ],
-        "title": "PedidoReporte",
+        "title": "ReportRequest",
         "type": "object"
       },
-      "PedidoVerificar": {
-        "additionalProperties": false,
+      "StatuteInfo": {
         "properties": {
-          "texto": {
-            "title": "Texto",
+          "data_coleta": {
+            "format": "date",
+            "title": "Data Coleta",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
             "type": "string"
           }
         },
         "required": [
-          "texto"
+          "id",
+          "nome",
+          "url",
+          "data_coleta"
         ],
-        "title": "PedidoVerificar",
-        "type": "object"
-      },
-      "ProvisionStatus": {
-        "description": "RN-106.",
-        "enum": [
-          "VIGENTE",
-          "REVOGADO",
-          "VETADO"
-        ],
-        "title": "ProvisionStatus",
-        "type": "string"
-      },
-      "RespostaBase": {
-        "properties": {
-          "aviso_llm": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aviso Llm"
-          },
-          "aviso_privacidade": {
-            "title": "Aviso Privacidade",
-            "type": "string"
-          },
-          "aviso_resultados": {
-            "title": "Aviso Resultados",
-            "type": "string"
-          },
-          "data_base": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Data Base"
-          },
-          "diplomas": {
-            "items": {
-              "$ref": "#/components/schemas/Diploma"
-            },
-            "title": "Diplomas",
-            "type": "array"
-          },
-          "estados": {
-            "items": {
-              "$ref": "#/components/schemas/EstadoRotulado"
-            },
-            "title": "Estados",
-            "type": "array"
-          },
-          "extracao_llm": {
-            "title": "Extracao Llm",
-            "type": "boolean"
-          },
-          "limite_caracteres": {
-            "title": "Limite Caracteres",
-            "type": "integer"
-          },
-          "perguntar_disponivel": {
-            "title": "Perguntar Disponivel",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "data_base",
-          "diplomas",
-          "estados",
-          "aviso_resultados",
-          "aviso_privacidade",
-          "limite_caracteres",
-          "perguntar_disponivel",
-          "extracao_llm",
-          "aviso_llm"
-        ],
-        "title": "RespostaBase",
-        "type": "object"
-      },
-      "RespostaVerificar": {
-        "properties": {
-          "citacoes": {
-            "items": {
-              "$ref": "#/components/schemas/CitacaoSaida"
-            },
-            "title": "Citacoes",
-            "type": "array"
-          },
-          "data_base": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Data Base"
-          },
-          "resumo": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "propertyNames": {
-              "$ref": "#/components/schemas/CitationState"
-            },
-            "title": "Resumo",
-            "type": "object"
-          },
-          "texto_corrigido": {
-            "title": "Texto Corrigido",
-            "type": "string"
-          }
-        },
-        "required": [
-          "data_base",
-          "resumo",
-          "citacoes",
-          "texto_corrigido"
-        ],
-        "title": "RespostaVerificar",
+        "title": "StatuteInfo",
         "type": "object"
       },
       "ValidationError": {
@@ -553,6 +494,65 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "VerifyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "texto"
+        ],
+        "title": "VerifyRequest",
+        "type": "object"
+      },
+      "VerifyResponse": {
+        "properties": {
+          "citacoes": {
+            "items": {
+              "$ref": "#/components/schemas/CitationOut"
+            },
+            "title": "Citacoes",
+            "type": "array"
+          },
+          "data_base": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Base"
+          },
+          "resumo": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/CitationState"
+            },
+            "title": "Resumo",
+            "type": "object"
+          },
+          "texto_corrigido": {
+            "title": "Texto Corrigido",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data_base",
+          "resumo",
+          "citacoes",
+          "texto_corrigido"
+        ],
+        "title": "VerifyResponse",
+        "type": "object"
       }
     }
   },
@@ -571,7 +571,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaBase"
+                  "$ref": "#/components/schemas/BaseResponse"
                 }
               }
             },
@@ -583,13 +583,13 @@
     },
     "/api/perguntar": {
       "post": {
-        "description": "RN-606: resposta em SSE (texto, conferindo, resultado, regenerando, final). RN-704 e\nRN-706. RN-701: a pergunta e a resposta não vão para log.",
+        "description": "RN-606: answer as SSE (texto, conferindo, resultado, regenerando, final). RN-704 and\nRN-706. RN-701: the question and the answer do not go to the log.",
         "operationId": "perguntar_api_perguntar_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PedidoPerguntar"
+                "$ref": "#/components/schemas/AskRequest"
               }
             }
           },
@@ -626,7 +626,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PedidoReporte"
+                "$ref": "#/components/schemas/ReportRequest"
               }
             }
           },
@@ -652,13 +652,13 @@
     },
     "/api/verificar": {
       "post": {
-        "description": "RN-505 (sem regeneração) e RN-704. RN-706: com o teto atingido, só regras.",
+        "description": "RN-505 (no regeneration) and RN-704. RN-706: with the ceiling reached, rules only.",
         "operationId": "verificar_api_verificar_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PedidoVerificar"
+                "$ref": "#/components/schemas/VerifyRequest"
               }
             }
           },
@@ -669,7 +669,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespostaVerificar"
+                  "$ref": "#/components/schemas/VerifyResponse"
                 }
               }
             },

@@ -11,10 +11,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from ipsis.api import textos
-from ipsis.api.limites import LimitePorIP
-from ipsis.api.main import Contexto, criar_app
-from ipsis.api.reportes import Acao, Reportes
+from ipsis.api import texts
+from ipsis.api.limits import PerIPLimit
+from ipsis.api.main import ApiContext, create_app
+from ipsis.api.report_store import Action, ReportStore
 from ipsis.api.serialization import VerificationSerializer
 from ipsis.config import Config
 from ipsis.domain import CitationState
@@ -42,28 +42,28 @@ def relogio() -> Relogio:
     return Relogio()
 
 
-def _contexto(tmp_path: Path, relogio: Relogio, **config: Any) -> Contexto:
+def _contexto(tmp_path: Path, relogio: Relogio, **config: Any) -> ApiContext:
     cfg = Config(**config)
     ambiente = Environment(
         PROVEDOR, reports_path=tmp_path / "r.sqlite", frontend_dir=tmp_path / "sem"
     )
-    return Contexto(
+    return ApiContext(
         Validator(BaseIndex(_repo()), ConsultaFalsa(None), cfg),
         ambiente,
-        LimitePorIP(cfg.max_requests_per_ip_per_day, relogio),
-        Reportes(ambiente.reports_path),
+        PerIPLimit(cfg.max_requests_per_ip_per_day, relogio),
+        ReportStore(ambiente.reports_path),
         relogio,
     )
 
 
 @pytest.fixture
-def ctx(tmp_path: Path, relogio: Relogio) -> Contexto:
+def ctx(tmp_path: Path, relogio: Relogio) -> ApiContext:
     return _contexto(tmp_path, relogio)
 
 
 @pytest.fixture
-def cliente(ctx: Contexto) -> TestClient:
-    return TestClient(criar_app(ctx), raise_server_exceptions=False)
+def cliente(ctx: ApiContext) -> TestClient:
+    return TestClient(create_app(ctx), raise_server_exceptions=False)
 
 
 def _verificar(cliente: TestClient, texto: str, **kw: Any) -> Any:
@@ -174,7 +174,7 @@ def test_rn602_detail_built_once_per_response(
 
 def test_rn704_limite_por_ip_por_dia(tmp_path: Path, relogio: Relogio) -> None:
     ctx = _contexto(tmp_path, relogio, max_requests_per_ip_per_day=2)
-    cliente = TestClient(criar_app(ctx))
+    cliente = TestClient(create_app(ctx))
     for _ in range(2):
         assert cliente.post("/api/verificar", json={"texto": "nada"}).status_code == 200
     r = cliente.post("/api/verificar", json={"texto": "nada"})
@@ -185,7 +185,7 @@ def test_rn704_limite_por_ip_por_dia(tmp_path: Path, relogio: Relogio) -> None:
 
 def test_rn704_x_forwarded_for_so_com_proxy_confiavel(tmp_path: Path, relogio: Relogio) -> None:
     ctx = _contexto(tmp_path, relogio, max_requests_per_ip_per_day=1)
-    cliente = TestClient(criar_app(ctx))
+    cliente = TestClient(create_app(ctx))
     falso = {"X-Forwarded-For": "1.1.1.1"}
     assert cliente.post("/api/verificar", json={"texto": "a"}, headers=falso).status_code == 200
     outro = {"X-Forwarded-For": "2.2.2.2"}
@@ -193,8 +193,8 @@ def test_rn704_x_forwarded_for_so_com_proxy_confiavel(tmp_path: Path, relogio: R
     assert cliente.post("/api/verificar", json={"texto": "a"}, headers=outro).status_code == 429
 
     ctx = _contexto(tmp_path, relogio, max_requests_per_ip_per_day=1)
-    ctx.ambiente = Environment(PROVEDOR, trust_proxy=True, frontend_dir=tmp_path / "sem")
-    cliente = TestClient(criar_app(ctx))
+    ctx.environment = Environment(PROVEDOR, trust_proxy=True, frontend_dir=tmp_path / "sem")
+    cliente = TestClient(create_app(ctx))
     um = {"X-Forwarded-For": "9.9.9.9, 1.1.1.1"}
     dois = {"X-Forwarded-For": "9.9.9.9, 2.2.2.2"}
     assert cliente.post("/api/verificar", json={"texto": "a"}, headers=um).status_code == 200
@@ -204,7 +204,7 @@ def test_rn704_x_forwarded_for_so_com_proxy_confiavel(tmp_path: Path, relogio: R
 
 def test_rn704_entrada_longa_nao_gasta_a_cota(tmp_path: Path, relogio: Relogio) -> None:
     ctx = _contexto(tmp_path, relogio, max_input_characters=20, max_requests_per_ip_per_day=1)
-    cliente = TestClient(criar_app(ctx))
+    cliente = TestClient(create_app(ctx))
     assert cliente.post("/api/verificar", json={"texto": "x" * 21}).status_code == 413
     assert cliente.post("/api/verificar", json={"texto": "x"}).status_code == 200
     assert cliente.post("/api/verificar", json={"texto": "x"}).status_code == 429
@@ -212,7 +212,7 @@ def test_rn704_entrada_longa_nao_gasta_a_cota(tmp_path: Path, relogio: Relogio) 
 
 def test_rn704_entrada_acima_do_limite(tmp_path: Path, relogio: Relogio) -> None:
     ctx = _contexto(tmp_path, relogio, max_input_characters=20)
-    cliente = TestClient(criar_app(ctx))
+    cliente = TestClient(create_app(ctx))
     assert cliente.post("/api/verificar", json={"texto": "x" * 20}).status_code == 200
     r = cliente.post("/api/verificar", json={"texto": "x" * 21})
     assert r.status_code == 413 and "20" in r.json()["detalhe"]
@@ -253,7 +253,7 @@ def test_rn701_erro_de_entrada_nao_ecoa_texto(cliente: TestClient) -> None:
         assert r.status_code == 422 and SENTINELA not in r.text
 
 
-def test_rn703_reporte_guarda_so_campos_permitidos(cliente: TestClient, ctx: Contexto) -> None:
+def test_rn703_reporte_guarda_so_campos_permitidos(cliente: TestClient, ctx: ApiContext) -> None:
     pedido = {
         "dispositivo_id": "CC:art2",
         "estado": "CORRIGIDA",
@@ -261,12 +261,12 @@ def test_rn703_reporte_guarda_so_campos_permitidos(cliente: TestClient, ctx: Con
         "acao": "ACEITAR",
     }
     assert cliente.post("/api/reportes", json=pedido).status_code == 204
-    (r,) = ctx.reportes.listar()
-    assert (r.dispositivo_id, r.estado, r.erros, r.acao, r.data) == (
+    (r,) = ctx.reports.list_all()
+    assert (r.provision_id, r.state, r.errors, r.action, r.reported_on) == (
         "CC:art2",
         CitationState.CORRIGIDA,
         ("T3",),
-        Acao.ACEITAR,
+        Action.ACCEPT,
         date(2026, 12, 2),
     )
     # Nenhum texto entra: campo a mais, dispositivo inexistente ou ID com texto são recusados.
@@ -278,21 +278,21 @@ def test_rn703_reporte_guarda_so_campos_permitidos(cliente: TestClient, ctx: Con
     ):
         resp = cliente.post("/api/reportes", json=ruim)
         assert resp.status_code == 422 and SENTINELA not in resp.text
-    assert len(ctx.reportes.listar()) == 1
+    assert len(ctx.reports.list_all()) == 1
 
 
 def test_rn605_textos_da_api_sem_vocabulario_proibido() -> None:
-    fixos = [v for k, v in vars(textos).items() if k.isupper() and isinstance(v, str)]
-    fixos += [*textos.ROTULOS_DE_ESTADO.values(), *ERROR_NAMES.values()]
+    fixos = [v for k, v in vars(texts).items() if k.isupper() and isinstance(v, str)]
+    fixos += [*texts.STATE_LABELS.values(), *ERROR_NAMES.values()]
     fixos += list(WARNING_NAMES.values())
     for t in fixos:
-        for proibido in textos.VOCABULARIO_PROIBIDO:
+        for proibido in texts.FORBIDDEN_WORDS:
             assert proibido not in t.lower(), t
 
 
 def test_rn704_corpo_chunked_tambem_tem_limite(tmp_path: Path, relogio: Relogio) -> None:
     ctx = _contexto(tmp_path, relogio, max_input_characters=20)
-    cliente = TestClient(criar_app(ctx))
+    cliente = TestClient(create_app(ctx))
 
     def pedacos() -> Any:
         yield b'{"texto": "'
@@ -308,8 +308,8 @@ def test_rn704_corpo_chunked_tambem_tem_limite(tmp_path: Path, relogio: Relogio)
 
 def test_rn704_ipv6_conta_por_bloco_64(tmp_path: Path, relogio: Relogio) -> None:
     ctx = _contexto(tmp_path, relogio, max_requests_per_ip_per_day=1)
-    ctx.ambiente = Environment(PROVEDOR, trust_proxy=True, frontend_dir=tmp_path / "sem")
-    cliente = TestClient(criar_app(ctx))
+    ctx.environment = Environment(PROVEDOR, trust_proxy=True, frontend_dir=tmp_path / "sem")
+    cliente = TestClient(create_app(ctx))
 
     def post(ip: str) -> int:
         h = {"X-Forwarded-For": ip}
@@ -322,8 +322,8 @@ def test_rn704_ipv6_conta_por_bloco_64(tmp_path: Path, relogio: Relogio) -> None
 
 def test_rn703_reportes_tem_limite_por_ip(tmp_path: Path, relogio: Relogio) -> None:
     ctx = _contexto(tmp_path, relogio)
-    ctx.limite_reportes = LimitePorIP(1, relogio)
-    cliente = TestClient(criar_app(ctx))
+    ctx.report_limit = PerIPLimit(1, relogio)
+    cliente = TestClient(create_app(ctx))
     pedido = {
         "dispositivo_id": "CC:art2",
         "estado": "CORRIGIDA",
@@ -332,4 +332,4 @@ def test_rn703_reportes_tem_limite_por_ip(tmp_path: Path, relogio: Relogio) -> N
     }
     assert cliente.post("/api/reportes", json=pedido).status_code == 204
     assert cliente.post("/api/reportes", json=pedido).status_code == 429
-    assert len(ctx.reportes.listar()) == 1
+    assert len(ctx.reports.list_all()) == 1

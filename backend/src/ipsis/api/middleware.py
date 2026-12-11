@@ -6,7 +6,7 @@ import logging
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from ipsis.api.textos import CORPO_GRANDE_DEMAIS, ERRO_INTERNO
+from ipsis.api.texts import BODY_TOO_LARGE, INTERNAL_ERROR
 from ipsis.privacy import log_failure
 
 log = logging.getLogger(__name__)
@@ -32,7 +32,7 @@ class BodySizeLimit:
             body = msg.get("body", b"")
             total += len(body)
             if total > self.maximum:
-                response = JSONResponse({"detalhe": CORPO_GRANDE_DEMAIS}, status_code=413)
+                response = JSONResponse({"detalhe": BODY_TOO_LARGE}, status_code=413)
                 await response(scope, receive, send)
                 return
             chunks.append(body)
@@ -70,6 +70,8 @@ class ErrorsWithoutText:
         try:
             await self.app(scope, receive, send_tracking)
         except Exception as exc:
-            log_failure(log, "erro na API", exc, level=logging.ERROR)  # RN-701
+            log_failure(log, "API error", exc, level=logging.ERROR)  # RN-701
             if scope["type"] == "http" and not started:
-                await JSONResponse({"detalhe": ERRO_INTERNO}, status_code=500)(scope, receive, send)
+                await JSONResponse({"detalhe": INTERNAL_ERROR}, status_code=500)(
+                    scope, receive, send
+                )

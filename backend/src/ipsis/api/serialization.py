@@ -4,8 +4,8 @@ A `VerificationSerializer` lives for one response: the detail of each provision 
 and its children) is built once, however many citations point to it or list it as a candidate.
 """
 
-from ipsis.api import esquemas as e
-from ipsis.api.textos import ROTULOS_DE_ESTADO
+from ipsis.api import schemas as e
+from ipsis.api.texts import STATE_LABELS
 from ipsis.citations.writing import write_id
 from ipsis.domain import ErrorType, ValidationResult
 from ipsis.validator.corrections import CheckedText, count_by_state
@@ -18,42 +18,42 @@ MAX_DETAIL_LINES = 300  # RN-602: official text in the detail (long articles are
 class VerificationSerializer:
     def __init__(self, index: BaseIndex) -> None:
         self.index = index
-        self._details: dict[str, e.DispositivoDetalhe | None] = {}
+        self._details: dict[str, e.ProvisionDetail | None] = {}
 
-    def response(self, verified: CheckedText) -> e.RespostaVerificar:
+    def response(self, verified: CheckedText) -> e.VerifyResponse:
         """RN-607: the summary counts the states of the citations shown."""
-        return e.RespostaVerificar(
-            data_base=self.index.base_date,
-            resumo=count_by_state(verified.results),
-            citacoes=[self.citation(r) for r in verified.results],
-            texto_corrigido=verified.corrected_text,
+        return e.VerifyResponse(
+            base_date=self.index.base_date,
+            summary=count_by_state(verified.results),
+            citations=[self.citation(r) for r in verified.results],
+            corrected_text=verified.corrected_text,
         )
 
-    def citation(self, result: ValidationResult) -> e.CitacaoSaida:
+    def citation(self, result: ValidationResult) -> e.CitationOut:
         c = result.citation
-        return e.CitacaoSaida(
-            inicio=c.start,
-            fim=c.end,
-            trecho=c.span,
-            metodo_extracao=c.extraction_method,
-            estado=result.state,
-            rotulo=ROTULOS_DE_ESTADO[result.state],
-            erros=[e.Nomeado(codigo=t, nome=ERROR_NAMES[t]) for t in result.errors],
-            avisos=[e.Nomeado(codigo=a, nome=WARNING_NAMES[a]) for a in result.warnings],
-            explicacao=result.explanation,
-            dispositivo=self.detail(result.provision_id) if result.provision_id else None,
-            correcao=self._correction(result),
-            candidatos=[x for x in map(self.detail, result.candidates) if x is not None],
+        return e.CitationOut(
+            start=c.start,
+            end=c.end,
+            span=c.span,
+            extraction_method=c.extraction_method,
+            state=result.state,
+            label=STATE_LABELS[result.state],
+            errors=[e.Named(code=t, name=ERROR_NAMES[t]) for t in result.errors],
+            warnings=[e.Named(code=a, name=WARNING_NAMES[a]) for a in result.warnings],
+            explanation=result.explanation,
+            provision=self.detail(result.provision_id) if result.provision_id else None,
+            correction=self._correction(result),
+            candidates=[x for x in map(self.detail, result.candidates) if x is not None],
         )
 
-    def detail(self, provision_id: str) -> e.DispositivoDetalhe | None:
+    def detail(self, provision_id: str) -> e.ProvisionDetail | None:
         """RN-602: the provision's official text, built once per response."""
         if provision_id not in self._details:
             self._details[provision_id] = self._build_detail(provision_id)
         return self._details[provision_id]
 
     @staticmethod
-    def _correction(result: ValidationResult) -> e.CorrecaoSaida | None:
+    def _correction(result: ValidationResult) -> e.CorrectionOut | None:
         """RN-502: the span to replace; in T5, only the quoted text."""
         if result.correction is None:
             return None
@@ -62,21 +62,21 @@ class VerificationSerializer:
         if result.correction.reason is ErrorType.T5:
             assert c.quoted_text_start is not None and c.quoted_text_end is not None
             start, end = c.quoted_text_start, c.quoted_text_end
-        return e.CorrecaoSaida(
+        return e.CorrectionOut(
             original=result.correction.original,
-            novo=result.correction.new,
-            motivo=result.correction.reason,
-            dispositivo_id=result.correction.provision_id,
-            inicio=start,
-            fim=end,
+            new=result.correction.new,
+            reason=result.correction.reason,
+            provision_id=result.correction.provision_id,
+            start=start,
+            end=end,
         )
 
-    def _build_detail(self, provision_id: str) -> e.DispositivoDetalhe | None:
+    def _build_detail(self, provision_id: str) -> e.ProvisionDetail | None:
         provision = self.index.provisions.get(provision_id)
         if provision is None:
             return None
         statute = self.index.statutes[provision.statute_id]
-        lines: list[e.Linha] = []
+        lines: list[e.DetailLine] = []
         stack = [(provision_id, 0)]
         total = 0
         while stack:
@@ -84,14 +84,14 @@ class VerificationSerializer:
             total += 1
             if len(lines) < MAX_DETAIL_LINES:
                 x = self.index.provisions[current]
-                lines.append(e.Linha(id=current, rotulo=x.label, texto=x.text, nivel=level))
+                lines.append(e.DetailLine(id=current, label=x.label, text=x.text, level=level))
             stack.extend((f, level + 1) for f in reversed(self.index.children.get(current, [])))
-        return e.DispositivoDetalhe(
+        return e.ProvisionDetail(
             id=provision_id,
-            escrito=write_id(provision_id),
-            diploma=statute.name,
+            written=write_id(provision_id),
+            statute=statute.name,
             status=provision.status,
-            url_fonte=statute.url,
-            linhas=lines,
-            linhas_omitidas=total - len(lines),
+            source_url=statute.url,
+            lines=lines,
+            omitted_lines=total - len(lines),
         )

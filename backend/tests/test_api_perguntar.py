@@ -12,11 +12,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from ipsis.api import textos
-from ipsis.api.custo import ControleDeCusto
-from ipsis.api.limites import LimitePorIP
-from ipsis.api.main import Contexto, criar_app
-from ipsis.api.reportes import Reportes
+from ipsis.api import texts
+from ipsis.api.cost import CostControl
+from ipsis.api.limits import PerIPLimit
+from ipsis.api.main import ApiContext, create_app
+from ipsis.api.report_store import ReportStore
 from ipsis.citations.extraction import LLMCitation
 from ipsis.config import Config
 from ipsis.environment import Environment
@@ -42,30 +42,30 @@ def _contexto(
     teto: float | None = 10.0,
     extrator: ExtratorFalso | None = None,
     **config: Any,
-) -> Contexto:
+) -> ApiContext:
     cfg = Config(**config)
     indice = BaseIndex(_repo())
     validador = Validator(indice, ConsultaFalsa(None), cfg)
-    custo = ControleDeCusto(teto, tmp_path / "custo.sqlite", PRECOS, lambda: DIA)
+    custo = CostControl(teto, tmp_path / "custo.sqlite", PRECOS, lambda: DIA)
     ambiente = Environment(
         "ProvedorDeTeste", reports_path=tmp_path / "r.sqlite", frontend_dir=tmp_path / "sem"
     )
-    return Contexto(
+    return ApiContext(
         validador,
         ambiente,
-        LimitePorIP(cfg.max_requests_per_ip_per_day, lambda: DIA),
-        Reportes(ambiente.reports_path),
+        PerIPLimit(cfg.max_requests_per_ip_per_day, lambda: DIA),
+        ReportStore(ambiente.reports_path),
         lambda: DIA,
-        assistente=Assistant(
-            validador, HybridSearch(indice), modelo, extrator, llm_available=custo.disponivel
+        assistant=Assistant(
+            validador, HybridSearch(indice), modelo, extrator, llm_available=custo.available
         ),
-        custo=custo,
-        extrator=extrator,
+        cost=custo,
+        extractor=extrator,
     )
 
 
-def _cliente(ctx: Contexto) -> TestClient:
-    return TestClient(criar_app(ctx), raise_server_exceptions=True)
+def _cliente(ctx: ApiContext) -> TestClient:
+    return TestClient(create_app(ctx), raise_server_exceptions=True)
 
 
 def _sse(corpo: str) -> list[tuple[str, Any]]:
@@ -110,9 +110,9 @@ def test_rn706_sem_teto_o_perguntar_fica_desligado(tmp_path: Path) -> None:
     cliente = _cliente(_contexto(tmp_path, modelo, teto=None))
     b = cliente.get("/api/base").json()
     assert b["perguntar_disponivel"] is False and b["extracao_llm"] is False
-    assert b["aviso_llm"] == textos.PERGUNTAR_DESLIGADO
+    assert b["aviso_llm"] == texts.ASK_DISABLED
     r = cliente.post("/api/perguntar", json={"pergunta": "x"})
-    assert r.status_code == 503 and r.json() == {"detalhe": textos.PERGUNTAR_DESLIGADO}
+    assert r.status_code == 503 and r.json() == {"detalhe": texts.ASK_DISABLED}
     assert modelo.chamadas == []
 
 
@@ -127,8 +127,8 @@ def test_rn706_teto_atingido_desliga_e_verificar_fica_so_com_regras(tmp_path: Pa
     )
     v = cliente.post("/api/verificar", json={"texto": texto}).json()
     assert [c["metodo_extracao"] for c in v["citacoes"]] == ["LLM"]
-    assert ctx.custo is not None
-    ctx.custo.registrar("m", Usage(10_000_000, 0))  # 40 dólares: passa do teto
+    assert ctx.cost is not None
+    ctx.cost.record("m", Usage(10_000_000, 0))  # 40 dólares: passa do teto
     v = cliente.post("/api/verificar", json={"texto": texto}).json()
     assert [c["estado"] for c in v["citacoes"]] == ["REFERENCIA_GENERICA"]  # só regras
     assert len(extrator.trechos) == 1
@@ -163,12 +163,12 @@ def test_rn701_falha_do_llm_vira_evento_de_erro_sem_texto(
     modelo = ModeloFalso([f"{CERTA} {SENTINELA}"], erro=RuntimeError(SENTINELA))
     with caplog.at_level(logging.DEBUG):
         eventos = _perguntar(_cliente(_contexto(tmp_path, modelo)), f"pergunta {SENTINELA}?")
-    assert eventos[-1] == ("erro", {"detalhe": textos.ERRO_PERGUNTAR})
+    assert eventos[-1] == ("erro", {"detalhe": texts.ASK_ERROR})
     assert "final" not in [t for t, _ in eventos]
     assert SENTINELA not in caplog.text
     assert "RuntimeError" in caplog.text
 
 
 def test_rn605_textos_novos_sem_vocabulario_proibido() -> None:
-    for t in (textos.PERGUNTAR_DESLIGADO, textos.ERRO_PERGUNTAR):
-        assert not any(p in t.lower() for p in textos.VOCABULARIO_PROIBIDO)
+    for t in (texts.ASK_DISABLED, texts.ASK_ERROR):
+        assert not any(p in t.lower() for p in texts.FORBIDDEN_WORDS)
