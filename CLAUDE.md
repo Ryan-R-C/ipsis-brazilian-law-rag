@@ -61,10 +61,11 @@ ipsis-brazilian-law-rag/
 │   │   ├── official_sources.py # domínios oficiais (RN-104)
 │   │   ├── privacy.py          # log de falha só com o tipo da exceção (RN-701)
 │   │   └── config.py           # parâmetros da RN seção 12
-│   ├── avaliacao/
+│   ├── evaluation/             # avaliação (RN seção 11)
 │   │   ├── dados/              # conjunto de teste com rótulo-ouro (RN-801)
-│   │   ├── gerador/            # erros injetados (RN-803)
-│   │   ├── rodar.py            # métricas (RN-804) e linhas de base (RN-807)
+│   │   ├── generator/          # erros injetados (RN-803)
+│   │   ├── run.py              # métricas (RN-804)
+│   │   ├── baselines.py        # linhas de base (RN-807)
 │   │   └── relatorios/
 │   └── tests/
 └── frontend/
@@ -78,19 +79,19 @@ Os que ainda não existem estão marcados como *(previsto)*.
 cd backend
 uv sync
 uv run pytest                                   # testes `fonte` pulam sem dados/cache/
-uv run ruff check . && uv run ruff format --check . && uv run mypy   # mypy cobre src/ e avaliacao/
+uv run ruff check . && uv run ruff format --check . && uv run mypy   # mypy cobre src/ e evaluation/
 uv run python -m ipsis.ingestion --diploma CC    # baixa a fonte e reconstrói um diploma
 uv run python -m ipsis.ingestion --todos         # reconstrói a base inteira
 uv run python -m ipsis.ingestion --diploma CC --usar-cache   # reconstrói sem baixar de novo
 uv run python -m ipsis.ingestion --diploma CLT --sem-rede-lexml   # RN-107: só as datas guardadas do LexML (sem a flag, consulta o que falta)
 uv run python -m ipsis.ingestion --diploma CP          # os 8 do Planalto (CP, CPP, CLT, CDC, CTN, ECA, CPC_1973, CC_1916) leem dados/fontes/planalto/, sem rede; --todos baixa de novo os 4 do normas.leg.br
 uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
-uv run python -m avaliacao.gerador              # regenera avaliacao/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
-uv run python -m avaliacao.rodar                # grava avaliacao/relatorios/<data>.md e resumo.json (RN-804); --comparar-com <resumo.json> falha se as indevidas subirem (RN-808)
-uv run python -m avaliacao.readme              # depois de avaliacao.rodar: regrava a tabela de números do README a partir do resumo.json (um teste falha se ficar defasada)
+uv run python -m evaluation.generator            # regenera evaluation/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
+uv run python -m evaluation.run                  # grava evaluation/relatorios/<data>.md e resumo.json (RN-804); --comparar-com <resumo.json> falha se as indevidas subirem (RN-808)
+uv run python -m evaluation.readme              # depois de evaluation.run: regrava a tabela de números do README a partir do resumo.json (um teste falha se ficar defasada)
 uv run python -m ipsis.rag                      # pré-calcula os embeddings do RAG em dados/cache/ (senão, a API calcula na primeira subida, ~1,5 min)
-uv run python -m avaliacao.linhas_de_base --teto-usd 2 --limite 5   # RN-807: as três versões nas perguntas; chama o provedor (fora do CI), exige preços e teto; grava a amostra do T8 para rotular
-IPSIS_T8_EXPERIMENTAL=1 uv run python -m avaliacao.t8   # RN-408: mede o juiz em avaliacao/dados/t8_rotulos.jsonl (rotulado à mão, fora do git)
+uv run python -m evaluation.baselines --teto-usd 2 --limite 5   # RN-807: as três versões nas perguntas; chama o provedor (fora do CI), exige preços e teto; grava a amostra do T8 para rotular
+IPSIS_T8_EXPERIMENTAL=1 uv run python -m evaluation.t8   # RN-408: mede o juiz em evaluation/dados/t8_rotulos.jsonl (rotulado à mão, fora do git)
 IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn --factory ipsis.api.main:create_default_app --reload --no-access-log   # API na porta 8000 (RN-702: não sobe sem o provedor; RN-706: Perguntar e extração por LLM só com IPSIS_TETO_CUSTO_MENSAL_USD, preços e a chave do provedor: ANTHROPIC_API_KEY, OPENAI_API_KEY ou MOONSHOT_API_KEY; variáveis em .env.example)
 
 cd ../frontend && npm install && npm run dev    # Vite, com /api apontando para a porta 8000
@@ -105,7 +106,7 @@ npm run gen:api                                 # regenera openapi.json e src/ap
 - **O que não muda com a tradução**, porque é contrato ou dado e a rede de proteção da refatoração exige igualdade:
   - os textos mostrados ao usuário, que continuam em português;
   - os IDs canônicos (`CC:art5.par1.inc2`);
-  - os arquivos de `dados/` e de `avaliacao/dados/`;
+  - os arquivos de `dados/` e de `evaluation/dados/`;
   - as chaves do `resumo.json` e as variáveis `IPSIS_*`;
   - os campos JSON da API. Traduzi-los exige mudar o frontend no mesmo PR, com decisão própria.
   - Isso vale para as chaves, não para o código: campos de dataclass, propriedades e parâmetros vão para o inglês (decisão do usuário em 09/12/2026), e a chave em português fica num mapeamento explícito onde o dado é lido ou gravado (ex.: alias do pydantic).
@@ -124,7 +125,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 
 - **Dependências numa só direção:** `domain` ← `base` e `citations` ← `validator` ← `rag` ← `api`.
   - `ingestion` só escreve a base e não é importada pelo resto. Utilitários de que outros módulos precisam, como a data no fuso do Brasil, ficam em módulos neutros na raiz do pacote (`clock.py`, `official_sources.py`, `environment.py`). Um teste (`tests/test_layers.py`) barra import na direção errada.
-  - Nada em `src/` importa de `api`. A `avaliacao` não importa função privada (`_nome`) de nenhum módulo.
+  - Nada em `src/` importa de `api`. A `evaluation` não importa função privada (`_nome`) de nenhum módulo.
 - **Montagem num só lugar.** Índice, validador, busca e clientes de LLM são ligados em `ipsis/assembly.py`, usado pela API, pela avaliação, pelas linhas de base e por `ipsis.rag`. Ninguém monta o validador à mão fora dela, salvo os testes.
 - **Interfaces como `Protocol`:** `BaseRepository`, `NormLookup`, `ClaimSearch`, `T8Judge`, `TextModel` e `LLMCitationExtractor`. Quem usa recebe a interface no construtor, e os testes passam versões falsas, compartilhadas no `conftest.py`.
 - **SDKs externos só no módulo dono:** Anthropic e OpenAI em `llm/`, importados sob demanda, e fastembed em `rag/`. Um provedor novo entra em `llm/providers.py`, com o nome, a variável da chave e os recursos da API.
@@ -147,7 +148,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 
 ### Erros, logs e privacidade (RN-701)
 
-- **O log registra só o tipo da exceção** (`type(exc).__name__`), nunca a mensagem, `str(exc)` nem o traceback, porque eles podem conter texto do usuário. Isso vale por um helper único, `ipsis.privacy.log_failure`, com a mensagem sempre constante. `tests/test_privacy.py` varre `src/` e `avaliacao/` e barra log de falha fora dele, `exc_info`/`stack_info` e `info`/`debug` com argumento que não seja constante ou contagem.
+- **O log registra só o tipo da exceção** (`type(exc).__name__`), nunca a mensagem, `str(exc)` nem o traceback, porque eles podem conter texto do usuário. Isso vale por um helper único, `ipsis.privacy.log_failure`, com a mensagem sempre constante. `tests/test_privacy.py` varre `src/` e `evaluation/` e barra log de falha fora dele, `exc_info`/`stack_info` e `info`/`debug` com argumento que não seja constante ou contagem.
 - **Respostas de erro da API** usam textos fixos de `api/texts.py` e não repetem a entrada.
 - **Falha externa degrada, não derruba:**
   - LexML indisponível → `None` → VERIFICACAO_INCOMPLETA;
@@ -157,7 +158,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 
 ### Forma
 
-- **Limites da ferramenta:** linha de até 100 colunas, ruff com as regras do `pyproject.toml` e mypy estrito em `src/` e `avaliacao/`.
+- **Limites da ferramenta:** linha de até 100 colunas, ruff com as regras do `pyproject.toml` e mypy estrito em `src/` e `evaluation/`.
 - **Funções curtas.** Uma função com complexidade acima de 15 é dividida. Quando a regra tem passos numerados, cada passo vira uma função ou um método com o número na docstring. O ruff barra isso (C901, máximo 15).
 - **Módulo grande vira pacote** por responsabilidade, como o adaptador do Planalto (`ingestion/planalto_html/`: página, rótulos, anotações, metadados, tabelas, conversor e dispositivos).
 - **Textos ao usuário** ficam em `api/texts.py`, `validator/explanations.py` e `frontend/src/textos.ts`, nunca espalhados pelo código.
@@ -233,7 +234,7 @@ Os valores dos enums (`ESPECIFICA`, `REGRA`, `VIGENTE`…) não mudam; os membro
 - **Um PR por fase.**
 - **Tradução para o inglês na mesma fase.** Cada fase traduz os módulos que toca, seguindo o glossário. A renomeação de pacotes (`dominio` → `domain`, `citacoes` → `citations`, `validador` → `validator`…) vai num commit separado dentro do PR, para a revisão ver a refatoração sem o ruído do rename, e atualiza no mesmo PR o `CLAUDE.md`, os caminhos em `.claude/` (permissões, hook, revisor-rn, skills) e o CI. Os nomes de teste mantêm o prefixo da RN, com o resto em inglês: `test_rn402_3b_quoted_text_in_another_article_corrects`.
 
-Antes da onda de fases em paralelo, um PR só com a renomeação dos pacotes (`dominio` → `domain`, `ingestao` → `ingestion`, `citacoes` → `citations`, `validador` → `validator`; concluído em 04/12/2026). Os módulos dentro deles e o pacote `avaliacao` mudam de nome na fase que os traduz.
+Antes da onda de fases em paralelo, um PR só com a renomeação dos pacotes (`dominio` → `domain`, `ingestao` → `ingestion`, `citacoes` → `citations`, `validador` → `validator`; concluído em 04/12/2026). Os módulos dentro deles e o pacote `avaliacao` (hoje `evaluation`) mudam de nome na fase que os traduz.
 
 1. **Camadas e montagem** *(concluída em 04/12/2026)*: `ipsis/assembly.py`; data no fuso do Brasil fora da ingestão; tipos comuns da ingestão em `ingestion/common.py` (então `ingestao/common.py`); cache do LexML em `base/lexml.py`; uma só contagem por estado; a ordem da RN-101 vem de `base/diplomas_rn.py`.
 2. **API em módulos:** middlewares, serialização e rotas (`APIRouter`) em arquivos próprios; o detalhe de cada dispositivo montado uma vez por requisição.
@@ -242,7 +243,7 @@ Antes da onda de fases em paralelo, um PR só com a renomeação dos pacotes (`d
 5. **Extração:** os passos de `_extrair_paragrafo` viram métodos.
 6. **Testes e lint** *(concluída em 04/12/2026)*: índice de sessão; uma só `ConsultaFalsa`; helper de log da RN-701 com teste; C901 com máximo de 15.
 7. **Frontend:** tipos gerados do OpenAPI; `Perguntar` com `useReducer` e um hook para o SSE.
-8. **Tradução do que sobrar:** módulos que nenhuma fase tocou (`avaliacao/gerador/` e afins) e o código do frontend.
+8. **Tradução do que sobrar:** a avaliação *(concluída em 11/12/2026, fase 8g)*, os testes e o código do frontend.
 
 Fora do plano: reescrever o `BaseIndex` (antes `IndiceBase`), tirar as tabelas fechadas do código e adotar um framework de LLM.
 
@@ -250,7 +251,7 @@ Fora do plano: reescrever o `BaseIndex` (antes `IndiceBase`), tirar as tabelas f
 
 - Antes de mexer em `citations/` ou `validator/`, leia a seção correspondente das RN.
 - Escreva o teste primeiro, citando a RN.
-- Antes de dar uma tarefa por concluída, rode `pytest` e o lint. Se mexeu em `base/`, `citations/` ou `validator/`, rode também `avaliacao.rodar`: a contagem de correções indevidas não pode subir.
+- Antes de dar uma tarefa por concluída, rode `pytest` e o lint. Se mexeu em `base/`, `citations/` ou `validator/`, rode também `evaluation.run`: a contagem de correções indevidas não pode subir.
 - Se precisar de um exemplo de texto legal, consulte a base ou rode a ingestão. Não digite.
 - Ao concluir uma etapa da ordem acima, atualize "Estado atual".
 - **Cada etapa vira um PR** para `main` (pedido do usuário em 04/12/2026), com o resumo da etapa, as RN cobertas, os números da avaliação e as decisões tomadas. Vale também para cada fase da refatoração e para mudanças avulsas, como os provedores de LLM.
@@ -262,7 +263,7 @@ Fora do plano: reescrever o `BaseIndex` (antes `IndiceBase`), tirar as tabelas f
 - **`/proxima-etapa`** retoma a próxima etapa da "Ordem de implementação" a partir do "Estado atual".
 - **`/implementar-rn RN-xxx`** implementa uma regra com teste primeiro.
 - **Subagente `revisor-rn`**: use-o antes de dar por concluída qualquer mudança em `base/`, `citations/` ou `validator/`. Ele revisa o diff contra as RN sem ter escrito o código.
-- **Permissões** (`.claude/settings.json`): editar `docs/regras-de-negocio.md`, `dados/base/` ou `backend/avaliacao/dados/` sempre pede confirmação, porque a especificação muda só por decisão de produto, a base só pela ingestão e os rótulos-ouro só pela mão de uma pessoa. Ler `.env` é bloqueado.
+- **Permissões** (`.claude/settings.json`): editar `docs/regras-de-negocio.md`, `dados/base/` ou `backend/evaluation/dados/` sempre pede confirmação, porque a especificação muda só por decisão de produto, a base só pela ingestão e os rótulos-ouro só pela mão de uma pessoa. Ler `.env` é bloqueado.
 - **Hook de formatação**: depois de cada edição em `.py` dentro de `backend/`, roda `ruff format` e `ruff check --fix` no arquivo e devolve os erros que sobrarem. Não faz nada enquanto `backend/pyproject.toml` não existir.
 
 ## Estado atual
@@ -369,6 +370,7 @@ Fora do plano: reescrever o `BaseIndex` (antes `IndiceBase`), tirar as tabelas f
 - 10/12/2026: **refatoração, fase 8d concluída** (tradução de `validator/` e de `config.py`): módulos `validation.py`, `index.py`, `corrections.py`, `comparison.py` e `explanations.py`; `Validator` (`index`, `lookup`, `search`; `check_text`, `validate_text`, `validate`), `BaseIndex`, `CheckedText`, `NormLookup.exists`, `ClaimSearch.search`, `T8Judge.judge`, `apply_t8`, `apply_corrections`, `Reason`, `explain`, `load_config`. Os campos de `Config` foram para o inglês, e as variáveis `IPSIS_*` continuam com os nomes da RN seção 12 (`config.RN_NAMES`, conferido por teste contra a tabela da RN). Ficam iguais os templates e os textos ao usuário. Saída do `/api/verificar` idêntica em 3.131 textos; base reconstruída idêntica byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas); OpenAPI igual. Testes: 838 no backend. Detalhes em `docs/memoria/refactoring.md`.
 - 10/12/2026: **refatoração, fase 8e concluída** (tradução de `ingestion/`): módulos `normas_tree.py`, `catalog.py` e `collection.py`; `CATALOG`, `CatalogEntry`, `ingest`, `download`, `convert_tree`, `convert_planalto`, `IngestionReport` e as tabelas fechadas `UNLABELED`, `LABEL_CORRECTIONS`, `ANNOTATION_CORRECTIONS` e `RESTORATIONS`. As chaves de `relatorio_ingestao.json` continuam as mesmas, mapeadas em `ingestion/common.py` (`REPORT_KEYS`); a ajuda (`--help`) e as mensagens que o comando imprime no terminal foram para o inglês (decisão do usuário em 11/12/2026); ficam iguais os nomes das flags, as mensagens gravadas no relatório e as chaves do cache e do manifesto. Base reconstruída idêntica byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas). Testes: 843 no backend. Detalhes em `docs/memoria/refactoring.md`.
 - 11/12/2026: **refatoração, fase 8f concluída** (tradução de `api/`): módulos `cost.py`, `schemas.py`, `limits.py`, `report_store.py` e `texts.py`; `ApiContext`, `create_app`, `create_default_app` (a fábrica do uvicorn), `CostControl`, `PerIPLimit`, `ReportStore`, `VerifyRequest`, `VerifyResponse`, `CitationOut` e afins. Os campos dos esquemas estão em inglês, com as chaves JSON em português como alias do pydantic (o mypy usa o plugin do pydantic). Ficam iguais as rotas, os campos JSON, os eventos e campos do SSE, os códigos de status, as variáveis `IPSIS_*`, as tabelas SQLite e os textos ao usuário. Decisão do usuário (11/12/2026): as descrições do OpenAPI são documentação de desenvolvedor e foram para o inglês com o código; ignorando descrições e nomes de tipo, o OpenAPI é igual ao da `main`. Respostas da API idênticas em 3.167 registros (verificar, base, reportes e perguntar com o LLM falso); avaliação igual (440/440, 75 correções, 0 indevidas). Testes: 857 no backend, 23 no frontend. Detalhes em `docs/memoria/refactoring.md`.
+- 11/12/2026: **refatoração, fase 8g concluída** (tradução da avaliação): o pacote `avaliacao` virou `evaluation`, com `composition.py`, `model.py`, `run.py`, `baselines.py` e `generator/` (`writing.py`, `passages.py`, `transformations.py`); `readme.py` e `t8.py` mantêm o nome. Nomes em inglês (`Case`, `GoldCitation`, `Transformation`, `Generator`, `GeneratorIndex`, `evaluate`, `summary`, `make_validator`, `BaselineRun`, `RunMeter`, `Question`, `evaluate_t8`…), com a ajuda e as mensagens do terminal em inglês, como na 8e. Os comandos seguem o pacote (`python -m evaluation.run`…); as flags não mudam. Ficam iguais os dados: as chaves de `injetados.jsonl` e de `perguntas.jsonl` (mapeadas em `model.CASE_KEYS`, `GOLD_KEYS` e `baselines.QUESTION_KEYS`), os valores dos enums, a semente, as chaves do `resumo.json`, do `linhas_de_base.json` e da amostra do T8 (os IDs da amostra mantêm a versão em português), os relatórios em Markdown, as linhas da tabela do README e o prompt do LLM sozinho. `dados/` e `relatorios/` não mudaram de nome; o CI lê o `resumo.json` de referência também do caminho antigo enquanto o destino não tiver `evaluation/`. O gerador refaz `injetados.jsonl` idêntico byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas); linhas de base, T8, README e composição com saída igual à da `main` num retrato com o LLM falso. Testes: 857 no backend. Detalhes em `docs/memoria/refactoring.md`.
 
 ## Fora de escopo agora
 
