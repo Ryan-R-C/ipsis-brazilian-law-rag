@@ -12,11 +12,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from ipsis.api import textos
-from ipsis.api.custo import ControleDeCusto
-from ipsis.api.limites import LimitePorIP
+from ipsis.api import texts as textos
+from ipsis.api.cost import ControleDeCusto
+from ipsis.api.limits import LimitePorIP
 from ipsis.api.main import Contexto, criar_app
-from ipsis.api.reportes import Reportes
+from ipsis.api.report_store import Reportes
 from ipsis.citations.extraction import LLMCitation
 from ipsis.config import Config
 from ipsis.environment import Environment

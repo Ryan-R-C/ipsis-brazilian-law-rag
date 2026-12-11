@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from ipsis.api.esquemas import CitacaoSaida
+from ipsis.api.schemas import CitacaoSaida
 from ipsis.config import Config
 from ipsis.domain import CitationState
 from ipsis.llm.judge import SCHEMA, LLMJudge

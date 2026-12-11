@@ -16,10 +16,10 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from ipsis.api.context import Contexto
-from ipsis.api.limites import LimitePorIP
+from ipsis.api.limits import LimitePorIP
 from ipsis.api.middleware import BodySizeLimit, ErrorsWithoutText
 from ipsis.api.routes import ask, base, reports, verify
-from ipsis.api.textos import ENTRADA_INVALIDA
+from ipsis.api.texts import ENTRADA_INVALIDA
 
 __all__ = ["Contexto", "criar_app", "criar_app_padrao"]
 

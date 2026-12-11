@@ -6,7 +6,7 @@ import logging
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from ipsis.api.textos import CORPO_GRANDE_DEMAIS, ERRO_INTERNO
+from ipsis.api.texts import CORPO_GRANDE_DEMAIS, ERRO_INTERNO
 from ipsis.privacy import log_failure
 
 log = logging.getLogger(__name__)

@@ -4,12 +4,12 @@ from fastapi import APIRouter, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
-from ipsis.api import esquemas as e
+from ipsis.api import schemas as e
 from ipsis.api.context import Contexto
-from ipsis.api.limites import LimitePorIP
-from ipsis.api.reportes import Reporte
+from ipsis.api.limits import LimitePorIP
+from ipsis.api.report_store import Reporte
 from ipsis.api.request_limits import client_ip
-from ipsis.api.textos import LIMITE_DIARIO
+from ipsis.api.texts import LIMITE_DIARIO
 
 
 def build_router(ctx: Contexto, report_limit: LimitePorIP) -> APIRouter:

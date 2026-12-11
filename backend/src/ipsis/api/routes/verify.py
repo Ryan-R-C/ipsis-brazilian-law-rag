@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from ipsis.api import esquemas as e
+from ipsis.api import schemas as e
 from ipsis.api.context import Contexto
 from ipsis.api.request_limits import refuse_over_limit
 from ipsis.api.serialization import VerificationSerializer

@@ -11,10 +11,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from ipsis.api import textos
-from ipsis.api.limites import LimitePorIP
+from ipsis.api import texts as textos
+from ipsis.api.limits import LimitePorIP
 from ipsis.api.main import Contexto, criar_app
-from ipsis.api.reportes import Acao, Reportes
+from ipsis.api.report_store import Acao, Reportes
 from ipsis.api.serialization import VerificationSerializer
 from ipsis.config import Config
 from ipsis.domain import CitationState

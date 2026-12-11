@@ -2,9 +2,9 @@
 
 from fastapi import APIRouter
 
-from ipsis.api import esquemas as e
+from ipsis.api import schemas as e
 from ipsis.api.context import Contexto, ask_available
-from ipsis.api.textos import (
+from ipsis.api.texts import (
     AVISO_PRIVACIDADE,
     AVISO_RESULTADOS,
     PERGUNTAR_DESLIGADO,

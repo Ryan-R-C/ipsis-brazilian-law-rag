@@ -4,7 +4,7 @@ import sqlite3
 from datetime import date
 from pathlib import Path
 
-from ipsis.api.custo import ControleDeCusto
+from ipsis.api.cost import ControleDeCusto
 from ipsis.llm import Prices, Usage
 
 PRECOS = {"m": Prices(input_usd_mtok=4.0, output_usd_mtok=20.0)}

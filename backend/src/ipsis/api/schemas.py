@@ -4,7 +4,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ipsis.api.reportes import Acao
+from ipsis.api.report_store import Acao
 from ipsis.domain import CitationState, ErrorType, ExtractionMethod, ProvisionStatus
 
 

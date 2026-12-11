@@ -100,10 +100,10 @@ def build_assistant(
 
 def build_api(env: Environment | None = None, config: Config | None = None) -> FastAPI:
     """The API with the base in `dados/base/` and the `IPSIS_*` variables."""
-    from ipsis.api.custo import ControleDeCusto
-    from ipsis.api.limites import LimitePorIP
+    from ipsis.api.cost import ControleDeCusto
+    from ipsis.api.limits import LimitePorIP
     from ipsis.api.main import Contexto, criar_app
-    from ipsis.api.reportes import Reportes
+    from ipsis.api.report_store import Reportes
 
     env = env or load_environment()
     config = config or load_config()

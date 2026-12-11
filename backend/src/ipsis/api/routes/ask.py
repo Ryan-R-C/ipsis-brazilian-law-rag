@@ -7,11 +7,11 @@ from collections.abc import Iterator
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from ipsis.api import esquemas as e
+from ipsis.api import schemas as e
 from ipsis.api.context import Contexto, ask_available
 from ipsis.api.request_limits import refuse_over_limit
 from ipsis.api.serialization import VerificationSerializer
-from ipsis.api.textos import ERRO_PERGUNTAR, PERGUNTAR_DESLIGADO
+from ipsis.api.texts import ERRO_PERGUNTAR, PERGUNTAR_DESLIGADO
 from ipsis.privacy import log_failure
 from ipsis.rag.assistant import Checking, Event, Final, Regenerating, Result, TextDelta
 from ipsis.validator.index import BaseIndex

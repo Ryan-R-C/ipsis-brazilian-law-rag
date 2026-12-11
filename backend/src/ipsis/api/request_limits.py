@@ -6,7 +6,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from ipsis.api.context import Contexto
-from ipsis.api.textos import ENTRADA_LONGA, LIMITE_DIARIO
+from ipsis.api.texts import ENTRADA_LONGA, LIMITE_DIARIO
 
 # Key used when the server does not know the client address (only counted, never shown).
 UNKNOWN_CLIENT = "desconhecido"

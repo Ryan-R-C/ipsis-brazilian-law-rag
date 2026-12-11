@@ -8,9 +8,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
-from ipsis.api.custo import ControleDeCusto
-from ipsis.api.limites import LimitePorIP
-from ipsis.api.reportes import Reportes
+from ipsis.api.cost import ControleDeCusto
+from ipsis.api.limits import LimitePorIP
+from ipsis.api.report_store import Reportes
 from ipsis.citations.extraction import LLMCitationExtractor
 from ipsis.clock import today_in_brazil
 from ipsis.environment import Environment

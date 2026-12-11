@@ -4,8 +4,8 @@ A `VerificationSerializer` lives for one response: the detail of each provision 
 and its children) is built once, however many citations point to it or list it as a candidate.
 """
 
-from ipsis.api import esquemas as e
-from ipsis.api.textos import ROTULOS_DE_ESTADO
+from ipsis.api import schemas as e
+from ipsis.api.texts import ROTULOS_DE_ESTADO
 from ipsis.citations.writing import write_id
 from ipsis.domain import ErrorType, ValidationResult
 from ipsis.validator.corrections import CheckedText, count_by_state
