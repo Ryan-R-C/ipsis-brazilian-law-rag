@@ -1,1 +1,1 @@
-"""Gerador de erros injetados (RN-803)."""
+"""Generator of injected errors (RN-803)."""

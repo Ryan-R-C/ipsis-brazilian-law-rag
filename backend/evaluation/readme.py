@@ -1,7 +1,7 @@
-"""Números da avaliação no README (etapa 9), tirados de `relatorios/resumo.json` (RN-804).
+"""Evaluation numbers in the README (stage 9), taken from `relatorios/resumo.json` (RN-804).
 
-O README tem um bloco por língua entre `<!-- numeros:<lingua>:inicio -->` e
-`<!-- numeros:<lingua>:fim -->`. Depois de `evaluation.run`, regrave os blocos:
+The README has one block per language between `<!-- numeros:<lingua>:inicio -->` and
+`<!-- numeros:<lingua>:fim -->`. After `evaluation.run`, rewrite the blocks:
 
     uv run python -m evaluation.readme
 """
@@ -13,11 +13,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-DIR_AVALIACAO = Path(__file__).resolve().parent
-RESUMO = DIR_AVALIACAO / "relatorios" / "resumo.json"
-README = DIR_AVALIACAO.parents[1] / "README.md"
+EVALUATION_DIR = Path(__file__).resolve().parent
+SUMMARY = EVALUATION_DIR / "relatorios" / "resumo.json"
+README = EVALUATION_DIR.parents[1] / "README.md"
 
-ROTULOS = {
+# The table rows are README text, one tuple per language.
+LABELS = {
     "pt": (
         "| Métrica | Valor |",
         "Citações no conjunto de teste",
@@ -43,39 +44,39 @@ def _pct(x: float) -> str:
     return f"{100 * x:.1f}%"
 
 
-def bloco_numeros(r: Mapping[str, Any], lingua: str) -> str:
-    """RN-804: a tabela da manchete, só com números do resumo."""
-    cab, total, estado, recall, correcoes, indevidas, divergente = ROTULOS[lingua]
+def numbers_block(r: Mapping[str, Any], language: str) -> str:
+    """RN-804: the headline table, with numbers from the summary only."""
+    header, total, state, recall, corrections, wrongful, divergent = LABELS[language]
     c = r["correcoes"]
     return "\n".join(
         [
-            cab,
+            header,
             "| --- | --- |",
             f"| {total} | {r['citacoes_ouro']} |",
-            f"| {estado} | {r['estado_certo']}/{r['citacoes_ouro']} |",
+            f"| {state} | {r['estado_certo']}/{r['citacoes_ouro']} |",
             f"| {recall} | {_pct(r['recall_extracao'])} |",
-            f"| {correcoes} | {c['corretas']}/{c['total']} |",
-            f"| **{indevidas}** | **{r['correcoes_indevidas']['contagem']}** |",
-            f"| {divergente} | {r['corrigida_onde_ouro_e_divergente']} |",
+            f"| {corrections} | {c['corretas']}/{c['total']} |",
+            f"| **{wrongful}** | **{r['correcoes_indevidas']['contagem']}** |",
+            f"| {divergent} | {r['corrigida_onde_ouro_e_divergente']} |",
         ]
     )
 
 
-def atualizar(texto: str, r: Mapping[str, Any]) -> str:
-    for lingua in ROTULOS:
-        inicio, fim = f"<!-- numeros:{lingua}:inicio -->", f"<!-- numeros:{lingua}:fim -->"
-        padrao = re.compile(re.escape(inicio) + r".*?" + re.escape(fim), re.DOTALL)
-        novo = f"{inicio}\n{bloco_numeros(r, lingua)}\n{fim}"
-        texto = padrao.sub(novo.replace("\\", "\\\\"), texto)
-    return texto
+def update(text: str, r: Mapping[str, Any]) -> str:
+    for language in LABELS:
+        start, end = f"<!-- numeros:{language}:inicio -->", f"<!-- numeros:{language}:fim -->"
+        pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.DOTALL)
+        block = f"{start}\n{numbers_block(r, language)}\n{end}"
+        text = pattern.sub(block.replace("\\", "\\\\"), text)
+    return text
 
 
 def main() -> int:
-    r = json.loads(RESUMO.read_text(encoding="utf-8"))
-    antes = README.read_text(encoding="utf-8")
-    depois = atualizar(antes, r)
-    README.write_text(depois, encoding="utf-8")
-    print("README atualizado" if depois != antes else "README já estava em dia")
+    r = json.loads(SUMMARY.read_text(encoding="utf-8"))
+    before = README.read_text(encoding="utf-8")
+    after = update(before, r)
+    README.write_text(after, encoding="utf-8")
+    print("README updated" if after != before else "README was already up to date")
     return 0
 
 

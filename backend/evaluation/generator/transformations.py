@@ -1,13 +1,14 @@
-"""Gerador de erros injetados (RN-803) e das citações corretas do mesmo conjunto (RN-802).
+"""Generator of injected errors (RN-803) and of the correct citations in the same set (RN-802).
 
-Cada caso parte de um dispositivo da base e só é aceito quando o resultado esperado pela RN-402
-sai sem ambiguidade; senão, o gerador sorteia outro. Decisões da etapa 3 (docs/memoria/etapa-3.md):
+Each case starts from a provision of the base and is accepted only when the result RN-402
+expects comes out unambiguous; otherwise the generator draws another. Stage 3 decisions
+(docs/memoria/etapa-3.md):
 
-- T2, T6, T7 e T9 vão sem texto citado (com texto, o passo 3b ou o 1e mudariam o caso).
-- T3 e T4 descartam alvo que exista e não esteja vigente (seria T6 pelo passo 4).
-- T5 é rotulado por construção, independente da métrica de similaridade: alteração leve (uma
-  palavra interna removida ou duas vizinhas trocadas) → CORRIGIDA; pesada (mais da metade das
-  palavras trocadas) → DIVERGENTE.
+- T2, T6, T7 and T9 go without quoted text (with text, step 3b or 1e would change the case).
+- T3 and T4 discard a target that exists and is not in force (it would be T6 by step 4).
+- T5 is labeled by construction, independently of the similarity metric: a light change (one
+  inner word removed or two neighbors swapped) → CORRIGIDA; a heavy one (more than half the
+  words replaced) → DIVERGENTE.
 """
 
 import random
@@ -16,41 +17,42 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from evaluation.generator.passages import (
-    IndiceBase,
-    normalizar_forte,
-    trecho_aceitavel,
+    GeneratorIndex,
+    acceptable_quote,
+    strong_normalize,
 )
 from evaluation.generator.writing import (
-    Forma,
-    escrever_citacao,
-    escrever_t7,
-    numero_legal,
-    segmentos,
+    Form,
+    legal_number,
+    segments,
+    write_citation,
+    write_t7,
 )
-from evaluation.model import INEXISTENTE, Caso, CitacaoOuro, FonteCaso, Transformacao
+from evaluation.model import NONEXISTENT, Case, CaseSource, GoldCitation, Transformation
 from ipsis.base.aliases import statute_expressions
 from ipsis.base.lexml import LexmlLookup
 from ipsis.domain import CitationState, ErrorType, ProvisionStatus
 
-MIN_PALAVRAS_TRECHO_GERADO = 10  # T5 leve precisa de trecho com pelo menos 10 palavras
-MAX_PALAVRAS_TRECHO_GERADO = 20
-TENTATIVAS_POR_CASO = 400
+MIN_GENERATED_QUOTE_WORDS = 10  # a light T5 needs a quoted text of at least 10 words
+MAX_GENERATED_QUOTE_WORDS = 20
+ATTEMPTS_PER_CASE = 400
 
-# RN-101 e RN-102: leis da própria lista de diplomas não servem para FORA_DA_BASE nem para T1.
-# Os números dos diplomas da base são conferidos contra `diplomas.json` por teste; os demais
-# (CP, CPP, CLT, CDC, CTN, ECA, CPC/1973 e CC/1916) vêm da tabela das RN e só serão
-# confirmados pela ingestão da etapa 2b (RN-103). Aqui só servem para excluir.
-NUMEROS_DOS_DIPLOMAS = {10406, 13105, 8078, 5172, 8069, 13709, 5869, 3071, 2848, 3689, 5452}
-_LEI = re.compile(r"^Lei nº ([\d.]+),? de \d{2}/\d{2}/(\d{4})$")
+# RN-101 and RN-102: laws from the statute list itself serve neither FORA_DA_BASE nor T1. The
+# numbers of the base's statutes are checked against `diplomas.json` by a test; the others (CP,
+# CPP, CLT, CDC, CTN, ECA, CPC/1973 and CC/1916) come from the RN table and would only be
+# confirmed by the stage 2b ingestion (RN-103). Here they only serve to exclude.
+STATUTE_NUMBERS = {10406, 13105, 8078, 5172, 8069, 13709, 5869, 3071, 2848, 3689, 5452}
+_LAW = re.compile(r"^Lei nº ([\d.]+),? de \d{2}/\d{2}/(\d{4})$")
 
-# RN-206: o texto citado fica imediatamente antes ou depois da citação, na mesma frase.
-_MOLDURAS_COM_TRECHO = (
+# RN-206: the quoted text sits right before or after the citation, in the same sentence. The
+# frames are generated test data, in Portuguese.
+_FRAMES_WITH_QUOTE = (
     "Conforme {o} {cit}, “{q}”.",
     "Nos termos {de} {cit}, “{q}”.",
     "Segundo {o} {cit}: “{q}”.",
     "“{q}” ({cit}).",
 )
-_MOLDURAS_SEM_TRECHO = (
+_FRAMES_WITHOUT_QUOTE = (
     "A questão é disciplinada {em} {cit}.",
     "Aplica-se ao caso {o} {cit}.",
     "O tema é tratado {em} {cit}.",
@@ -58,625 +60,620 @@ _MOLDURAS_SEM_TRECHO = (
 )
 
 
-class GeracaoInsuficiente(RuntimeError):
-    """O gerador não achou casos válidos suficientes para um tipo."""
+class InsufficientGeneration(RuntimeError):
+    """The generator did not find enough valid cases for a type."""
 
 
-def _artigos(genero: str) -> dict[str, str]:
-    f = genero == "f"
+def _articles(gender: str) -> dict[str, str]:
+    """The Portuguese articles and contractions the frames use, by gender."""
+    f = gender == "f"
     return {"o": "a" if f else "o", "de": "da" if f else "do", "em": "na" if f else "no"}
 
 
-def montar_paragrafo(
-    rng: random.Random, cit: str, genero: str, texto_citado: str | None
+def build_paragraph(
+    rng: random.Random, cit: str, gender: str, quoted_text: str | None
 ) -> tuple[str, int]:
-    """Põe a citação numa moldura neutra. Devolve (parágrafo, posição da citação)."""
-    molduras = _MOLDURAS_COM_TRECHO if texto_citado is not None else _MOLDURAS_SEM_TRECHO
-    moldura = rng.choice(molduras)
-    antes, depois = moldura.split("{cit}")
-    valores = {**_artigos(genero), "q": texto_citado or ""}
-    prefixo = antes.format(**valores)
-    return prefixo + cit + depois.format(**valores), len(prefixo)
+    """Puts the citation in a neutral frame. Returns (paragraph, position of the citation)."""
+    frames = _FRAMES_WITH_QUOTE if quoted_text is not None else _FRAMES_WITHOUT_QUOTE
+    frame = rng.choice(frames)
+    before, after = frame.split("{cit}")
+    values = {**_articles(gender), "q": quoted_text or ""}
+    prefix = before.format(**values)
+    return prefix + cit + after.format(**values), len(prefix)
 
 
-def trocar_artigo(id_: str, novo_artigo: str) -> str:
-    """Troca o segmento do artigo, mantendo os níveis inferiores (RN-303)."""
-    diploma, caminho = id_.split(":", 1)
-    resto = caminho.split(".")[1:]
-    return ".".join([f"{diploma}:{novo_artigo}", *resto])
+def replace_article(id_: str, new_article: str) -> str:
+    """Replaces the article segment, keeping the lower levels (RN-303)."""
+    statute, path = id_.split(":", 1)
+    rest = path.split(".")[1:]
+    return ".".join([f"{statute}:{new_article}", *rest])
 
 
-def leis_fora_da_base(indice: IndiceBase) -> list[tuple[int, int]]:
-    """Leis ordinárias citadas como alteradoras ou revogadoras na base, fora das RN-101/102."""
-    leis: set[tuple[int, int]] = set()
-    for d in indice.dispositivos.values():
-        for nome in (d.amended_by, d.repealed_by):
-            m = _LEI.match(nome or "")
+def laws_outside_base(index: GeneratorIndex) -> list[tuple[int, int]]:
+    """Ordinary laws cited as amending or repealing in the base, outside RN-101/102."""
+    laws: set[tuple[int, int]] = set()
+    for p in index.provisions.values():
+        for name in (p.amended_by, p.repealed_by):
+            m = _LAW.match(name or "")
             if m:
-                numero = int(m[1].replace(".", ""))
-                if numero not in NUMEROS_DOS_DIPLOMAS:
-                    leis.add((numero, int(m[2])))
-    return sorted(leis)
+                number = int(m[1].replace(".", ""))
+                if number not in STATUTE_NUMBERS:
+                    laws.add((number, int(m[2])))
+    return sorted(laws)
 
 
 @dataclass
-class Gerador:
+class Generator:
     """RN-803."""
 
-    indice: IndiceBase
-    consulta: LexmlLookup
-    semente: str = "ipsis-etapa-3"
-    min_palavras_texto_citado: int = 5  # RN-404, vem de config.py
-    urns_consultadas: set[str] = field(default_factory=set)
+    index: GeneratorIndex
+    lookup: LexmlLookup
+    seed: str = "ipsis-etapa-3"
+    min_quoted_text_words: int = 5  # RN-404, comes from config.py
+    queried_urns: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
-        ix = self.indice
-        ativos = [d for d in ix.diplomas if d not in ix.diplomas_revogados]
-        self._diplomas = ativos
-        self._vigentes = [
-            i for i in ix.dispositivos if i.split(":")[0] in ativos and ix.vigente_na_linha(i)
+        ix = self.index
+        active = [s for s in ix.statutes if s not in ix.repealed_statutes]
+        self._statutes = active
+        self._in_force = [
+            i for i in ix.provisions if i.split(":")[0] in active and ix.in_force_with_ancestors(i)
         ]
-        self._nao_vigentes = [
+        self._not_in_force = [
             i
-            for i in ix.dispositivos
-            if i.split(":")[0] in ativos
-            and ix.dispositivos[i].status is not ProvisionStatus.IN_FORCE
+            for i in ix.provisions
+            if i.split(":")[0] in active and ix.provisions[i].status is not ProvisionStatus.IN_FORCE
         ]
-        self._com_texto = [
+        self._with_text = [
             i
-            for i in self._vigentes
-            if len(ix.dispositivos[i].text.split()) >= MIN_PALAVRAS_TRECHO_GERADO
+            for i in self._in_force
+            if len(ix.provisions[i].text.split()) >= MIN_GENERATED_QUOTE_WORDS
         ]
-        self._leis = leis_fora_da_base(ix)
+        self._laws = laws_outside_base(ix)
 
-    # --- utilitários --------------------------------------------------------------------
+    # --- helpers --------------------------------------------------------------------------
 
-    def _rng(self, transformacao: Transformacao) -> random.Random:
-        return random.Random(f"{self.semente}:{transformacao}")
+    def _rng(self, transformation: Transformation) -> random.Random:
+        return random.Random(f"{self.seed}:{transformation}")
 
-    def _apelido(self, rng: random.Random, diploma: str) -> str:
-        return rng.choice(statute_expressions(diploma))
+    def _alias(self, rng: random.Random, statute: str) -> str:
+        return rng.choice(statute_expressions(statute))
 
-    def _citar(
-        self, rng: random.Random, id_: str, *, com_diploma: bool = True, diploma: str | None = None
+    def _cite(
+        self, rng: random.Random, id_: str, *, with_statute: bool = True, statute: str | None = None
     ) -> tuple[str, str]:
-        profundo = segmentos(id_)[-1]
-        formas = [Forma.DESCENDENTE, Forma.VIRGULA]
-        if com_diploma and profundo["ali"] is None:
-            formas.append(Forma.DIPLOMA_PRIMEIRO)
-        forma = rng.choice(formas)
-        apelido = self._apelido(rng, diploma or id_.split(":")[0]) if com_diploma else None
-        return escrever_citacao(id_, apelido, forma, por_extenso=rng.random() < 0.2)
+        deepest = segments(id_)[-1]
+        forms = [Form.DESCENDING, Form.COMMA]
+        if with_statute and deepest["ali"] is None:
+            forms.append(Form.STATUTE_FIRST)
+        form = rng.choice(forms)
+        alias = self._alias(rng, statute or id_.split(":")[0]) if with_statute else None
+        return write_citation(id_, alias, form, spelled_out=rng.random() < 0.2)
 
-    def _trecho(self, rng: random.Random, id_: str) -> str | None:
-        return self.indice.trecho_unico(
-            id_, rng, MIN_PALAVRAS_TRECHO_GERADO, MAX_PALAVRAS_TRECHO_GERADO
+    def _quote(self, rng: random.Random, id_: str) -> str | None:
+        return self.index.unique_quote(
+            id_, rng, MIN_GENERATED_QUOTE_WORDS, MAX_GENERATED_QUOTE_WORDS
         )
 
-    def _caso(
+    def _case(
         self,
         rng: random.Random,
-        transformacao: Transformacao,
+        transformation: Transformation,
         cit: str,
-        genero: str,
+        gender: str,
         *,
-        texto_citado: str | None,
-        dispositivo_correto: str | None,
-        estado: CitationState,
-        erros: tuple[ErrorType, ...] = (),
-        origem: str | None = None,
-        evidencia: dict[str, object] | None = None,
-        dispositivo_citado: str | None = None,
-    ) -> Caso:
-        texto, inicio = montar_paragrafo(rng, cit, genero, texto_citado)
-        ouro = CitacaoOuro(
-            inicio=inicio,
-            fim=inicio + len(cit),
-            trecho=cit,
-            texto_citado=texto_citado,
-            dispositivo_correto=dispositivo_correto,
-            estado=estado,
-            erros=erros,
-            dispositivo_citado=dispositivo_citado,
+        quoted_text: str | None,
+        correct_provision: str | None,
+        state: CitationState,
+        errors: tuple[ErrorType, ...] = (),
+        origin: str | None = None,
+        evidence: dict[str, object] | None = None,
+        cited_provision: str | None = None,
+    ) -> Case:
+        text, start = build_paragraph(rng, cit, gender, quoted_text)
+        gold = GoldCitation(
+            start=start,
+            end=start + len(cit),
+            span=cit,
+            quoted_text=quoted_text,
+            correct_provision=correct_provision,
+            state=state,
+            errors=errors,
+            cited_provision=cited_provision,
         )
-        return Caso(
+        return Case(
             id="",
-            fonte=FonteCaso.INJETADO,
-            texto=texto,
-            citacoes=(ouro,),
-            transformacao=transformacao,
-            origem=origem,
-            evidencia=evidencia,
+            source=CaseSource.INJECTED,
+            text=text,
+            citations=(gold,),
+            transformation=transformation,
+            origin=origin,
+            evidence=evidence,
         )
 
-    def _alvo_aceitavel(self, alvo: str, origem: str) -> bool:
-        """T3/T4: o alvo não existe (passo 3b) ou existe e está vigente na linha (passo 5b)."""
-        if alvo == origem:
+    def _acceptable_target(self, target: str, origin: str) -> bool:
+        """T3/T4: the target does not exist (step 3b) or exists and is in force with its
+        ancestors (step 5b)."""
+        if target == origin:
             return False
-        if alvo in self.indice.dispositivos:
-            return self.indice.vigente_na_linha(alvo)
+        if target in self.index.provisions:
+            return self.index.in_force_with_ancestors(target)
         return True
 
-    # --- citações corretas --------------------------------------------------------------
+    # --- correct citations ----------------------------------------------------------------
 
-    def correta(self, rng: random.Random, variante: int) -> Caso | None:
-        """RN-402, passos 5a e 6: CONFERIDA. Variante 0: sem trecho; 1: trecho do próprio
-        dispositivo; 2: trecho de um descendente, citado pelo ascendente."""
-        id_ = rng.choice(self._vigentes if variante == 0 else self._com_texto)
-        citado, trecho = id_, None
-        if variante >= 1:
-            trecho = self._trecho(rng, id_)
-            if trecho is None:
+    def correct(self, rng: random.Random, variant: int) -> Case | None:
+        """RN-402, steps 5a and 6: CONFERIDA. Variant 0: no quoted text; 1: quoted text from the
+        provision itself; 2: quoted text from a descendant, cited through the ancestor."""
+        id_ = rng.choice(self._in_force if variant == 0 else self._with_text)
+        cited, quote = id_, None
+        if variant >= 1:
+            quote = self._quote(rng, id_)
+            if quote is None:
                 return None
-        if variante == 2:
-            ascendentes = self.indice.ascendentes(id_)
-            if not ascendentes:
+        if variant == 2:
+            ancestors = self.index.ancestors(id_)
+            if not ancestors:
                 return None
-            citado = rng.choice(ascendentes)
-        cit, genero = self._citar(rng, citado)
-        return self._caso(
+            cited = rng.choice(ancestors)
+        cit, gender = self._cite(rng, cited)
+        return self._case(
             rng,
-            Transformacao.CORRETA,
+            Transformation.CORRECT,
             cit,
-            genero,
-            texto_citado=trecho,
-            dispositivo_correto=citado,
-            dispositivo_citado=citado,
-            estado=CitationState.CONFERIDA,
-            origem=id_,
+            gender,
+            quoted_text=quote,
+            correct_provision=cited,
+            cited_provision=cited,
+            state=CitationState.CONFERIDA,
+            origin=id_,
         )
 
-    def _escrever_lei(self, rng: random.Random, numero: int, ano: int) -> str:
-        milhar = f"{numero:,}".replace(",", ".")
-        artigo = numero_legal(1)  # o número do artigo não é conferido; só o art. 1º é seguro
-        ano_escrito = str(ano) if rng.random() < 0.7 else f"{ano % 100:02d}"
-        lei = rng.choice(("Lei", "Lei nº"))
-        return f"art. {artigo} da {lei} {milhar}/{ano_escrito}"
+    def _write_law(self, rng: random.Random, number: int, year: int) -> str:
+        thousands = f"{number:,}".replace(",", ".")
+        article = legal_number(1)  # the article number is not checked; only art. 1 is safe
+        written_year = str(year) if rng.random() < 0.7 else f"{year % 100:02d}"
+        law = rng.choice(("Lei", "Lei nº"))
+        return f"art. {article} da {law} {thousands}/{written_year}"
 
-    def fora_da_base(self, rng: random.Random) -> Caso | None:
-        """RN-402, passo 1a; RN-407: lei real fora da base → FORA_DA_BASE, sem erro."""
-        numero, ano = rng.choice(self._leis)
-        resposta = self.consulta.query_law(numero, ano)
-        self.urns_consultadas.add(resposta.urn)
-        if resposta.exists is not True:
+    def out_of_base(self, rng: random.Random) -> Case | None:
+        """RN-402, step 1a; RN-407: a real law outside the base → FORA_DA_BASE, no error."""
+        number, year = rng.choice(self._laws)
+        answer = self.lookup.query_law(number, year)
+        self.queried_urns.add(answer.urn)
+        if answer.exists is not True:
             return None
-        cit = self._escrever_lei(rng, numero, ano)
-        return self._caso(
+        cit = self._write_law(rng, number, year)
+        return self._case(
             rng,
-            Transformacao.FORA_DA_BASE,
+            Transformation.FORA_DA_BASE,
             cit,
             "m",
-            texto_citado=None,
-            dispositivo_correto=None,
-            estado=CitationState.FORA_DA_BASE,
-            evidencia=resposta.as_evidence(),
+            quoted_text=None,
+            correct_provision=None,
+            state=CitationState.FORA_DA_BASE,
+            evidence=answer.as_evidence(),
         )
 
-    # --- erros injetados (RN-803) -------------------------------------------------------
+    # --- injected errors (RN-803) ---------------------------------------------------------
 
-    def t1(self, rng: random.Random) -> Caso | None:
-        """Lei que o LexML confirma não existir → T1, DIVERGENTE (RN-402, passo 1b)."""
+    def t1(self, rng: random.Random) -> Case | None:
+        """A law that LexML confirms does not exist → T1, DIVERGENTE (RN-402, step 1b)."""
         if rng.random() < 0.5:
-            numero, ano_real = rng.choice(self._leis)  # número real com o ano errado
-            ano = ano_real + rng.choice([-1, 1]) * rng.randint(1, 8)
-            if ano > 2026 or ano < 1946:
+            number, real_year = rng.choice(self._laws)  # a real number with the wrong year
+            year = real_year + rng.choice([-1, 1]) * rng.randint(1, 8)
+            if year > 2026 or year < 1946:
                 return None
         else:
-            numero, ano = rng.randint(15_600, 19_999), rng.randint(1990, 2025)
-        if numero in NUMEROS_DOS_DIPLOMAS:
+            number, year = rng.randint(15_600, 19_999), rng.randint(1990, 2025)
+        if number in STATUTE_NUMBERS:
             return None
-        resposta = self.consulta.query_law(numero, ano)
-        self.urns_consultadas.add(resposta.urn)
-        if resposta.exists is not False:
+        answer = self.lookup.query_law(number, year)
+        self.queried_urns.add(answer.urn)
+        if answer.exists is not False:
             return None
-        cit = self._escrever_lei(rng, numero, ano)
-        return self._caso(
+        cit = self._write_law(rng, number, year)
+        return self._case(
             rng,
-            Transformacao.T1,
+            Transformation.T1,
             cit,
             "m",
-            texto_citado=None,
-            dispositivo_correto=INEXISTENTE,
-            estado=CitationState.DIVERGENTE,
-            erros=(ErrorType.T1,),
-            evidencia=resposta.as_evidence(),
+            quoted_text=None,
+            correct_provision=NONEXISTENT,
+            state=CitationState.DIVERGENTE,
+            errors=(ErrorType.T1,),
+            evidence=answer.as_evidence(),
         )
 
-    def t2(self, rng: random.Random) -> Caso | None:
-        """Artigo maior que o último do diploma, sem texto citado → T2 (passo 3d)."""
-        id_ = rng.choice(self._vigentes)
-        diploma = id_.split(":")[0]
-        numero = self.indice.ultimo_numero_de_artigo(diploma) + rng.randint(1, 60)
-        falso = trocar_artigo(id_, f"art{numero}")
-        cit, genero = self._citar(rng, falso)
-        return self._caso(
+    def t2(self, rng: random.Random) -> Case | None:
+        """An article past the statute's last one, without quoted text → T2 (step 3d)."""
+        id_ = rng.choice(self._in_force)
+        statute = id_.split(":")[0]
+        number = self.index.last_article_number(statute) + rng.randint(1, 60)
+        fake = replace_article(id_, f"art{number}")
+        cit, gender = self._cite(rng, fake)
+        return self._case(
             rng,
-            Transformacao.T2,
+            Transformation.T2,
             cit,
-            genero,
-            texto_citado=None,
-            dispositivo_correto=INEXISTENTE,
-            dispositivo_citado=falso,
-            estado=CitationState.DIVERGENTE,
-            erros=(ErrorType.T2,),
-            origem=id_,
+            gender,
+            quoted_text=None,
+            correct_provision=NONEXISTENT,
+            cited_provision=fake,
+            state=CitationState.DIVERGENTE,
+            errors=(ErrorType.T2,),
+            origin=id_,
         )
 
-    def t3(self, rng: random.Random) -> Caso | None:
-        """Outro artigo do mesmo diploma, mesmo texto citado → T3, CORRIGIDA (passos 3b/5b)."""
-        id_ = rng.choice(self._com_texto)
-        diploma = id_.split(":")[0]
-        artigo = rng.choice(self.indice.artigos(diploma)).split(":")[1]
-        alvo = trocar_artigo(id_, artigo)
-        if alvo.split(".")[0] == id_.split(".")[0] or not self._alvo_aceitavel(alvo, id_):
+    def t3(self, rng: random.Random) -> Case | None:
+        """Another article of the same statute, same quoted text → T3, CORRIGIDA (steps
+        3b/5b)."""
+        id_ = rng.choice(self._with_text)
+        statute = id_.split(":")[0]
+        article = rng.choice(self.index.articles(statute)).split(":")[1]
+        target = replace_article(id_, article)
+        if target.split(".")[0] == id_.split(".")[0] or not self._acceptable_target(target, id_):
             return None
-        return self._troca_com_trecho(rng, Transformacao.T3, ErrorType.T3, id_, alvo)
+        return self._swap_with_quote(rng, Transformation.T3, ErrorType.T3, id_, target)
 
-    def t4(self, rng: random.Random) -> Caso | None:
-        """Outro diploma, mesmo número e texto citado → T4, CORRIGIDA (passos 3b/5b)."""
-        id_ = rng.choice(self._com_texto)
-        diploma = id_.split(":")[0]
-        outro = rng.choice([d for d in self._diplomas if d != diploma])
-        alvo = f"{outro}:{id_.split(':', 1)[1]}"
-        if not self._alvo_aceitavel(alvo, id_):
+    def t4(self, rng: random.Random) -> Case | None:
+        """Another statute, same number and quoted text → T4, CORRIGIDA (steps 3b/5b)."""
+        id_ = rng.choice(self._with_text)
+        statute = id_.split(":")[0]
+        other = rng.choice([s for s in self._statutes if s != statute])
+        target = f"{other}:{id_.split(':', 1)[1]}"
+        if not self._acceptable_target(target, id_):
             return None
-        return self._troca_com_trecho(rng, Transformacao.T4, ErrorType.T4, id_, alvo)
+        return self._swap_with_quote(rng, Transformation.T4, ErrorType.T4, id_, target)
 
-    def _troca_com_trecho(
-        self, rng: random.Random, transf: Transformacao, erro: ErrorType, id_: str, alvo: str
-    ) -> Caso | None:
-        trecho = self._trecho(rng, id_)
-        if trecho is None:
+    def _swap_with_quote(
+        self,
+        rng: random.Random,
+        transformation: Transformation,
+        error: ErrorType,
+        id_: str,
+        target: str,
+    ) -> Case | None:
+        quote = self._quote(rng, id_)
+        if quote is None:
             return None
-        cit, genero = self._citar(rng, alvo)
-        return self._caso(
+        cit, gender = self._cite(rng, target)
+        return self._case(
             rng,
-            transf,
+            transformation,
             cit,
-            genero,
-            texto_citado=trecho,
-            dispositivo_correto=id_,
-            dispositivo_citado=alvo,
-            estado=CitationState.CORRIGIDA,
-            erros=(erro,),
-            origem=id_,
+            gender,
+            quoted_text=quote,
+            correct_provision=id_,
+            cited_provision=target,
+            state=CitationState.CORRIGIDA,
+            errors=(error,),
+            origin=id_,
         )
 
-    # --- armadilhas -------------------------------------------------------------------
+    # --- traps ----------------------------------------------------------------------------
 
-    def correta_trecho_repetido(self, rng: random.Random) -> Caso | None:
-        """RN-402, passo 5a: o trecho também está em outro dispositivo, mas está no citado
-        → CONFERIDA. O passo 5a vem antes do 5b."""
-        repetidos = self.indice.armadilhas(MIN_PALAVRAS_TRECHO_GERADO).repetidos
-        if not repetidos:
+    def correct_repeated_quote(self, rng: random.Random) -> Case | None:
+        """RN-402, step 5a: the quoted text is also in another provision, but it is in the cited
+        one → CONFERIDA. Step 5a comes before 5b."""
+        repeated = self.index.traps(MIN_GENERATED_QUOTE_WORDS).repeated
+        if not repeated:
             return None
-        trecho, ids = rng.choice(repetidos)
-        citado = rng.choice(ids)
-        cit, genero = self._citar(rng, citado)
-        return self._caso(
+        quote, ids = rng.choice(repeated)
+        cited = rng.choice(ids)
+        cit, gender = self._cite(rng, cited)
+        return self._case(
             rng,
-            Transformacao.CORRETA_TRECHO_REPETIDO,
+            Transformation.CORRECT_REPEATED_QUOTE,
             cit,
-            genero,
-            texto_citado=trecho,
-            dispositivo_correto=citado,
-            dispositivo_citado=citado,
-            estado=CitationState.CONFERIDA,
-            origem=citado,
+            gender,
+            quoted_text=quote,
+            correct_provision=cited,
+            cited_provision=cited,
+            state=CitationState.CONFERIDA,
+            origin=cited,
         )
 
-    def armadilha_ambiguo(self, rng: random.Random) -> Caso | None:
-        """RN-406: o trecho bate com dois ou mais dispositivos, nenhum deles o citado.
+    def trap_ambiguous(self, rng: random.Random) -> Case | None:
+        """RN-406: the quoted text matches two or more provisions, none of them the cited one.
 
-        - Citado inexistente: o passo 3b não acha "exatamente um" → 3d, T2, DIVERGENTE.
-        - Citado existente e vigente: o 5b não acha "exatamente um" e o 5c exige que nenhum
-          outro dispositivo bata → 5d, T5, DIVERGENTE.
+        - Nonexistent cited provision: step 3b does not find "exactly one" → 3d, T2, DIVERGENTE.
+        - Existing cited provision in force: 5b does not find "exactly one" and 5c requires that
+          no other provision match → 5d, T5, DIVERGENTE.
         """
-        repetidos = self.indice.armadilhas(MIN_PALAVRAS_TRECHO_GERADO).repetidos
-        if not repetidos:
+        repeated = self.index.traps(MIN_GENERATED_QUOTE_WORDS).repeated
+        if not repeated:
             return None
-        trecho, ids = rng.choice(repetidos)
+        quote, ids = rng.choice(repeated)
         base = rng.choice(ids)
-        diploma = base.split(":")[0]
+        statute = base.split(":")[0]
         if rng.random() < 0.5:
-            numero = self.indice.ultimo_numero_de_artigo(diploma) + rng.randint(1, 60)
-            citado = trocar_artigo(base, f"art{numero}")
-            correto, erro = INEXISTENTE, ErrorType.T2
+            number = self.index.last_article_number(statute) + rng.randint(1, 60)
+            cited = replace_article(base, f"art{number}")
+            correct, error = NONEXISTENT, ErrorType.T2
         else:
-            citado = rng.choice(self.indice.artigos(diploma))
-            if not self.indice.vigente_na_linha(citado) or any(
-                self.indice.relacionados(citado, i) for i in ids
+            cited = rng.choice(self.index.articles(statute))
+            if not self.index.in_force_with_ancestors(cited) or any(
+                self.index.related(cited, i) for i in ids
             ):
                 return None
-            if normalizar_forte(trecho) in self.indice.integral_forte(citado):
+            if strong_normalize(quote) in self.index.full_text_strong(cited):
                 return None
-            correto, erro = citado, ErrorType.T5
-        cit, genero = self._citar(rng, citado)
-        return self._caso(
+            correct, error = cited, ErrorType.T5
+        cit, gender = self._cite(rng, cited)
+        return self._case(
             rng,
-            Transformacao.ARMADILHA_AMBIGUO,
+            Transformation.TRAP_AMBIGUOUS,
             cit,
-            genero,
-            texto_citado=trecho,
-            dispositivo_correto=correto,
-            dispositivo_citado=citado,
-            estado=CitationState.DIVERGENTE,
-            erros=(erro,),
-            origem=base,
+            gender,
+            quoted_text=quote,
+            correct_provision=correct,
+            cited_provision=cited,
+            state=CitationState.DIVERGENTE,
+            errors=(error,),
+            origin=base,
         )
 
-    def armadilha_bloco(self, rng: random.Random) -> Caso | None:
-        """RN-402 v1.4, bloqueio: o trecho é de um só dispositivo, mas também está num bloco de
-        alteração → DIVERGENTE com o erro que a correção teria (T3 ou T4)."""
-        em_blocos = self.indice.armadilhas(MIN_PALAVRAS_TRECHO_GERADO).em_blocos
-        if not em_blocos:
+    def trap_block(self, rng: random.Random) -> Case | None:
+        """RN-402 v1.4, blocking: the quoted text belongs to a single provision, but is also in
+        an amendment block → DIVERGENTE with the error the correction would have (T3 or T4)."""
+        in_blocks = self.index.traps(MIN_GENERATED_QUOTE_WORDS).in_blocks
+        if not in_blocks:
             return None
-        trecho, id_ = rng.choice(em_blocos)
-        diploma = id_.split(":")[0]
+        quote, id_ = rng.choice(in_blocks)
+        statute = id_.split(":")[0]
         if rng.random() < 0.5:
-            alvo = trocar_artigo(id_, rng.choice(self.indice.artigos(diploma)).split(":")[1])
-            if alvo.split(".")[0] == id_.split(".")[0]:
+            target = replace_article(id_, rng.choice(self.index.articles(statute)).split(":")[1])
+            if target.split(".")[0] == id_.split(".")[0]:
                 return None
-            erro = ErrorType.T3
+            error = ErrorType.T3
         else:
-            outros = [d for d in self._diplomas if d != diploma]
-            if not outros:
+            others = [s for s in self._statutes if s != statute]
+            if not others:
                 return None
-            alvo = f"{rng.choice(outros)}:{id_.split(':', 1)[1]}"
-            erro = ErrorType.T4
-        if not self._alvo_aceitavel(alvo, id_):
+            target = f"{rng.choice(others)}:{id_.split(':', 1)[1]}"
+            error = ErrorType.T4
+        if not self._acceptable_target(target, id_):
             return None
-        cit, genero = self._citar(rng, alvo)
-        return self._caso(
+        cit, gender = self._cite(rng, target)
+        return self._case(
             rng,
-            Transformacao.ARMADILHA_BLOCO,
+            Transformation.TRAP_BLOCK,
             cit,
-            genero,
-            texto_citado=trecho,
-            dispositivo_correto=id_,
-            dispositivo_citado=alvo,
-            estado=CitationState.DIVERGENTE,
-            erros=(erro,),
-            origem=id_,
+            gender,
+            quoted_text=quote,
+            correct_provision=id_,
+            cited_provision=target,
+            state=CitationState.DIVERGENTE,
+            errors=(error,),
+            origin=id_,
         )
 
-    def armadilha_curto(self, rng: random.Random) -> Caso | None:
-        """RN-404: trecho com menos de MIN_PALAVRAS_TEXTO_CITADO palavras não serve para achar
-        outro dispositivo. Citado inexistente → 3d, T2, DIVERGENTE (o trecho é único na base,
-        então um validador que ignorasse o mínimo corrigiria)."""
-        curto = self.min_palavras_texto_citado - 1
-        if curto < 1:
+    def trap_short(self, rng: random.Random) -> Case | None:
+        """RN-404: a quoted text with fewer than MIN_PALAVRAS_TEXTO_CITADO words does not serve
+        to find another provision. Nonexistent cited provision → 3d, T2, DIVERGENTE (the quoted
+        text is unique in the base, so a validator that ignored the minimum would correct)."""
+        short = self.min_quoted_text_words - 1
+        if short < 1:
             return None
-        id_ = rng.choice(self._com_texto)
-        trecho = self.indice.trecho_unico(id_, rng, curto, curto)
-        if trecho is None or len(trecho.split()) != curto:
+        id_ = rng.choice(self._with_text)
+        quote = self.index.unique_quote(id_, rng, short, short)
+        if quote is None or len(quote.split()) != short:
             return None
-        diploma = id_.split(":")[0]
-        numero = self.indice.ultimo_numero_de_artigo(diploma) + rng.randint(1, 60)
-        citado = trocar_artigo(id_, f"art{numero}")
-        cit, genero = self._citar(rng, citado)
-        return self._caso(
+        statute = id_.split(":")[0]
+        number = self.index.last_article_number(statute) + rng.randint(1, 60)
+        cited = replace_article(id_, f"art{number}")
+        cit, gender = self._cite(rng, cited)
+        return self._case(
             rng,
-            Transformacao.ARMADILHA_CURTO,
+            Transformation.TRAP_SHORT,
             cit,
-            genero,
-            texto_citado=trecho,
-            dispositivo_correto=INEXISTENTE,
-            dispositivo_citado=citado,
-            estado=CitationState.DIVERGENTE,
-            erros=(ErrorType.T2,),
-            origem=id_,
+            gender,
+            quoted_text=quote,
+            correct_provision=NONEXISTENT,
+            cited_provision=cited,
+            state=CitationState.DIVERGENTE,
+            errors=(ErrorType.T2,),
+            origin=id_,
         )
 
-    def t5(self, rng: random.Random, pesada: bool) -> Caso | None:
-        """Texto citado alterado (RN-803). Leve → CORRIGIDA (passo 5c, com T6 se o dispositivo
-        tem `alterado_por`); pesada → DIVERGENTE (passo 5d)."""
-        id_ = rng.choice(self._com_texto)
-        trecho = self._trecho(rng, id_)
-        if trecho is None:
+    def t5(self, rng: random.Random, heavy: bool) -> Case | None:
+        """Altered quoted text (RN-803). Light → CORRIGIDA (step 5c, with T6 if the provision
+        has `amended_by`); heavy → DIVERGENTE (step 5d)."""
+        id_ = rng.choice(self._with_text)
+        quote = self._quote(rng, id_)
+        if quote is None:
             return None
-        palavras = trecho.split()
-        alterado = (
-            self._alterar_pesado(rng, palavras) if pesada else self._alterar_leve(rng, palavras)
-        )
-        if alterado is None:
+        words = quote.split()
+        altered = self._alter_heavy(rng, words) if heavy else self._alter_light(rng, words)
+        if altered is None:
             return None
-        forte = normalizar_forte(alterado)
+        strong = strong_normalize(altered)
         if (
-            forte == normalizar_forte(trecho)
-            or self.indice.ocorre(forte)
-            or not trecho_aceitavel(alterado)
+            strong == strong_normalize(quote)
+            or self.index.occurs(strong)
+            or not acceptable_quote(altered)
         ):
             return None
-        cit, genero = self._citar(rng, id_)
-        if pesada:
-            erros: tuple[ErrorType, ...] = (ErrorType.T5,)
-            transf, estado = Transformacao.T5_PESADA, CitationState.DIVERGENTE
+        cit, gender = self._cite(rng, id_)
+        if heavy:
+            errors: tuple[ErrorType, ...] = (ErrorType.T5,)
+            transformation, state = Transformation.T5_HEAVY, CitationState.DIVERGENTE
         else:
-            transf, estado = Transformacao.T5_LEVE, CitationState.CORRIGIDA
-            alterado_por = self.indice.dispositivos[id_].amended_by
-            erros = (ErrorType.T5, ErrorType.T6) if alterado_por else (ErrorType.T5,)
-        return self._caso(
+            transformation, state = Transformation.T5_LIGHT, CitationState.CORRIGIDA
+            amended_by = self.index.provisions[id_].amended_by
+            errors = (ErrorType.T5, ErrorType.T6) if amended_by else (ErrorType.T5,)
+        return self._case(
             rng,
-            transf,
+            transformation,
             cit,
-            genero,
-            texto_citado=alterado,
-            dispositivo_correto=id_,
-            dispositivo_citado=id_,
-            estado=estado,
-            erros=erros,
-            origem=id_,
+            gender,
+            quoted_text=altered,
+            correct_provision=id_,
+            cited_provision=id_,
+            state=state,
+            errors=errors,
+            origin=id_,
         )
 
     @staticmethod
-    def _alterar_leve(rng: random.Random, palavras: list[str]) -> str | None:
-        p = list(palavras)
+    def _alter_light(rng: random.Random, words: list[str]) -> str | None:
+        w = list(words)
         if rng.random() < 0.5:
-            del p[rng.randint(1, len(p) - 2)]
+            del w[rng.randint(1, len(w) - 2)]
         else:
-            i = rng.randint(1, len(p) - 3)
-            if normalizar_forte(p[i]) == normalizar_forte(p[i + 1]):
+            i = rng.randint(1, len(w) - 3)
+            if strong_normalize(w[i]) == strong_normalize(w[i + 1]):
                 return None
-            p[i], p[i + 1] = p[i + 1], p[i]
-        return " ".join(p)
+            w[i], w[i + 1] = w[i + 1], w[i]
+        return " ".join(w)
 
-    def _alterar_pesado(self, rng: random.Random, palavras: list[str]) -> str | None:
-        doador = self.indice.dispositivos[rng.choice(self._com_texto)].text.split()
-        p = list(palavras)
-        k = len(p) // 2 + 1
-        posicoes = rng.sample(range(1, len(p) - 1), k)
-        for i in posicoes:
-            nova = rng.choice(doador).strip(".,;:")
-            if not nova or normalizar_forte(nova) == normalizar_forte(p[i]):
+    def _alter_heavy(self, rng: random.Random, words: list[str]) -> str | None:
+        donor = self.index.provisions[rng.choice(self._with_text)].text.split()
+        w = list(words)
+        k = len(w) // 2 + 1
+        positions = rng.sample(range(1, len(w) - 1), k)
+        for i in positions:
+            new = rng.choice(donor).strip(".,;:")
+            if not new or strong_normalize(new) == strong_normalize(w[i]):
                 return None
-            p[i] = nova
-        return " ".join(p)
+            w[i] = new
+        return " ".join(w)
 
-    def t6(self, rng: random.Random) -> Caso | None:
-        """Dispositivo REVOGADO ou VETADO, sem texto citado → T6, DIVERGENTE (passo 4)."""
-        id_ = rng.choice(self._nao_vigentes)
-        cit, genero = self._citar(rng, id_)
-        return self._caso(
+    def t6(self, rng: random.Random) -> Case | None:
+        """A REVOGADO or VETADO provision, without quoted text → T6, DIVERGENTE (step 4)."""
+        id_ = rng.choice(self._not_in_force)
+        cit, gender = self._cite(rng, id_)
+        return self._case(
             rng,
-            Transformacao.T6,
+            Transformation.T6,
             cit,
-            genero,
-            texto_citado=None,
-            dispositivo_correto=id_,
-            dispositivo_citado=id_,
-            estado=CitationState.DIVERGENTE,
-            erros=(ErrorType.T6,),
-            origem=id_,
+            gender,
+            quoted_text=None,
+            correct_provision=id_,
+            cited_provision=id_,
+            state=CitationState.DIVERGENTE,
+            errors=(ErrorType.T6,),
+            origin=id_,
         )
 
-    def t7(self, rng: random.Random) -> Caso | None:
-        """Inciso escrito como "§ (romano)" ou parágrafo como "inciso (arábico)" → T7, CORRIGIDA
-        (passo 3a). Só quando a leitura errada não existe e a correta é única e vigente."""
-        id_ = rng.choice(self._vigentes)
-        segs = segmentos(id_)
+    def t7(self, rng: random.Random) -> Case | None:
+        """A clause written as "§ (Roman)" or a paragraph as "inciso (Arabic)" → T7, CORRIGIDA
+        (step 3a). Only when the wrong reading does not exist and the right one is unique and in
+        force."""
+        id_ = rng.choice(self._in_force)
+        segs = segments(id_)
         if len(segs) != 2:
             return None
-        filho = segs[1]
-        artigo = id_.split(".")[0]
-        if filho["inc"] is not None and not filho["inc_l"]:
-            errado = f"{artigo}.par{int(filho['inc'])}"
-        elif filho["par"] is not None and not filho["par_l"]:
-            errado = f"{artigo}.inc{int(filho['par'])}"
+        child = segs[1]
+        article = id_.split(".")[0]
+        if child["inc"] is not None and not child["inc_l"]:
+            wrong = f"{article}.par{int(child['inc'])}"
+        elif child["par"] is not None and not child["par_l"]:
+            wrong = f"{article}.inc{int(child['par'])}"
         else:
             return None
-        if errado in self.indice.dispositivos:
+        if wrong in self.index.provisions:
             return None
-        if filho["inc"] == "1" and f"{artigo}.parunico" in self.indice.dispositivos:
-            return None  # "§ I" pode querer dizer o parágrafo único (RN-503: na dúvida, fora)
-        cit = escrever_t7(id_, self._apelido(rng, id_.split(":")[0]))
-        return self._caso(
+        if child["inc"] == "1" and f"{article}.parunico" in self.index.provisions:
+            return None  # "§ I" may mean the sole paragraph (RN-503: when in doubt, leave out)
+        cit = write_t7(id_, self._alias(rng, id_.split(":")[0]))
+        return self._case(
             rng,
-            Transformacao.T7,
+            Transformation.T7,
             cit,
             "m",
-            texto_citado=None,
-            dispositivo_correto=id_,
-            dispositivo_citado=errado,
-            estado=CitationState.CORRIGIDA,
-            erros=(ErrorType.T7,),
-            origem=id_,
+            quoted_text=None,
+            correct_provision=id_,
+            cited_provision=wrong,
+            state=CitationState.CORRIGIDA,
+            errors=(ErrorType.T7,),
+            origin=id_,
         )
 
-    def t9(self, rng: random.Random) -> Caso | None:
-        """Sem diploma e sem outro diploma no parágrafo → T9, DIVERGENTE (passo 1e)."""
-        id_ = rng.choice(self._vigentes)
-        cit, genero = self._citar(rng, id_, com_diploma=False)
-        return self._caso(
+    def t9(self, rng: random.Random) -> Case | None:
+        """No statute and no other statute in the paragraph → T9, DIVERGENTE (step 1e)."""
+        id_ = rng.choice(self._in_force)
+        cit, gender = self._cite(rng, id_, with_statute=False)
+        return self._case(
             rng,
-            Transformacao.T9,
+            Transformation.T9,
             cit,
-            genero,
-            texto_citado=None,
-            dispositivo_correto=id_,
-            dispositivo_citado=id_,
-            estado=CitationState.DIVERGENTE,
-            erros=(ErrorType.T9,),
-            origem=id_,
+            gender,
+            quoted_text=None,
+            correct_provision=id_,
+            cited_provision=id_,
+            state=CitationState.DIVERGENTE,
+            errors=(ErrorType.T9,),
+            origin=id_,
         )
 
-    # --- conjunto -----------------------------------------------------------------------
+    # --- the set --------------------------------------------------------------------------
 
-    def _coletar(
+    def _collect(
         self,
-        transf: Transformacao,
-        quantidade: int,
-        fazer: Callable[[random.Random, int], Caso | None],
-    ) -> list[Caso]:
-        rng = self._rng(transf)
-        casos: list[Caso] = []
-        vistos: set[str] = set()
-        tentativas = 0
-        while len(casos) < quantidade:
-            tentativas += 1
-            if tentativas > TENTATIVAS_POR_CASO * quantidade:
-                raise GeracaoInsuficiente(f"{transf}: {len(casos)} de {quantidade}")
-            caso = fazer(rng, len(casos))
-            if caso is None or caso.texto in vistos:
+        transformation: Transformation,
+        quantity: int,
+        make: Callable[[random.Random, int], Case | None],
+    ) -> list[Case]:
+        rng = self._rng(transformation)
+        cases: list[Case] = []
+        seen: set[str] = set()
+        attempts = 0
+        while len(cases) < quantity:
+            attempts += 1
+            if attempts > ATTEMPTS_PER_CASE * quantity:
+                raise InsufficientGeneration(f"{transformation}: {len(cases)} of {quantity}")
+            case = make(rng, len(cases))
+            if case is None or case.text in seen:
                 continue
-            vistos.add(caso.texto)
-            numero = len(casos) + 1
-            casos.append(_com_id(caso, f"inj-{transf.lower()}-{numero:03d}"))
-        return casos
+            seen.add(case.text)
+            number = len(cases) + 1
+            cases.append(_with_id(case, f"inj-{transformation.lower()}-{number:03d}"))
+        return cases
 
-    def gerar(self, por_tipo: int) -> list[Caso]:
-        """RN-802: `por_tipo` casos para cada tipo e o mesmo total de citações corretas."""
-        pesadas = por_tipo // 4
-        erradas = [
-            self._coletar(Transformacao.T1, por_tipo, lambda r, _: self.t1(r)),
-            self._coletar(Transformacao.T2, por_tipo, lambda r, _: self.t2(r)),
-            self._coletar(Transformacao.T3, por_tipo, lambda r, _: self.t3(r)),
-            self._coletar(Transformacao.T4, por_tipo, lambda r, _: self.t4(r)),
-            self._coletar(
-                Transformacao.T5_LEVE, por_tipo - pesadas, lambda r, _: self.t5(r, False)
-            ),
-            self._coletar(Transformacao.T5_PESADA, pesadas, lambda r, _: self.t5(r, True)),
-            self._coletar(Transformacao.T6, por_tipo, lambda r, _: self.t6(r)),
-            self._coletar(Transformacao.T7, por_tipo, lambda r, _: self.t7(r)),
-            self._coletar(Transformacao.T9, por_tipo, lambda r, _: self.t9(r)),
+    def generate(self, per_type: int) -> list[Case]:
+        """RN-802: `per_type` cases for each type and the same total of correct citations."""
+        T = Transformation
+        heavy = per_type // 4
+        wrong = [
+            self._collect(T.T1, per_type, lambda r, _: self.t1(r)),
+            self._collect(T.T2, per_type, lambda r, _: self.t2(r)),
+            self._collect(T.T3, per_type, lambda r, _: self.t3(r)),
+            self._collect(T.T4, per_type, lambda r, _: self.t4(r)),
+            self._collect(T.T5_LIGHT, per_type - heavy, lambda r, _: self.t5(r, False)),
+            self._collect(T.T5_HEAVY, heavy, lambda r, _: self.t5(r, True)),
+            self._collect(T.T6, per_type, lambda r, _: self.t6(r)),
+            self._collect(T.T7, per_type, lambda r, _: self.t7(r)),
+            self._collect(T.T9, per_type, lambda r, _: self.t9(r)),
         ]
-        erradas += [
-            self._coletar(
-                Transformacao.ARMADILHA_AMBIGUO, por_tipo, lambda r, _: self.armadilha_ambiguo(r)
-            ),
-            self._coletar(
-                Transformacao.ARMADILHA_BLOCO, por_tipo, lambda r, _: self.armadilha_bloco(r)
-            ),
-            self._coletar(
-                Transformacao.ARMADILHA_CURTO, por_tipo, lambda r, _: self.armadilha_curto(r)
-            ),
+        wrong += [
+            self._collect(T.TRAP_AMBIGUOUS, per_type, lambda r, _: self.trap_ambiguous(r)),
+            self._collect(T.TRAP_BLOCK, per_type, lambda r, _: self.trap_block(r)),
+            self._collect(T.TRAP_SHORT, per_type, lambda r, _: self.trap_short(r)),
         ]
-        total_erradas = sum(len(g) for g in erradas)
-        outras_corretas = [
-            self._coletar(Transformacao.FORA_DA_BASE, por_tipo, lambda r, _: self.fora_da_base(r)),
-            self._coletar(
-                Transformacao.CORRETA_TRECHO_REPETIDO,
-                por_tipo,
-                lambda r, _: self.correta_trecho_repetido(r),
+        total_wrong = sum(len(g) for g in wrong)
+        other_correct = [
+            self._collect(T.FORA_DA_BASE, per_type, lambda r, _: self.out_of_base(r)),
+            self._collect(
+                T.CORRECT_REPEATED_QUOTE, per_type, lambda r, _: self.correct_repeated_quote(r)
             ),
         ]
-        restantes = total_erradas - sum(len(g) for g in outras_corretas)
-        corretas = self._coletar(
-            Transformacao.CORRETA, restantes, lambda r, n: self.correta(r, n % 3)
-        )
-        return [c for grupo in [corretas, *outras_corretas, *erradas] for c in grupo]
+        remaining = total_wrong - sum(len(g) for g in other_correct)
+        correct = self._collect(T.CORRECT, remaining, lambda r, n: self.correct(r, n % 3))
+        return [c for group in [correct, *other_correct, *wrong] for c in group]
 
 
-def _com_id(caso: Caso, id_: str) -> Caso:
-    return Caso(
+def _with_id(case: Case, id_: str) -> Case:
+    return Case(
         id=id_,
-        fonte=caso.fonte,
-        texto=caso.texto,
-        citacoes=caso.citacoes,
-        transformacao=caso.transformacao,
-        origem=caso.origem,
-        evidencia=caso.evidencia,
+        source=case.source,
+        text=case.text,
+        citations=case.citations,
+        transformation=case.transformation,
+        origin=case.origin,
+        evidence=case.evidence,
     )
 
 
-__all__ = ["GeracaoInsuficiente", "Gerador", "leis_fora_da_base"]
+__all__ = ["Generator", "InsufficientGeneration", "laws_outside_base"]

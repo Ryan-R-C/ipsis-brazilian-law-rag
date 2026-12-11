@@ -1,11 +1,11 @@
-"""Rodada de avaliação (RN-804, RN-805, RN-808).
+"""Evaluation run (RN-804, RN-805, RN-808).
 
-Lê o conjunto de teste, extrai (só regras), normaliza e valida cada caso, e grava:
-- `avaliacao/relatorios/<data>.md`: relatório legível;
-- `avaliacao/relatorios/resumo.json`: métricas determinísticas (sem latência), comparadas no CI.
+Reads the test set, extracts (rules only), normalizes and validates each case, and writes:
+- `evaluation/relatorios/<date>.md`: the readable report (in Portuguese, like the README);
+- `evaluation/relatorios/resumo.json`: deterministic metrics (no latency), compared in CI.
 
-Com `--comparar-com <resumo.json>`, termina com código 1 se a contagem de correções indevidas
-subir em relação à referência (RN-808).
+With `--comparar-com <resumo.json>`, it exits with code 1 if the wrongful-correction count goes
+up against the reference (RN-808).
 
     uv run python -m evaluation.run
     uv run python -m evaluation.run --comparar-com /tmp/resumo_main.json --sem-gravar
@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from evaluation.model import Caso, CitacaoOuro, ler_casos
+from evaluation.model import Case, GoldCitation, read_cases
 from ipsis.assembly import build_index, build_validator
 from ipsis.base.lexml import LexmlNormLookup, LexmlResolver, StoredLookup
 from ipsis.clock import today_in_brazil
@@ -30,13 +30,13 @@ from ipsis.domain import CitationState, ErrorType, ValidationResult
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 
-RAIZ = Path(__file__).resolve().parents[2]
-DIR_BASE = RAIZ / "dados" / "base"
-DIR_AVALIACAO = Path(__file__).resolve().parent
-CASOS = DIR_AVALIACAO / "dados" / "injetados.jsonl"
-CONSULTAS = DIR_AVALIACAO / "dados" / "consultas_lexml.json"
-DIR_RELATORIOS = DIR_AVALIACAO / "relatorios"
-TIPOS = (
+ROOT = Path(__file__).resolve().parents[2]
+BASE_DIR = ROOT / "dados" / "base"
+EVALUATION_DIR = Path(__file__).resolve().parent
+CASES = EVALUATION_DIR / "dados" / "injetados.jsonl"
+LOOKUPS = EVALUATION_DIR / "dados" / "consultas_lexml.json"
+REPORTS_DIR = EVALUATION_DIR / "relatorios"
+TYPES = (
     ErrorType.T1,
     ErrorType.T2,
     ErrorType.T3,
@@ -50,139 +50,140 @@ CORRIGIDA = CitationState.CORRIGIDA
 
 
 @dataclass(slots=True)
-class Contagens:
-    """Acumuladores da rodada."""
+class Counts:
+    """The run's accumulators."""
 
-    citacoes_ouro: int = 0
-    extraidas_do_ouro: int = 0
-    extras: int = 0  # citações extraídas que não estão no ouro
-    extras_corrigidas: int = 0
-    estado_certo: int = 0
-    confusao: Counter[tuple[str, str]] = field(default_factory=Counter)
-    por_tipo: dict[str, Counter[str]] = field(default_factory=dict)  # vp, fp, fn
-    corrigidas: int = 0
-    corrigidas_esperadas: int = 0
-    corretas: int = 0  # CORRIGIDA para o alvo do ouro, onde o ouro é CORRIGIDA
-    indevidas_em_correta: int = 0
-    indevidas_alvo_errado: int = 0
-    corrigida_onde_ouro_divergente: int = 0
-    por_transformacao: dict[str, Counter[bool]] = field(default_factory=dict)
-    falhas: list[str] = field(default_factory=list)
-    latencias_ms: list[float] = field(default_factory=list)
+    gold_citations: int = 0
+    extracted_from_gold: int = 0
+    extras: int = 0  # extracted citations that are not in the gold set
+    extras_corrected: int = 0
+    right_state: int = 0
+    confusion: Counter[tuple[str, str]] = field(default_factory=Counter)
+    by_type: dict[str, Counter[str]] = field(default_factory=dict)  # vp, fp, fn
+    corrected: int = 0
+    expected_corrections: int = 0
+    right_corrections: int = 0  # CORRIGIDA to the gold target, where the gold is CORRIGIDA
+    wrongful_in_correct: int = 0
+    wrongful_wrong_target: int = 0
+    corrected_where_gold_divergent: int = 0
+    by_transformation: dict[str, Counter[bool]] = field(default_factory=dict)
+    failures: list[str] = field(default_factory=list)
+    latencies_ms: list[float] = field(default_factory=list)
 
 
-def _alvo(r: ValidationResult) -> str | None:
+def _target(r: ValidationResult) -> str | None:
     return r.correction.provision_id if r.correction else r.provision_id
 
 
-def _comparar(ouro: CitacaoOuro, r: ValidationResult | None, k: Contagens) -> bool:
-    previstos = set(r.errors) if r else set()
-    for t in TIPOS:
-        c = k.por_tipo.setdefault(t.value, Counter())
-        esperado = t in ouro.erros
-        if esperado and t in previstos:
+def _compare(gold: GoldCitation, r: ValidationResult | None, k: Counts) -> bool:
+    predicted = set(r.errors) if r else set()
+    for t in TYPES:
+        c = k.by_type.setdefault(t.value, Counter())
+        expected = t in gold.errors
+        if expected and t in predicted:
             c["vp"] += 1
-        elif esperado:
+        elif expected:
             c["fn"] += 1
-        elif t in previstos:
+        elif t in predicted:
             c["fp"] += 1
-    estado = r.state.value if r else "NAO_EXTRAIDA"
-    k.confusao[(ouro.estado.value, estado)] += 1
-    if ouro.estado is CORRIGIDA:
-        k.corrigidas_esperadas += 1
-    certo = r is not None and r.state is ouro.estado and set(r.errors) == set(ouro.erros)
+    state = r.state.value if r else "NAO_EXTRAIDA"
+    k.confusion[(gold.state.value, state)] += 1
+    if gold.state is CORRIGIDA:
+        k.expected_corrections += 1
+    right = r is not None and r.state is gold.state and set(r.errors) == set(gold.errors)
     if r is not None and r.state is CORRIGIDA:
-        k.corrigidas += 1
-        alvo = _alvo(r)
-        if not ouro.erros:
-            k.indevidas_em_correta += 1
-        elif alvo != ouro.dispositivo_correto:
-            k.indevidas_alvo_errado += 1
-        elif ouro.estado is CORRIGIDA:
-            k.corretas += 1
-        if ouro.estado is CitationState.DIVERGENTE:
-            k.corrigida_onde_ouro_divergente += 1
-        certo = certo and alvo == ouro.dispositivo_correto
-    return certo
+        k.corrected += 1
+        target = _target(r)
+        if not gold.errors:
+            k.wrongful_in_correct += 1
+        elif target != gold.correct_provision:
+            k.wrongful_wrong_target += 1
+        elif gold.state is CORRIGIDA:
+            k.right_corrections += 1
+        if gold.state is CitationState.DIVERGENTE:
+            k.corrected_where_gold_divergent += 1
+        right = right and target == gold.correct_provision
+    return right
 
 
-def avaliar(casos: list[Caso], validador: Validator) -> Contagens:
-    """RN-804: compara o resultado de cada citação com o rótulo-ouro."""
-    k = Contagens()
-    for caso in casos:
-        inicio = time.perf_counter()
-        resultados = validador.validate_text(caso.texto)
-        k.latencias_ms.append((time.perf_counter() - inicio) * 1000)
-        por_posicao = {(r.citation.start, r.citation.end): r for r in resultados}
-        posicoes_ouro = {(o.inicio, o.fim) for o in caso.citacoes}
-        for extraida in resultados:
-            if (extraida.citation.start, extraida.citation.end) not in posicoes_ouro:
+def evaluate(cases: list[Case], validator: Validator) -> Counts:
+    """RN-804: compares each citation's result with the gold label."""
+    k = Counts()
+    for case in cases:
+        start = time.perf_counter()
+        results = validator.validate_text(case.text)
+        k.latencies_ms.append((time.perf_counter() - start) * 1000)
+        by_position = {(r.citation.start, r.citation.end): r for r in results}
+        gold_positions = {(g.start, g.end) for g in case.citations}
+        for extracted in results:
+            if (extracted.citation.start, extracted.citation.end) not in gold_positions:
                 k.extras += 1
-                k.extras_corrigidas += extraida.state is CORRIGIDA
-        caso_certo = True
-        for ouro in caso.citacoes:
-            k.citacoes_ouro += 1
-            r = por_posicao.get((ouro.inicio, ouro.fim))
-            k.extraidas_do_ouro += r is not None
-            certo = _comparar(ouro, r, k)
-            k.estado_certo += certo
-            caso_certo = caso_certo and certo
-        chave = caso.transformacao.value if caso.transformacao else caso.fonte.value
-        k.por_transformacao.setdefault(chave, Counter())[caso_certo] += 1
-        if not caso_certo:
-            k.falhas.append(caso.id)
+                k.extras_corrected += extracted.state is CORRIGIDA
+        case_right = True
+        for gold in case.citations:
+            k.gold_citations += 1
+            r = by_position.get((gold.start, gold.end))
+            k.extracted_from_gold += r is not None
+            right = _compare(gold, r, k)
+            k.right_state += right
+            case_right = case_right and right
+        key = case.transformation.value if case.transformation else case.source.value
+        k.by_transformation.setdefault(key, Counter())[case_right] += 1
+        if not case_right:
+            k.failures.append(case.id)
     return k
 
 
-def _razao(a: int, b: int) -> float | None:
+def _ratio(a: int, b: int) -> float | None:
     return round(a / b, 4) if b else None
 
 
-def resumo(k: Contagens, config: Config) -> dict[str, Any]:
-    """Métricas determinísticas da rodada (RN-804), sem latência."""
-    indevidas = k.indevidas_em_correta + k.indevidas_alvo_errado + k.extras_corrigidas
-    deteccao = {
+def summary(k: Counts, config: Config) -> dict[str, Any]:
+    """The run's deterministic metrics (RN-804), without latency. The keys are those of
+    `resumo.json`, compared in CI."""
+    wrongful = k.wrongful_in_correct + k.wrongful_wrong_target + k.extras_corrected
+    detection = {
         t: {
-            "precisao": _razao(c["vp"], c["vp"] + c["fp"]),
-            "recall": _razao(c["vp"], c["vp"] + c["fn"]),
+            "precisao": _ratio(c["vp"], c["vp"] + c["fp"]),
+            "recall": _ratio(c["vp"], c["vp"] + c["fn"]),
             "vp": c["vp"],
             "fp": c["fp"],
             "fn": c["fn"],
         }
-        for t, c in sorted(k.por_tipo.items())
+        for t, c in sorted(k.by_type.items())
     }
     return {
-        "citacoes_ouro": k.citacoes_ouro,
-        "recall_extracao": _razao(k.extraidas_do_ouro, k.citacoes_ouro),
+        "citacoes_ouro": k.gold_citations,
+        "recall_extracao": _ratio(k.extracted_from_gold, k.gold_citations),
         "citacoes_extras": k.extras,
-        "estado_certo": k.estado_certo,
-        "acuracia_estado": _razao(k.estado_certo, k.citacoes_ouro),
-        "deteccao": deteccao,
+        "estado_certo": k.right_state,
+        "acuracia_estado": _ratio(k.right_state, k.gold_citations),
+        "deteccao": detection,
         "correcoes": {
-            "total": k.corrigidas,
-            "esperadas": k.corrigidas_esperadas,
-            "corretas": k.corretas,
-            "taxa_acerto": _razao(k.corretas, k.corrigidas_esperadas),
-            "precisao": _razao(k.corretas, k.corrigidas),
+            "total": k.corrected,
+            "esperadas": k.expected_corrections,
+            "corretas": k.right_corrections,
+            "taxa_acerto": _ratio(k.right_corrections, k.expected_corrections),
+            "precisao": _ratio(k.right_corrections, k.corrected),
         },
         "correcoes_indevidas": {
-            "contagem": indevidas,
-            "taxa": _razao(indevidas, k.corrigidas) if k.corrigidas else 0.0,
-            "em_citacao_correta": k.indevidas_em_correta,
-            "alvo_diferente_do_ouro": k.indevidas_alvo_errado,
-            "em_citacao_fora_do_ouro": k.extras_corrigidas,
+            "contagem": wrongful,
+            "taxa": _ratio(wrongful, k.corrected) if k.corrected else 0.0,
+            "em_citacao_correta": k.wrongful_in_correct,
+            "alvo_diferente_do_ouro": k.wrongful_wrong_target,
+            "em_citacao_fora_do_ouro": k.extras_corrected,
             "limite_rn805": config.wrongful_correction_limit,
         },
-        "corrigida_onde_ouro_e_divergente": k.corrigida_onde_ouro_divergente,
-        # RN-808: o portão do CI soma as indevidas da RN-804 e as CORRIGIDA onde o ouro é
-        # DIVERGENTE, que a fórmula da RN-804 não vê quando o alvo coincide com o ouro.
-        "portao_rn808": indevidas + k.corrigida_onde_ouro_divergente,
+        "corrigida_onde_ouro_e_divergente": k.corrected_where_gold_divergent,
+        # RN-808: the CI gate adds RN-804's wrongful corrections and the CORRIGIDA where the gold
+        # is DIVERGENTE, which RN-804's formula misses when the target matches the gold.
+        "portao_rn808": wrongful + k.corrected_where_gold_divergent,
         "por_transformacao": {
             t: {"casos": c[True] + c[False], "certos": c[True]}
-            for t, c in sorted(k.por_transformacao.items())
+            for t, c in sorted(k.by_transformation.items())
         },
         "custo_por_resposta_usd": 0.0,
-        "casos_errados": k.falhas,
+        "casos_errados": k.failures,
     }
 
 
@@ -190,16 +191,17 @@ def _pct(x: float | None) -> str:
     return "—" if x is None else f"{x * 100:.1f}%"
 
 
-def relatorio_md(r: dict[str, Any], k: Contagens, data: str, casos: Path) -> str:
-    lat = sorted(k.latencias_ms)
+def report_md(r: dict[str, Any], k: Counts, date: str, cases: Path) -> str:
+    """The readable report. Its text is project documentation, in Portuguese like the README."""
+    lat = sorted(k.latencies_ms)
     p50 = statistics.median(lat) if lat else 0.0
     p95 = lat[min(len(lat) - 1, int(0.95 * len(lat)))] if lat else 0.0
-    ind = r["correcoes_indevidas"]
-    cor = r["correcoes"]
-    linhas = [
-        f"# Avaliação — {data}",
+    wrongful = r["correcoes_indevidas"]
+    corrections = r["correcoes"]
+    lines = [
+        f"# Avaliação — {date}",
         "",
-        f"Conjunto: `{casos.relative_to(RAIZ) if casos.is_relative_to(RAIZ) else casos}`, "
+        f"Conjunto: `{cases.relative_to(ROOT) if cases.is_relative_to(ROOT) else cases}`, "
         f"{r['citacoes_ouro']} citações. Extração só por regras; sem LLM.",
         "",
         "## Resumo (RN-804)",
@@ -209,11 +211,11 @@ def relatorio_md(r: dict[str, Any], k: Contagens, data: str, casos: Path) -> str
         f"| Recall da extração | {_pct(r['recall_extracao'])} |",
         f"| Estado e erros iguais ao ouro | {_pct(r['acuracia_estado'])} "
         f"({r['estado_certo']}/{r['citacoes_ouro']}) |",
-        f"| Correções feitas | {cor['total']} |",
-        f"| Taxa de acerto das correções | {_pct(cor['taxa_acerto'])} "
-        f"({cor['corretas']}/{cor['esperadas']}) |",
-        f"| **Correções indevidas** | **{ind['contagem']}** (taxa {_pct(ind['taxa'])}; "
-        f"limite RN-805: {_pct(ind['limite_rn805'])}) |",
+        f"| Correções feitas | {corrections['total']} |",
+        f"| Taxa de acerto das correções | {_pct(corrections['taxa_acerto'])} "
+        f"({corrections['corretas']}/{corrections['esperadas']}) |",
+        f"| **Correções indevidas** | **{wrongful['contagem']}** "
+        f"(taxa {_pct(wrongful['taxa'])}; limite RN-805: {_pct(wrongful['limite_rn805'])}) |",
         f"| CORRIGIDA onde o ouro é DIVERGENTE | {r['corrigida_onde_ouro_e_divergente']} |",
         f"| Citações extraídas fora do ouro | {r['citacoes_extras']} |",
         f"| Latência por caso (p50 / p95) | {p50:.1f} ms / {p95:.1f} ms |",
@@ -225,21 +227,21 @@ def relatorio_md(r: dict[str, Any], k: Contagens, data: str, casos: Path) -> str
         "| --- | --- | --- | --- | --- | --- |",
     ]
     for t, d in r["deteccao"].items():
-        linhas.append(
+        lines.append(
             f"| {t} | {_pct(d['precisao'])} | {_pct(d['recall'])} "
             f"| {d['vp']} | {d['fp']} | {d['fn']} |"
         )
-    linhas += ["", "## Por transformação", "", "| Transformação | Certos |", "| --- | --- |"]
+    lines += ["", "## Por transformação", "", "| Transformação | Certos |", "| --- | --- |"]
     for t, d in r["por_transformacao"].items():
-        linhas.append(f"| {t} | {d['certos']}/{d['casos']} |")
-    linhas += ["", "## Estado esperado × obtido", "", "| Ouro | Obtido | Citações |"]
-    linhas.append("| --- | --- | --- |")
-    for (o, p), n in sorted(k.confusao.items()):
-        linhas.append(f"| {o} | {p} | {n} |")
+        lines.append(f"| {t} | {d['certos']}/{d['casos']} |")
+    lines += ["", "## Estado esperado × obtido", "", "| Ouro | Obtido | Citações |"]
+    lines.append("| --- | --- | --- |")
+    for (expected, obtained), n in sorted(k.confusion.items()):
+        lines.append(f"| {expected} | {obtained} | {n} |")
     if r["casos_errados"]:
-        linhas += ["", "## Casos com resultado diferente do ouro", ""]
-        linhas += [f"- `{c}`" for c in r["casos_errados"]]
-    linhas += [
+        lines += ["", "## Casos com resultado diferente do ouro", ""]
+        lines += [f"- `{c}`" for c in r["casos_errados"]]
+    lines += [
         "",
         "Correção indevida (RN-804) = CORRIGIDA em citação correta + CORRIGIDA para alvo "
         "diferente do ouro; aqui também conta CORRIGIDA em citação extraída fora do ouro.",
@@ -249,59 +251,67 @@ def relatorio_md(r: dict[str, Any], k: Contagens, data: str, casos: Path) -> str
         "desempenho em respostas reais de LLMs, que dependem de rotulagem humana (RN-802).",
         "",
     ]
-    return "\n".join(linhas)
+    return "\n".join(lines)
 
 
-def montar_validador(
-    *, rede: bool = False, config: Config | None = None, indice: BaseIndex | None = None
+def make_validator(
+    *, network: bool = False, config: Config | None = None, index: BaseIndex | None = None
 ) -> Validator:
-    """The validator over the versioned base, with the stored LexML answers (RN-806). `indice`
+    """The validator over the versioned base, with the stored LexML answers (RN-806). `index`
     reuses an index already built from `dados/base/` (the tests share one)."""
-    guardada = StoredLookup(CONSULTAS, LexmlResolver() if rede else None)
-    return build_validator(indice or build_index(DIR_BASE), LexmlNormLookup(guardada), config)
+    stored = StoredLookup(LOOKUPS, LexmlResolver() if network else None)
+    return build_validator(index or build_index(BASE_DIR), LexmlNormLookup(stored), config)
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--casos", type=Path, default=CASOS)
-    p.add_argument("--saida", type=Path, default=DIR_RELATORIOS)
-    p.add_argument("--comparar-com", type=Path, help="resumo.json de referência (RN-808)")
-    p.add_argument("--sem-gravar", action="store_true", help="não grava relatório nem resumo")
-    p.add_argument("--rede", action="store_true", help="consulta o LexML para o que faltar")
+    p.add_argument("--casos", dest="cases", type=Path, default=CASES, help="test set (JSONL)")
+    p.add_argument(
+        "--saida", dest="output", type=Path, default=REPORTS_DIR, help="report directory"
+    )
+    p.add_argument(
+        "--comparar-com", dest="compare_with", type=Path, help="reference resumo.json (RN-808)"
+    )
+    p.add_argument(
+        "--sem-gravar", dest="no_write", action="store_true", help="write no report or summary"
+    )
+    p.add_argument(
+        "--rede", dest="network", action="store_true", help="query LexML for what is missing"
+    )
     a = p.parse_args(argv)
 
     config = load_config()
-    validador = montar_validador(rede=a.rede, config=config)
-    casos = ler_casos(a.casos)
-    k = avaliar(casos, validador)
-    r = resumo(k, config)
-    data = today_in_brazil().isoformat()
-    if not a.sem_gravar:
-        a.saida.mkdir(parents=True, exist_ok=True)
-        (a.saida / f"{data}.md").write_text(relatorio_md(r, k, data, a.casos), encoding="utf-8")
-        (a.saida / "resumo.json").write_text(
+    validator = make_validator(network=a.network, config=config)
+    cases = read_cases(a.cases)
+    k = evaluate(cases, validator)
+    r = summary(k, config)
+    date = today_in_brazil().isoformat()
+    if not a.no_write:
+        a.output.mkdir(parents=True, exist_ok=True)
+        (a.output / f"{date}.md").write_text(report_md(r, k, date, a.cases), encoding="utf-8")
+        (a.output / "resumo.json").write_text(
             json.dumps(r, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
-    ind = r["correcoes_indevidas"]["contagem"]
-    portao = r["portao_rn808"]
+    wrongful = r["correcoes_indevidas"]["contagem"]
+    gate = r["portao_rn808"]
     print(
-        f"citações: {r['citacoes_ouro']} · recall da extração: {_pct(r['recall_extracao'])} · "
-        f"estado certo: {_pct(r['acuracia_estado'])} · correções: {r['correcoes']['total']} · "
-        f"indevidas: {ind} · CORRIGIDA onde o ouro é DIVERGENTE: "
+        f"citations: {r['citacoes_ouro']} · extraction recall: {_pct(r['recall_extracao'])} · "
+        f"right state: {_pct(r['acuracia_estado'])} · corrections: {r['correcoes']['total']} · "
+        f"wrongful: {wrongful} · CORRIGIDA where the gold is DIVERGENTE: "
         f"{r['corrigida_onde_ouro_e_divergente']}"
     )
-    if a.comparar_com is not None:
-        if not a.comparar_com.exists():
-            print(f"referência {a.comparar_com} não existe; nada a comparar")
+    if a.compare_with is not None:
+        if not a.compare_with.exists():
+            print(f"reference {a.compare_with} does not exist; nothing to compare")
             return 0
-        ref = json.loads(a.comparar_com.read_text(encoding="utf-8"))
-        anterior = (
+        ref = json.loads(a.compare_with.read_text(encoding="utf-8"))
+        previous = (
             ref["portao_rn808"] if "portao_rn808" in ref else ref["correcoes_indevidas"]["contagem"]
         )
-        if portao > anterior:
-            print(f"FALHA (RN-808): correções indevidas subiram de {anterior} para {portao}")
+        if gate > previous:
+            print(f"FAILURE (RN-808): wrongful corrections went up from {previous} to {gate}")
             return 1
-        print(f"correções indevidas (portão RN-808): {portao} (referência: {anterior})")
+        print(f"wrongful corrections (RN-808 gate): {gate} (reference: {previous})")
     return 0
 
 

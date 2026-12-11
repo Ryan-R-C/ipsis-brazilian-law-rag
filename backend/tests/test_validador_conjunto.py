@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from evaluation.model import Caso, ler_casos
-from evaluation.run import CASOS, avaliar, main, montar_validador, resumo
+from evaluation.model import Case, read_cases
+from evaluation.run import CASES, evaluate, main, make_validator, summary
 from ipsis.base.ids import canonical_id
 from ipsis.citations.extraction import extract_by_rule
 from ipsis.citations.normalization import normalize_citation
@@ -20,12 +20,12 @@ from ipsis.validator.validation import Validator
 
 @pytest.fixture(scope="module")
 def validador(indice_base: BaseIndex) -> Validator:
-    return montar_validador(config=Config(), indice=indice_base)
+    return make_validator(config=Config(), index=indice_base)
 
 
 @pytest.fixture(scope="module")
-def casos() -> list[Caso]:
-    return ler_casos(CASOS)
+def casos() -> list[Case]:
+    return read_cases(CASES)
 
 
 def test_rn502_novo_da_correcao_volta_ao_mesmo_id(validador: Validator) -> None:
@@ -53,15 +53,15 @@ def test_rn503_correcao_em_item_de_lista_vira_divergente(validador: Validator) -
         assert r.explanation.startswith(prefixo)
 
 
-def test_rn804_conjunto_injetado_igual_ao_ouro(validador: Validator, casos: list[Caso]) -> None:
-    r = resumo(avaliar(casos, validador), Config())
+def test_rn804_conjunto_injetado_igual_ao_ouro(validador: Validator, casos: list[Case]) -> None:
+    r = summary(evaluate(casos, validador), Config())
     assert r["casos_errados"] == []
     assert r["recall_extracao"] == 1.0
     assert r["correcoes"]["corretas"] == r["correcoes"]["esperadas"] > 0
 
 
-def test_rn805_sem_correcao_indevida(validador: Validator, casos: list[Caso]) -> None:
-    r = resumo(avaliar(casos, validador), Config())
+def test_rn805_sem_correcao_indevida(validador: Validator, casos: list[Case]) -> None:
+    r = summary(evaluate(casos, validador), Config())
     assert r["correcoes_indevidas"]["contagem"] == 0
     assert r["correcoes_indevidas"]["taxa"] <= Config().wrongful_correction_limit
     assert r["corrigida_onde_ouro_e_divergente"] == 0

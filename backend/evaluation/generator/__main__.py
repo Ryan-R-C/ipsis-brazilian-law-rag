@@ -1,53 +1,61 @@
-"""Gera o conjunto de erros injetados (RN-803) a partir da base.
+"""Generates the injected-error set (RN-803) from the base.
 
-uv run python -m evaluation.generator              # consulta o LexML só para o que falta
-uv run python -m evaluation.generator --sem-rede   # usa só as consultas guardadas
+uv run python -m evaluation.generator              # looks up in LexML only what is missing
+uv run python -m evaluation.generator --sem-rede   # uses only the stored lookups
 """
 
 import argparse
 import sys
 from pathlib import Path
 
-from evaluation.composition import problemas_de_composicao, problemas_de_rotulo
-from evaluation.generator.passages import IndiceBase
-from evaluation.generator.transformations import Gerador
-from evaluation.model import Caso, gravar_casos
+from evaluation.composition import composition_problems, label_problems
+from evaluation.generator.passages import GeneratorIndex
+from evaluation.generator.transformations import Generator
+from evaluation.model import Case, write_cases
 from ipsis.base.lexml import LexmlResolver, StoredLookup
 from ipsis.config import load_config
 
-RAIZ = Path(__file__).resolve().parents[3]
-DIR_BASE = RAIZ / "dados" / "base"
-DIR_DADOS = RAIZ / "backend" / "evaluation" / "dados"
-ARQ_CASOS = DIR_DADOS / "injetados.jsonl"
-ARQ_CONSULTAS = DIR_DADOS / "consultas_lexml.json"
-SEMENTE = "ipsis-etapa-3"
+ROOT = Path(__file__).resolve().parents[3]
+BASE_DIR = ROOT / "dados" / "base"
+DATA_DIR = ROOT / "backend" / "evaluation" / "dados"
+CASES_FILE = DATA_DIR / "injetados.jsonl"
+LOOKUPS_FILE = DATA_DIR / "consultas_lexml.json"
+SEED = "ipsis-etapa-3"  # data: changing it changes the whole set
 
 
-def gerar(
-    por_tipo: int, *, sem_rede: bool, semente: str = SEMENTE
-) -> tuple[list[Caso], StoredLookup, Gerador]:
-    consulta = StoredLookup(ARQ_CONSULTAS, None if sem_rede else LexmlResolver())
-    minimo = load_config().min_quoted_text_words
-    gerador = Gerador(IndiceBase.carregar(DIR_BASE), consulta, semente, minimo)
-    return gerador.gerar(por_tipo), consulta, gerador
+def generate(
+    per_type: int, *, offline: bool, seed: str = SEED
+) -> tuple[list[Case], StoredLookup, Generator]:
+    lookup = StoredLookup(LOOKUPS_FILE, None if offline else LexmlResolver())
+    minimum = load_config().min_quoted_text_words
+    generator = Generator(GeneratorIndex.load(BASE_DIR), lookup, seed, minimum)
+    return generator.generate(per_type), lookup, generator
 
 
 def main(argv: list[str] | None = None) -> int:
     config = load_config()
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--por-tipo", type=int, default=config.min_cases_per_type)
-    p.add_argument("--sem-rede", action="store_true")
+    p.add_argument(
+        "--por-tipo",
+        dest="per_type",
+        type=int,
+        default=config.min_cases_per_type,
+        help="cases per error type (RN-802)",
+    )
+    p.add_argument(
+        "--sem-rede", dest="offline", action="store_true", help="only the stored LexML lookups"
+    )
     args = p.parse_args(argv)
 
-    casos, consulta, gerador = gerar(args.por_tipo, sem_rede=args.sem_rede)
-    problemas = problemas_de_composicao(casos, config.min_cases_per_type)
-    problemas += [p for c in casos for p in problemas_de_rotulo(c)]
-    if problemas:
-        print("\n".join(problemas), file=sys.stderr)
+    cases, lookup, generator = generate(args.per_type, offline=args.offline)
+    problems = composition_problems(cases, config.min_cases_per_type)
+    problems += [p for c in cases for p in label_problems(c)]
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
         return 1
-    gravar_casos(ARQ_CASOS, casos)
-    consulta.save(gerador.urns_consultadas)
-    print(f"{len(casos)} casos em {ARQ_CASOS} ({consulta.new} consultas novas ao LexML)")
+    write_cases(CASES_FILE, cases)
+    lookup.save(generator.queried_urns)
+    print(f"{len(cases)} cases in {CASES_FILE} ({lookup.new} new LexML lookups)")
     return 0
 
 

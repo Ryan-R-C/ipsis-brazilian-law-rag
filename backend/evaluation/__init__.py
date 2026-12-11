@@ -1,1 +1,1 @@
-"""Avaliação do Ipsis (RN seção 11)."""
+"""Ipsis evaluation (RN section 11)."""

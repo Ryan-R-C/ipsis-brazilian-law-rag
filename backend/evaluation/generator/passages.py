@@ -1,9 +1,9 @@
-"""Índice da base para o gerador: árvore, texto integral e escolha de trecho citado único.
+"""Base index for the generator: the tree, the full text and the choice of a unique quoted text.
 
-A unicidade usa uma normalização mais agressiva que a da RN-404 (sem acentos e sem nenhuma
-pontuação), sobre o texto integral em ordem da base. Como apagar caracteres preserva a relação
-"é trecho contínuo de", um trecho que aparece uma só vez aqui também aparece uma só vez pela
-RN-404, e o rótulo-ouro não depende de detalhes da normalização do validador.
+Uniqueness uses a normalization more aggressive than RN-404's (no accents and no punctuation at
+all), over the full text in base order. Since deleting characters preserves the relation "is a
+contiguous span of", a quoted text that appears only once here also appears only once under
+RN-404, and the gold label does not depend on details of the validator's normalization.
 """
 
 import random
@@ -17,13 +17,14 @@ from ipsis.base.aliases import ALIASES
 from ipsis.base.files import read_amendment_blocks, read_provisions, read_statutes
 from ipsis.domain import Provision, ProvisionStatus
 
-_NAO_ALFANUM = re.compile(r"[^0-9a-zº°ª]+")
-_PALAVRA = re.compile(r"\S+")
-_ASPAS = set("\"'“”‘’«»()")
-_PONTUACAO_FINAL = ".,;:–—-"
+_NON_ALNUM = re.compile(r"[^0-9a-zº°ª]+")
+_WORD = re.compile(r"\S+")
+_QUOTES = set("\"'“”‘’«»()")
+_TRAILING_PUNCTUATION = ".,;:–—-"
 
-# RN-201: indícios de citação. Um trecho citado com eles viraria outra citação no parágrafo.
-_INDICIOS = {
+# RN-201: citation cues. A quoted text with one of them would become another citation in the
+# paragraph.
+_CUES = {
     "art",
     "arts",
     "artigo",
@@ -44,273 +45,272 @@ _INDICIOS = {
 }
 
 
-def normalizar_forte(texto: str) -> str:
-    """Normalização agressiva: sem acentos, minúsculas, só letras e dígitos separados por espaço."""
-    sem_acento = "".join(
-        c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn"
+def strong_normalize(text: str) -> str:
+    """Aggressive normalization: no accents, lowercase, only letters and digits split by spaces."""
+    unaccented = "".join(
+        c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn"
     )
-    return _NAO_ALFANUM.sub(" ", sem_acento.casefold()).strip()
+    return _NON_ALNUM.sub(" ", unaccented.casefold()).strip()
 
 
-_APELIDOS_FORTES = {normalizar_forte(a) for a in ALIASES}
+_STRONG_ALIASES = {strong_normalize(a) for a in ALIASES}
 
 
-def normalizar_leve(texto: str) -> str:
-    """Normalização mais branda que a da RN-404 (NFC, minúsculas, espaços colapsados).
+def light_normalize(text: str) -> str:
+    """A milder normalization than RN-404's (NFC, lowercase, collapsed whitespace).
 
-    Um trecho que bate assim também bate pela RN-404, que só apaga e unifica mais caracteres.
+    A quoted text that matches this way also matches under RN-404, which only deletes and unifies
+    more characters.
     """
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", texto).casefold()).strip()
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", text).casefold()).strip()
 
 
-def numero_do_artigo(id_: str) -> int:
-    """Número do artigo no ID canônico (RN-303), sem o sufixo de letra."""
+def article_number(id_: str) -> int:
+    """The article number in the canonical ID (RN-303), without the letter suffix."""
     m = re.match(r"art(\d+)", id_.split(":", 1)[1])
     if m is None:
         raise ValueError(id_)
     return int(m[1])
 
 
-def trecho_aceitavel(texto: str) -> bool:
-    """Trecho citado sem aspas, parênteses, dígitos nem indício de citação (RN-201)."""
-    return not (
-        _ASPAS & set(texto) or any(c.isdigit() for c in texto) or tem_indicio_de_citacao(texto)
-    )
+def acceptable_quote(text: str) -> bool:
+    """A quoted text without quotes, parentheses, digits or citation cues (RN-201)."""
+    return not (_QUOTES & set(text) or any(c.isdigit() for c in text) or has_citation_cue(text))
 
 
-def tem_indicio_de_citacao(texto: str) -> bool:
-    """RN-201: palavra indicativa, "§" ou nome de diploma (RN-110)."""
-    if "§" in texto:
+def has_citation_cue(text: str) -> bool:
+    """RN-201: a cue word, "§" or a statute name (RN-110)."""
+    if "§" in text:
         return True
-    forte = f" {normalizar_forte(texto)} "
-    if _INDICIOS & set(forte.split()):
+    strong = f" {strong_normalize(text)} "
+    if _CUES & set(strong.split()):
         return True
-    return any(f" {a} " in forte for a in _APELIDOS_FORTES)
+    return any(f" {a} " in strong for a in _STRONG_ALIASES)
 
 
 @dataclass
-class IndiceBase:
-    """Dispositivos da base, em pré-ordem, com o corpus normalizado para busca de trechos."""
+class GeneratorIndex:
+    """The base's provisions, in preorder, with the normalized corpus for quoted-text search."""
 
-    dispositivos: dict[str, Provision]
-    filhos: dict[str | None, list[str]]
-    diplomas: list[str]
-    diplomas_revogados: set[str]
+    provisions: dict[str, Provision]
+    children: dict[str | None, list[str]]
+    statutes: list[str]
+    repealed_statutes: set[str]
     corpus: str = ""
     spans: dict[str, tuple[int, int]] = field(default_factory=dict)
-    inicio_blocos: int = 0  # no corpus, os blocos de alteração vêm depois dos dispositivos
-    blocos_leves: list[str] = field(default_factory=list)
-    _armadilhas: "Armadilhas | None" = None
+    blocks_start: int = 0  # in the corpus, the amendment blocks come after the provisions
+    light_blocks: list[str] = field(default_factory=list)
+    _traps: "Traps | None" = None
 
     @classmethod
-    def carregar(cls, dir_base: Path) -> "IndiceBase":
-        diplomas = read_statutes(dir_base)
-        disps: list[Provision] = []
-        textos_blocos: list[str] = []
-        for d in diplomas:
-            disps.extend(read_provisions(dir_base, d.id))
-            textos_blocos.extend(b.text for b in read_amendment_blocks(dir_base, d.id))
-        return cls.montar(
-            disps,
-            [d.id for d in diplomas],
-            {d.id for d in diplomas if d.repealed},
-            textos_blocos,
+    def load(cls, base_dir: Path) -> "GeneratorIndex":
+        statutes = read_statutes(base_dir)
+        provisions: list[Provision] = []
+        block_texts: list[str] = []
+        for s in statutes:
+            provisions.extend(read_provisions(base_dir, s.id))
+            block_texts.extend(b.text for b in read_amendment_blocks(base_dir, s.id))
+        return cls.build(
+            provisions,
+            [s.id for s in statutes],
+            {s.id for s in statutes if s.repealed},
+            block_texts,
         )
 
     @classmethod
-    def montar(
+    def build(
         cls,
-        dispositivos: list[Provision],
-        diplomas: list[str],
-        diplomas_revogados: set[str] | None = None,
-        textos_blocos: list[str] | None = None,
-    ) -> "IndiceBase":
-        por_id = {d.id: d for d in dispositivos}
-        filhos: dict[str | None, list[str]] = defaultdict(list)
-        for d in sorted(dispositivos, key=lambda x: (x.statute_id, x.order)):
-            filhos[d.parent_id].append(d.id)
-        indice = cls(por_id, dict(filhos), list(diplomas), set(diplomas_revogados or ()))
-        indice._montar_corpus(textos_blocos or [])
-        return indice
+        provisions: list[Provision],
+        statutes: list[str],
+        repealed_statutes: set[str] | None = None,
+        block_texts: list[str] | None = None,
+    ) -> "GeneratorIndex":
+        by_id = {p.id: p for p in provisions}
+        children: dict[str | None, list[str]] = defaultdict(list)
+        for p in sorted(provisions, key=lambda x: (x.statute_id, x.order)):
+            children[p.parent_id].append(p.id)
+        index = cls(by_id, dict(children), list(statutes), set(repealed_statutes or ()))
+        index._build_corpus(block_texts or [])
+        return index
 
-    def _montar_corpus(self, textos_blocos: list[str]) -> None:
-        """Pré-ordem por diploma (RN-404: texto próprio seguido dos descendentes, na ordem)."""
-        partes: list[str] = []
+    def _build_corpus(self, block_texts: list[str]) -> None:
+        """Preorder by statute (RN-404: own text followed by the descendants, in order)."""
+        parts: list[str] = []
         pos = 0
 
-        def anexar(texto: str, sep: str) -> int:
+        def append(text: str, sep: str) -> int:
             nonlocal pos
-            if partes:
-                partes.append(sep)
+            if parts:
+                parts.append(sep)
                 pos += len(sep)
-            inicio = pos
-            partes.append(texto)
-            pos += len(texto)
-            return inicio
+            start = pos
+            parts.append(text)
+            pos += len(text)
+            return start
 
-        for diploma in self.diplomas:
-            raizes = [i for i in self.filhos.get(None, []) if i.split(":")[0] == diploma]
-            sep = "\n"  # um trecho nunca atravessa diplomas
-            pilha = list(reversed(raizes))
-            while pilha:
-                id_ = pilha.pop()
-                forte = normalizar_forte(self.dispositivos[id_].text)
-                inicio = anexar(forte, sep)
-                self.spans[id_] = (inicio, inicio + len(forte))
+        for statute in self.statutes:
+            roots = [i for i in self.children.get(None, []) if i.split(":")[0] == statute]
+            sep = "\n"  # a quoted text never crosses statutes
+            stack = list(reversed(roots))
+            while stack:
+                id_ = stack.pop()
+                strong = strong_normalize(self.provisions[id_].text)
+                start = append(strong, sep)
+                self.spans[id_] = (start, start + len(strong))
                 sep = " "
-                pilha.extend(reversed(self.filhos.get(id_, [])))
-        self.inicio_blocos = pos
-        for texto in textos_blocos:
-            anexar(normalizar_forte(texto), "\n")
-        self.corpus = "".join(partes)
-        self.blocos_leves = [normalizar_leve(t) for t in textos_blocos]
+                stack.extend(reversed(self.children.get(id_, [])))
+        self.blocks_start = pos
+        for text in block_texts:
+            append(strong_normalize(text), "\n")
+        self.corpus = "".join(parts)
+        self.light_blocks = [light_normalize(t) for t in block_texts]
 
-    # --- consultas -------------------------------------------------------------------------
+    # --- queries ---------------------------------------------------------------------------
 
-    def ascendentes(self, id_: str) -> list[str]:
-        resultado = []
-        pai = self.dispositivos[id_].parent_id
-        while pai is not None:
-            resultado.append(pai)
-            pai = self.dispositivos[pai].parent_id
-        return resultado
+    def ancestors(self, id_: str) -> list[str]:
+        result = []
+        parent = self.provisions[id_].parent_id
+        while parent is not None:
+            result.append(parent)
+            parent = self.provisions[parent].parent_id
+        return result
 
-    def vigente_na_linha(self, id_: str) -> bool:
-        """O dispositivo e todos os ascendentes estão vigentes."""
+    def in_force_with_ancestors(self, id_: str) -> bool:
+        """The provision and all its ancestors are in force."""
         return all(
-            self.dispositivos[i].status is ProvisionStatus.IN_FORCE
-            for i in [id_, *self.ascendentes(id_)]
+            self.provisions[i].status is ProvisionStatus.IN_FORCE
+            for i in [id_, *self.ancestors(id_)]
         )
 
-    def descendentes(self, id_: str) -> list[str]:
-        resultado: list[str] = []
-        pilha = list(reversed(self.filhos.get(id_, [])))
-        while pilha:
-            i = pilha.pop()
-            resultado.append(i)
-            pilha.extend(reversed(self.filhos.get(i, [])))
-        return resultado
+    def descendants(self, id_: str) -> list[str]:
+        result: list[str] = []
+        stack = list(reversed(self.children.get(id_, [])))
+        while stack:
+            i = stack.pop()
+            result.append(i)
+            stack.extend(reversed(self.children.get(i, [])))
+        return result
 
-    def artigos(self, diploma: str) -> list[str]:
-        return [i for i in self.filhos.get(None, []) if i.split(":")[0] == diploma]
+    def articles(self, statute: str) -> list[str]:
+        return [i for i in self.children.get(None, []) if i.split(":")[0] == statute]
 
-    def ultimo_numero_de_artigo(self, diploma: str) -> int:
-        return max(numero_do_artigo(i) for i in self.artigos(diploma))
+    def last_article_number(self, statute: str) -> int:
+        return max(article_number(i) for i in self.articles(statute))
 
-    def ocorre(self, texto: str) -> bool:
-        """O texto (já normalizado forte) aparece em algum lugar da base, blocos incluídos."""
-        return texto in self.corpus
+    def occurs(self, text: str) -> bool:
+        """The text (already strongly normalized) appears somewhere in the base, blocks
+        included."""
+        return text in self.corpus
 
-    def em_bloco_forte(self, forte: str) -> bool:
-        """O trecho (normalizado forte) aparece em algum bloco de alteração."""
-        return self.corpus.find(forte, self.inicio_blocos) >= 0
+    def in_block_strong(self, strong: str) -> bool:
+        """The quoted text (strongly normalized) appears in some amendment block."""
+        return self.corpus.find(strong, self.blocks_start) >= 0
 
-    def unico_entre_dispositivos(self, forte: str, id_: str) -> bool:
-        """Como `unico_em`, mas ignorando os blocos de alteração."""
-        corpus = self.corpus[: self.inicio_blocos]
-        primeira = corpus.find(forte)
-        if primeira < 0 or corpus.find(forte, primeira + 1) >= 0:
+    def unique_among_provisions(self, strong: str, id_: str) -> bool:
+        """Like `unique_in`, but ignoring the amendment blocks."""
+        corpus = self.corpus[: self.blocks_start]
+        first = corpus.find(strong)
+        if first < 0 or corpus.find(strong, first + 1) >= 0:
             return False
-        inicio, fim = self.spans[id_]
-        return inicio <= primeira and primeira + len(forte) <= fim
+        start, end = self.spans[id_]
+        return start <= first and first + len(strong) <= end
 
-    def integral_forte(self, id_: str) -> str:
-        """Texto integral (RN-404) do dispositivo, normalizado forte."""
-        partes = [self.dispositivos[i].text for i in [id_, *self.descendentes(id_)]]
-        return normalizar_forte(" ".join(partes))
+    def full_text_strong(self, id_: str) -> str:
+        """The provision's full text (RN-404), strongly normalized."""
+        parts = [self.provisions[i].text for i in [id_, *self.descendants(id_)]]
+        return strong_normalize(" ".join(parts))
 
-    def relacionados(self, a: str, b: str) -> bool:
-        """Um é ascendente do outro (ou são o mesmo)."""
-        return a == b or a in self.ascendentes(b) or b in self.ascendentes(a)
+    def related(self, a: str, b: str) -> bool:
+        """One is an ancestor of the other (or they are the same)."""
+        return a == b or a in self.ancestors(b) or b in self.ancestors(a)
 
-    def armadilhas(self, palavras: int) -> "Armadilhas":
-        """Trechos para os casos-armadilha (calculado uma vez)."""
-        if self._armadilhas is None or self._armadilhas.palavras != palavras:
-            self._armadilhas = _achar_armadilhas(self, palavras)
-        return self._armadilhas
+    def traps(self, words: int) -> "Traps":
+        """Quoted texts for the trap cases (computed once)."""
+        if self._traps is None or self._traps.words != words:
+            self._traps = _find_traps(self, words)
+        return self._traps
 
-    def unico_em(self, forte: str, id_: str) -> bool:
-        """O trecho aparece uma única vez na base, dentro do texto próprio de `id_`."""
-        primeira = self.corpus.find(forte)
-        if primeira < 0 or self.corpus.find(forte, primeira + 1) >= 0:
+    def unique_in(self, strong: str, id_: str) -> bool:
+        """The quoted text appears only once in the base, inside the own text of `id_`."""
+        first = self.corpus.find(strong)
+        if first < 0 or self.corpus.find(strong, first + 1) >= 0:
             return False
-        inicio, fim = self.spans[id_]
-        return inicio <= primeira and primeira + len(forte) <= fim
+        start, end = self.spans[id_]
+        return start <= first and first + len(strong) <= end
 
-    def trecho_unico(
-        self, id_: str, rng: random.Random, min_palavras: int, max_palavras: int
+    def unique_quote(
+        self, id_: str, rng: random.Random, min_words: int, max_words: int
     ) -> str | None:
-        """Escolhe um trecho do texto próprio do dispositivo que aparece uma só vez na base.
+        """Picks a span of the provision's own text that appears only once in the base.
 
-        O trecho tem de `min_palavras` a `max_palavras` palavras, sem aspas, parênteses nem
-        indício de citação (RN-201), e sem pontuação no fim.
+        The span has from `min_words` to `max_words` words, without quotes, parentheses or
+        citation cues (RN-201), and without trailing punctuation.
         """
-        texto = self.dispositivos[id_].text
-        palavras = list(_PALAVRA.finditer(texto))
-        if len(palavras) < min_palavras:
+        text = self.provisions[id_].text
+        words = list(_WORD.finditer(text))
+        if len(words) < min_words:
             return None
-        tamanhos = list(range(min_palavras, min(max_palavras, len(palavras)) + 1))
-        rng.shuffle(tamanhos)
-        for tamanho in tamanhos[:3]:
-            inicios = list(range(len(palavras) - tamanho + 1))
-            rng.shuffle(inicios)
-            for i in inicios:
-                bruto = texto[palavras[i].start() : palavras[i + tamanho - 1].end()]
-                bruto = bruto.rstrip(_PONTUACAO_FINAL).rstrip()
-                if not trecho_aceitavel(bruto):
+        sizes = list(range(min_words, min(max_words, len(words)) + 1))
+        rng.shuffle(sizes)
+        for size in sizes[:3]:
+            starts = list(range(len(words) - size + 1))
+            rng.shuffle(starts)
+            for i in starts:
+                raw = text[words[i].start() : words[i + size - 1].end()]
+                raw = raw.rstrip(_TRAILING_PUNCTUATION).rstrip()
+                if not acceptable_quote(raw):
                     continue
-                forte = normalizar_forte(bruto)
-                if len(forte.split()) < min_palavras:
+                strong = strong_normalize(raw)
+                if len(strong.split()) < min_words:
                     continue
-                if self.unico_em(forte, id_):
-                    return bruto
+                if self.unique_in(strong, id_):
+                    return raw
         return None
 
 
 @dataclass(frozen=True)
-class Armadilhas:
-    """Trechos de `palavras` palavras, em ordem estável.
+class Traps:
+    """Quoted texts of `words` words, in a stable order.
 
-    - `repetidos`: (trecho, dispositivos) — o trecho está, pela normalização leve, no texto
-      próprio de dois ou mais dispositivos vigentes na linha (fora de diploma revogado), sem
-      relação de ascendência entre
-      eles, e em nenhum bloco de alteração (pela normalização forte). RN-406: não há "exatamente
-      um" dispositivo.
-    - `em_blocos`: (trecho, dispositivo) — o trecho é único entre os dispositivos (forte), está
-      no texto próprio do dispositivo e, pela normalização leve, num bloco de alteração.
-      RN-402 v1.4: a correção é bloqueada.
+    - `repeated`: (quoted text, provisions). Under the light normalization, the text is in the
+      own text of two or more provisions in force with their ancestors (outside a repealed
+      statute), with no ancestry relation between them, and in no amendment block (under the
+      strong normalization). RN-406: there is no "exactly one" provision.
+    - `in_blocks`: (quoted text, provision). The text is unique among the provisions (strong),
+      is in the provision's own text and, under the light normalization, in an amendment
+      block. RN-402 v1.4: the correction is blocked.
     """
 
-    palavras: int
-    repetidos: list[tuple[str, tuple[str, ...]]]
-    em_blocos: list[tuple[str, str]]
+    words: int
+    repeated: list[tuple[str, tuple[str, ...]]]
+    in_blocks: list[tuple[str, str]]
 
 
-def _achar_armadilhas(ix: IndiceBase, palavras: int) -> Armadilhas:
-    por_trecho: dict[str, dict[str, str]] = defaultdict(dict)  # leve -> {id: trecho bruto}
-    for id_, d in ix.dispositivos.items():
-        # RN-406: só conta dispositivo vigente na linha e fora de diploma revogado (RN-102); a
-        # cópia de um texto no CC/1916 ou no CPC/1973 não torna o trecho ambíguo.
-        if not ix.vigente_na_linha(id_) or id_.split(":")[0] in ix.diplomas_revogados:
+def _find_traps(ix: GeneratorIndex, words: int) -> Traps:
+    by_quote: dict[str, dict[str, str]] = defaultdict(dict)  # light -> {id: raw quoted text}
+    for id_, p in ix.provisions.items():
+        # RN-406: only a provision in force with its ancestors and outside a repealed statute
+        # (RN-102) counts; a copy of a text in CC/1916 or CPC/1973 does not make it ambiguous.
+        if not ix.in_force_with_ancestors(id_) or id_.split(":")[0] in ix.repealed_statutes:
             continue
-        ws = d.text.split()
-        for k in range(len(ws) - palavras + 1):
-            bruto = " ".join(ws[k : k + palavras]).rstrip(_PONTUACAO_FINAL).rstrip()
-            if len(bruto.split()) != palavras or not trecho_aceitavel(bruto):
+        ws = p.text.split()
+        for k in range(len(ws) - words + 1):
+            raw = " ".join(ws[k : k + words]).rstrip(_TRAILING_PUNCTUATION).rstrip()
+            if len(raw.split()) != words or not acceptable_quote(raw):
                 continue
-            por_trecho[normalizar_leve(bruto)].setdefault(id_, bruto)
-    repetidos: list[tuple[str, tuple[str, ...]]] = []
-    em_blocos: list[tuple[str, str]] = []
-    for leve in sorted(por_trecho):
-        ids = sorted(por_trecho[leve])
-        bruto = por_trecho[leve][ids[0]]
-        forte = normalizar_forte(bruto)
+            by_quote[light_normalize(raw)].setdefault(id_, raw)
+    repeated: list[tuple[str, tuple[str, ...]]] = []
+    in_blocks: list[tuple[str, str]] = []
+    for light in sorted(by_quote):
+        ids = sorted(by_quote[light])
+        raw = by_quote[light][ids[0]]
+        strong = strong_normalize(raw)
         if len(ids) >= 2:
-            sem_relacao = all(
-                not ix.relacionados(a, b) for i, a in enumerate(ids) for b in ids[i + 1 :]
-            )
-            if sem_relacao and not ix.em_bloco_forte(forte):
-                repetidos.append((bruto, tuple(ids)))
-        elif any(leve in b for b in ix.blocos_leves) and ix.unico_entre_dispositivos(forte, ids[0]):
-            em_blocos.append((bruto, ids[0]))
-    return Armadilhas(palavras, repetidos, em_blocos)
+            unrelated = all(not ix.related(a, b) for i, a in enumerate(ids) for b in ids[i + 1 :])
+            if unrelated and not ix.in_block_strong(strong):
+                repeated.append((raw, tuple(ids)))
+        elif any(light in b for b in ix.light_blocks) and ix.unique_among_provisions(
+            strong, ids[0]
+        ):
+            in_blocks.append((raw, ids[0]))
+    return Traps(words, repeated, in_blocks)

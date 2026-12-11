@@ -1,11 +1,11 @@
-"""Experimento T8 (RN-408): mede o juiz nas linhas rotuladas à mão (RN-802).
+"""T8 experiment (RN-408): measures the judge on the hand-labeled rows (RN-802).
 
-Lê `avaliacao/dados/t8_rotulos.jsonl`: as linhas da amostra das linhas de base
-(`relatorios/t8_amostra-<data>.jsonl`) com o campo `rotulo` preenchido por uma pessoa
-(SUSTENTA ou NAO_SUSTENTA). Linhas sem rótulo ficam de fora. A classe positiva é NAO_SUSTENTA,
-que é o erro que o T8 quer achar; INCERTO e falhas do juiz são contados à parte.
+Reads `evaluation/dados/t8_rotulos.jsonl`: the rows of the baselines sample
+(`relatorios/t8_amostra-<date>.jsonl`) with the `rotulo` field filled in by a person
+(SUSTENTA or NAO_SUSTENTA). Rows without a label are left out. The positive class is
+NAO_SUSTENTA, the error T8 is meant to find; INCERTO and judge failures are counted apart.
 
-Chama o provedor e exige `IPSIS_T8_EXPERIMENTAL=1`; não roda no CI.
+It calls the provider and requires `IPSIS_T8_EXPERIMENTAL=1`; it does not run in CI.
 
     IPSIS_T8_EXPERIMENTAL=1 uv run python -m evaluation.t8
 """
@@ -19,84 +19,85 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from evaluation.baselines import percentil
+from evaluation.baselines import percentile
 from ipsis.config import Config
 from ipsis.validator.t8 import T8Judge
 
-DIR_AVALIACAO = Path(__file__).resolve().parent
-ROTULOS = DIR_AVALIACAO / "dados" / "t8_rotulos.jsonl"
-DIR_RELATORIOS = DIR_AVALIACAO / "relatorios"
-ROTULOS_VALIDOS = ("SUSTENTA", "NAO_SUSTENTA")
+EVALUATION_DIR = Path(__file__).resolve().parent
+LABELS = EVALUATION_DIR / "dados" / "t8_rotulos.jsonl"
+REPORTS_DIR = EVALUATION_DIR / "relatorios"
+VALID_LABELS = ("SUSTENTA", "NAO_SUSTENTA")
 
 
-def ler_linhas(caminho: Path) -> list[dict[str, Any]]:
-    with caminho.open(encoding="utf-8") as f:
-        return [json.loads(linha) for linha in f if linha.strip()]
+def read_rows(path: Path) -> list[dict[str, Any]]:
+    with path.open(encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
 
 
-def avaliar_t8(
-    linhas: Iterable[Mapping[str, Any]],
-    juiz: T8Judge,
+def evaluate_t8(
+    rows: Iterable[Mapping[str, Any]],
+    judge: T8Judge,
     config: Config,
     *,
-    texto_oficial: Callable[[str], str] | None = None,
-    relogio: Callable[[], float] = time.perf_counter,
+    official_text: Callable[[str], str] | None = None,
+    clock: Callable[[], float] = time.perf_counter,
 ) -> dict[str, Any]:
-    """RN-408: só com `T8_EXPERIMENTAL` ativo. INCERTO ou falha sobre uma linha NAO_SUSTENTA
-    conta como falso negativo (o erro passou); sobre SUSTENTA, não conta como falso positivo.
-    `texto_oficial` relê o dispositivo da base (RN-806); sem ele, usa o da linha."""
+    """RN-408: only with `T8_EXPERIMENTAL` on. INCERTO or a failure on a NAO_SUSTENTA row counts
+    as a false negative (the error got through); on SUSTENTA, it does not count as a false
+    positive. `official_text` rereads the provision from the base (RN-806); without it, the
+    row's text is used. The result keys are the report's metric names, in Portuguese."""
     if not config.t8_experimental:
-        raise RuntimeError("o juiz T8 só roda com IPSIS_T8_EXPERIMENTAL ativo (RN-408)")
+        raise RuntimeError("the T8 judge only runs with IPSIS_T8_EXPERIMENTAL on (RN-408)")
     k = dict.fromkeys(("rotuladas", "vp", "fp", "fn", "vn", "incertos", "falhas"), 0)
-    latencias: list[float] = []
-    for linha in linhas:
-        rotulo = linha.get("rotulo")
-        if rotulo not in ROTULOS_VALIDOS:
+    latencies: list[float] = []
+    for row in rows:
+        label = row.get("rotulo")
+        if label not in VALID_LABELS:
             continue
         k["rotuladas"] += 1
-        real = rotulo == "NAO_SUSTENTA"
-        oficial = (
-            texto_oficial(linha["dispositivo_id"]) if texto_oficial else linha["texto_oficial"]
-        )
-        inicio = relogio()
+        actual = label == "NAO_SUSTENTA"
+        official = official_text(row["dispositivo_id"]) if official_text else row["texto_oficial"]
+        start = clock()
         try:
-            veredito = juiz.judge(linha["afirmacao"], linha["dispositivo_id"], oficial)["veredito"]
+            verdict = judge.judge(row["afirmacao"], row["dispositivo_id"], official)["veredito"]
         except Exception:
-            veredito = None
+            verdict = None
             k["falhas"] += 1
-        latencias.append((relogio() - inicio) * 1000)
-        if veredito == "INCERTO":
+        latencies.append((clock() - start) * 1000)
+        if verdict == "INCERTO":
             k["incertos"] += 1
-        if veredito not in ("SUSTENTA", "NAO_SUSTENTA"):
-            k["fn"] += real
+        if verdict not in ("SUSTENTA", "NAO_SUSTENTA"):
+            k["fn"] += actual
             continue
-        previsto = veredito == "NAO_SUSTENTA"
-        chave = {(True, True): "vp", (True, False): "fp", (False, True): "fn"}.get(
-            (previsto, real), "vn"
+        predicted = verdict == "NAO_SUSTENTA"
+        key = {(True, True): "vp", (True, False): "fp", (False, True): "fn"}.get(
+            (predicted, actual), "vn"
         )
-        k[chave] += 1
+        k[key] += 1
     vp, fp, fn = k["vp"], k["fp"], k["fn"]
-    decididas = k["rotuladas"] - k["incertos"] - k["falhas"]
+    decided = k["rotuladas"] - k["incertos"] - k["falhas"]
     return {
         **k,
         "precisao": vp / (vp + fp) if vp + fp else None,
         "recall": vp / (vp + fn) if vp + fn else None,
-        "cobertura": decididas / k["rotuladas"] if k["rotuladas"] else None,
-        "latencia_p50_ms": percentil(latencias, 0.5),
-        "latencia_p95_ms": percentil(latencias, 0.95),
+        "cobertura": decided / k["rotuladas"] if k["rotuladas"] else None,
+        "latencia_p50_ms": percentile(latencies, 0.5),
+        "latencia_p95_ms": percentile(latencies, 0.95),
     }
 
 
-def relatorio_md(r: Mapping[str, Any], data: str) -> str:
+def report_md(r: Mapping[str, Any], date: str) -> str:
+    """The readable report, in Portuguese like the other evaluation reports."""
+
     def pct(x: float | None) -> str:
         return "—" if x is None else f"{100 * x:.1f}%"
 
-    def num(x: float | None, formato: str) -> str:
-        return "—" if x is None else format(x, formato)
+    def num(x: float | None, fmt: str) -> str:
+        return "—" if x is None else format(x, fmt)
 
     return "\n".join(
         [
-            f"# Experimento T8 (RN-408) — {data}",
+            f"# Experimento T8 (RN-408) — {date}",
             "",
             "Classe positiva: NAO_SUSTENTA (afirmação que o dispositivo não sustenta).",
             "",
@@ -121,8 +122,8 @@ def relatorio_md(r: Mapping[str, Any], data: str) -> str:
     )
 
 
-def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o provedor
-    from evaluation.baselines import MedidorDeRodada
+def main(argv: list[str] | None = None) -> int:  # pragma: no cover - calls the provider
+    from evaluation.baselines import RunMeter
     from ipsis.assembly import build_index, create_llm_client
     from ipsis.clock import today_in_brazil
     from ipsis.config import load_config
@@ -130,36 +131,40 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - usa o prov
     from ipsis.llm.judge import LLMJudge
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--rotulos", type=Path, default=ROTULOS)
-    p.add_argument("--saida", type=Path, default=DIR_RELATORIOS)
+    p.add_argument(
+        "--rotulos", dest="labels", type=Path, default=LABELS, help="hand-labeled rows (JSONL)"
+    )
+    p.add_argument(
+        "--saida", dest="output", type=Path, default=REPORTS_DIR, help="report directory"
+    )
     a = p.parse_args(argv)
     config = load_config()
     if not config.t8_experimental:
-        print("defina IPSIS_T8_EXPERIMENTAL=1 (RN-408)")
+        print("set IPSIS_T8_EXPERIMENTAL=1 (RN-408)")
         return 2
-    ambiente = load_environment()
-    chave = provider_key_env(ambiente)
-    if not os.environ.get(chave):
-        print(f"defina {chave}: o juiz chama o provedor")
+    environment = load_environment()
+    key_env = provider_key_env(environment)
+    if not os.environ.get(key_env):
+        print(f"set {key_env}: the judge calls the provider")
         return 2
-    if not a.rotulos.exists():
-        print(f"{a.rotulos} não existe: rotule a amostra das linhas de base primeiro (RN-802)")
+    if not a.labels.exists():
+        print(f"{a.labels} does not exist: label the baselines sample first (RN-802)")
         return 2
-    precos = prices_by_model(ambiente)
-    if ambiente.llm_model not in precos:
-        print("defina IPSIS_LLM_PRECO_ENTRADA_USD_MTOK e IPSIS_LLM_PRECO_SAIDA_USD_MTOK (RN-706)")
+    prices = prices_by_model(environment)
+    if environment.llm_model not in prices:
+        print("set IPSIS_LLM_PRECO_ENTRADA_USD_MTOK and IPSIS_LLM_PRECO_SAIDA_USD_MTOK (RN-706)")
         return 2
-    medidor = MedidorDeRodada(precos)
-    juiz = LLMJudge(create_llm_client(ambiente, extraction=False, meter=medidor.registrar))
-    indice = build_index(ambiente.base_dir)
-    r = avaliar_t8(ler_linhas(a.rotulos), juiz, config, texto_oficial=indice.full_text)
-    r["custo_usd"] = medidor.total_usd
-    data = today_in_brazil().isoformat()
-    a.saida.mkdir(parents=True, exist_ok=True)
-    (a.saida / f"t8-{data}.md").write_text(relatorio_md(r, data), encoding="utf-8")
+    meter = RunMeter(prices)
+    judge = LLMJudge(create_llm_client(environment, extraction=False, meter=meter.record))
+    index = build_index(environment.base_dir)
+    r = evaluate_t8(read_rows(a.labels), judge, config, official_text=index.full_text)
+    r["custo_usd"] = meter.total_usd
+    date = today_in_brazil().isoformat()
+    a.output.mkdir(parents=True, exist_ok=True)
+    (a.output / f"t8-{date}.md").write_text(report_md(r, date), encoding="utf-8")
     print(
-        f"rotuladas: {r['rotuladas']} · precisão: {r['precisao']} · recall: {r['recall']} · "
-        f"custo: US$ {medidor.total_usd:.4f}"
+        f"labeled: {r['rotuladas']} · precision: {r['precisao']} · recall: {r['recall']} · "
+        f"cost: US$ {meter.total_usd:.4f}"
     )
     return 0
 
