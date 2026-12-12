@@ -18,6 +18,6 @@ Comece pelo diff (`git diff` e `git diff --staged`; se estiver vazio, `git diff 
 8. **Parâmetros (seção 12).** Limiares e limites vêm de `config.py`, não de literais no código.
 9. **Rastreabilidade.** Funções citam a RN na docstring e testes têm o ID no nome; cada passo da regra tocada tem ao menos um teste.
 
-Rode `uv run pytest` em `backend/` e, se existir, `uv run python -m avaliacao.rodar`, e informe a contagem de correções indevidas.
+Rode `uv run pytest` em `backend/` e, se existir, `uv run python -m evaluation.run`, e informe a contagem de correções indevidas.
 
 Responda com uma lista de achados, do mais grave ao menos grave. Cada achado traz arquivo e linha, a RN envolvida, o cenário concreto que dá resultado errado e a gravidade (bloqueante, importante ou detalhe). Se não encontrar nada, diga isso e liste o que conferiu.

@@ -4,9 +4,9 @@ from datetime import date
 
 import pytest
 
-from avaliacao.gerador.__main__ import ARQ_CASOS
-from avaliacao.gerador.escrita import Forma, escrever_citacao, escrever_t7
-from avaliacao.modelo import Caso, Transformacao, ler_casos
+from evaluation.generator.__main__ import CASES_FILE
+from evaluation.generator.writing import Form, write_citation, write_t7
+from evaluation.model import Case, Transformation, read_cases
 from ipsis.base.aliases import statute_expressions
 from ipsis.base.files import read_provisions, read_statutes
 from ipsis.citations.extraction import extract_by_rule
@@ -19,32 +19,32 @@ HOJE = date(2026, 12, 1)
 
 
 @pytest.fixture(scope="module")
-def casos() -> list[Caso]:
-    return ler_casos(ARQ_CASOS)
+def casos() -> list[Case]:
+    return read_cases(CASES_FILE)
 
 
-def test_rn804_recall_da_extracao_no_conjunto_injetado(casos: list[Caso]) -> None:
+def test_rn804_recall_da_extracao_no_conjunto_injetado(casos: list[Case]) -> None:
     """Cada caso tem uma citação: a extração acha exatamente ela, com o texto citado do ouro,
     e a normalização chega ao dispositivo que a citação escrita aponta."""
     for caso in casos:
-        (ouro,) = caso.citacoes
-        (c,) = extract_by_rule(caso.texto)
-        assert (c.start, c.end, c.span) == (ouro.inicio, ouro.fim, ouro.trecho), caso.id
-        assert c.quoted_text == ouro.texto_citado, caso.id
+        (ouro,) = caso.citations
+        (c,) = extract_by_rule(caso.text)
+        assert (c.start, c.end, c.span) == (ouro.start, ouro.end, ouro.span), caso.id
+        assert c.quoted_text == ouro.quoted_text, caso.id
         n = normalize_citation(c, today=HOJE)
-        if caso.transformacao is Transformacao.T9:
+        if caso.transformation is Transformation.T9:
             assert n.statute_id is None and n.norm is None and not n.unknown_alias
-            assert n.path == (ouro.dispositivo_citado or "").split(":", 1)[1], caso.id
-        elif caso.transformacao in (Transformacao.T1, Transformacao.FORA_DA_BASE):
-            urn = (caso.evidencia or {})["urn"]
+            assert n.path == (ouro.cited_provision or "").split(":", 1)[1], caso.id
+        elif caso.transformation in (Transformation.T1, Transformation.FORA_DA_BASE):
+            urn = (caso.evidence or {})["urn"]
             ano, numero = urn.rsplit(":", 1)[1].split(";")
             assert n.norm == WrittenNorm(StatuteType.LAW, int(numero), int(ano)), caso.id
             assert n.statute_id is None and n.path == "art1", caso.id
         else:
-            assert n.provision_id == ouro.dispositivo_citado, caso.id
-            assert n.impossible_hierarchy is (caso.transformacao is Transformacao.T7), caso.id
+            assert n.provision_id == ouro.cited_provision, caso.id
+            assert n.impossible_hierarchy is (caso.transformation is Transformation.T7), caso.id
             if n.impossible_hierarchy:
-                assert n.alternative_reading_id == ouro.dispositivo_correto, caso.id
+                assert n.alternative_reading_id == ouro.correct_provision, caso.id
 
 
 def test_rn303_ida_e_volta_de_todo_dispositivo_da_base() -> None:
@@ -53,8 +53,8 @@ def test_rn303_ida_e_volta_de_todo_dispositivo_da_base() -> None:
         apelidos = statute_expressions(diploma.id)
         for i, d in enumerate(read_provisions(DIR_BASE, diploma.id)):
             apelido = apelidos[i % len(apelidos)]
-            for forma in Forma:
-                cit, _ = escrever_citacao(d.id, apelido, forma, por_extenso=bool(i % 2))
+            for forma in Form:
+                cit, _ = write_citation(d.id, apelido, forma, spelled_out=bool(i % 2))
                 (c,) = extract_by_rule(f"Veja {cit}.")
                 assert c.span == cit, (d.id, forma)
                 assert normalize_citation(c, today=HOJE).provision_id == d.id, (d.id, cit)
@@ -69,7 +69,7 @@ def test_rn305_ida_e_volta_do_t7() -> None:
             ):
                 continue
             # O ID dos diplomas da RN-102 (CC_1916) não é apelido: usa a primeira expressão.
-            cit = escrever_t7(d.id, statute_expressions(diploma.id)[0])
+            cit = write_t7(d.id, statute_expressions(diploma.id)[0])
             (c,) = extract_by_rule(f"Veja o {cit}.")
             n = normalize_citation(c, today=HOJE)
             assert n.impossible_hierarchy and n.alternative_reading_id == d.id, cit

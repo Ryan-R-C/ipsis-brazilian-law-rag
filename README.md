@@ -32,7 +32,7 @@ O mesmo validador confere textos colados de qualquer LLM (aba Verificar texto).
 | CORRIGIDA onde o ouro manda DIVERGENTE | 0 |
 <!-- numeros:pt:fim -->
 
-Por caso do conjunto, o validador leva 0,3 ms na mediana e 6,3 ms no p95, só com regras e sem LLM. O relatório completo, com precisão e recall por tipo de erro, está em [`backend/avaliacao/relatorios/`](backend/avaliacao/relatorios/). A avaliação roda no CI em todo PR (RN-808).
+Por caso do conjunto, o validador leva 0,3 ms na mediana e 6,3 ms no p95, só com regras e sem LLM. O relatório completo, com precisão e recall por tipo de erro, está em [`backend/evaluation/relatorios/`](backend/evaluation/relatorios/). A avaliação roda no CI em todo PR (RN-808).
 
 **O que esses números não provam.** O conjunto tem só erros injetados (RN-803), gerados por script a partir da mesma base: artigo inexistente, diploma trocado, número trocado, trecho alterado, artigo revogado, hierarquia impossível e citação incompleta. Há tantas citações certas quanto erradas, além de 60 armadilhas em que um validador "ansioso" corrigiria sem amparo. O 100% mede a coerência com a especificação, não o desempenho em respostas reais de LLMs. Esse número depende de respostas rotuladas à mão (RN-802), ainda por fazer.
 
@@ -41,7 +41,7 @@ Por caso do conjunto, o validador leva 0,3 ms na mediana e 6,3 ms no p95, só co
 A especificação (RN-807) compara, nas mesmas 150 perguntas (15 por diploma vigente), três versões: LLM sozinho, RAG sem validador e RAG com validador. O código, as perguntas e os testes estão prontos, mas a rodada chama o provedor e ainda não foi feita. A tabela entra aqui quando ela rodar:
 
 ```bash
-cd backend && uv run python -m avaliacao.linhas_de_base --teto-usd 2
+cd backend && uv run python -m evaluation.baselines --teto-usd 2
 ```
 
 O mesmo vale para o experimento T8 (RN-408), em que um LLM julga se o artigo conferido sustenta a afirmação. Ele só registra o veredito, nunca muda o selo, e precisa de uma amostra rotulada por alguém com leitura jurídica.
@@ -89,7 +89,7 @@ cd backend && uv sync && uv run pytest
 ```
 
 ```bash
-cd backend && uv run python -m avaliacao.rodar
+cd backend && uv run python -m evaluation.run
 ```
 
 ```bash

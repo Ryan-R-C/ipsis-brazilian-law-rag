@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "ipsis"
-EVALUATION = Path(__file__).resolve().parents[1] / "avaliacao"
+EVALUATION = Path(__file__).resolve().parents[1] / "evaluation"
 
 # Package → packages of `ipsis` it must not import (directly or lazily).
 FORBIDDEN = {

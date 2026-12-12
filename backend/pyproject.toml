@@ -50,13 +50,13 @@ max-complexity = 15
 
 [tool.ruff.lint.isort]
 # Explicit: otherwise ruff may classify them as third-party depending on how it is run.
-known-first-party = ["ipsis", "avaliacao"]
+known-first-party = ["ipsis", "evaluation"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 mypy_path = "src"
-files = ["src", "avaliacao"]
+files = ["src", "evaluation"]
 # The API schemas have English fields with Portuguese JSON aliases and are built by field name
 # (`validate_by_name`); the plugin teaches mypy that, so constructors are checked by field name.
 plugins = ["pydantic.mypy"]

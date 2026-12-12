@@ -36,5 +36,5 @@ dados/cache/
 dados/*.sqlite
 
 # Avaliação: respostas geradas pelo LLM (RN-701) ficam fora do git
-backend/avaliacao/relatorios/t8_amostra-*.jsonl
-backend/avaliacao/dados/t8_rotulos.jsonl
+backend/evaluation/relatorios/t8_amostra-*.jsonl
+backend/evaluation/dados/t8_rotulos.jsonl
