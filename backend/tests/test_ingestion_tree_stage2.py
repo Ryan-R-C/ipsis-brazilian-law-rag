@@ -16,7 +16,7 @@ from ipsis.ingestion.catalog import CATALOG
 from ipsis.ingestion.common import ConversionResult
 from ipsis.ingestion.normas_tree import check_metadata, clean_text, convert_tree
 from tests.conftest import FIXTURES, no_da_fonte, versoes
-from tests.test_ingestao_arvore import (
+from tests.test_ingestion_tree import (
     _artigo,
     _arvore_sintetica,
     _caput,

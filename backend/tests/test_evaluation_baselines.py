@@ -1,6 +1,6 @@
 """RN-807: linhas de base (LLM sozinho, RAG sem validador, RAG com validador) e amostra do T8.
 
-O LLM é falso. Base sintética de `test_validador` (frases inventadas, sem texto de lei,
+O LLM é falso. Base sintética de `test_validator` (frases inventadas, sem texto de lei,
 RN-806).
 """
 
@@ -33,7 +33,7 @@ from ipsis.rag.search import HybridSearch
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import ConsultaFalsa
-from tests.test_validador import F_ART1, _repo
+from tests.test_validator import F_ART1, _repo
 
 CERTA = "Segundo o art. 1º do CC, vale a regra."
 ERRADA = "Segundo o art. 99 do CC, vale a regra."

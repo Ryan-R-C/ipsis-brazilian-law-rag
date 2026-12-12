@@ -1,6 +1,6 @@
 """RN-502, RN-503 e RN-505: as correções aplicadas ao texto do usuário.
 
-Base sintética de `test_validador` (frases inventadas, sem texto de lei, RN-806).
+Base sintética de `test_validator` (frases inventadas, sem texto de lei, RN-806).
 """
 
 from ipsis.citations.writing import write_id
@@ -19,7 +19,7 @@ from ipsis.validator.explanations import Reason, explain
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import ConsultaFalsa
-from tests.test_validador import F_ART1, F_ART2, _repo
+from tests.test_validator import F_ART1, F_ART2, _repo
 
 C = CitationState
 

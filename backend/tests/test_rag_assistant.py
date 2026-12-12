@@ -1,6 +1,6 @@
 """Modo Perguntar: geração, CONFERINDO (RN-606) e regeneração (RN-504).
 
-O LLM é falso e devolve respostas roteirizadas. Base sintética de `test_validador` (frases
+O LLM é falso e devolve respostas roteirizadas. Base sintética de `test_validator` (frases
 inventadas, sem texto de lei, RN-806).
 """
 
@@ -24,7 +24,7 @@ from ipsis.rag.search import HybridSearch, article_text
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import ConsultaFalsa
-from tests.test_validador import F_ART1, F_ART1_INC1, _repo
+from tests.test_validator import F_ART1, F_ART1_INC1, _repo
 
 C = CitationState
 CERTA = "Segundo o art. 1º do CC, vale a regra."

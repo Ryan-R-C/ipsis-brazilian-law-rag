@@ -1,6 +1,6 @@
 """Busca do RAG (TEC-3: artigo inteiro) e busca de candidatos (RN-405).
 
-Base sintética de `test_validador` (frases inventadas, sem texto de lei, RN-806).
+Base sintética de `test_validator` (frases inventadas, sem texto de lei, RN-806).
 """
 
 from pathlib import Path
@@ -10,7 +10,7 @@ import pytest
 
 from ipsis.rag.search import HybridSearch, article_text
 from ipsis.validator.index import BaseIndex
-from tests.test_validador import F_ART1, F_ART1_INC1, F_ART1_INC2, F_ART4, F_OUTRO, _repo
+from tests.test_validator import F_ART1, F_ART1_INC1, F_ART1_INC2, F_ART4, F_OUTRO, _repo
 
 
 @pytest.fixture(scope="module")

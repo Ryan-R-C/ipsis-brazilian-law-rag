@@ -1,6 +1,6 @@
 """API do modo Perguntar e do teto de custo: RN-504, RN-606, RN-701, RN-704, RN-706.
 
-LLM falso; base sintética de `test_validador` (frases inventadas, sem texto de lei, RN-806).
+LLM falso; base sintética de `test_validator` (frases inventadas, sem texto de lei, RN-806).
 """
 
 import json
@@ -26,9 +26,9 @@ from ipsis.rag.search import HybridSearch
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import ConsultaFalsa
-from tests.test_rag_assistente import CERTA, ERRADA, ModeloFalso
-from tests.test_validador import _repo
-from tests.test_validador_busca import ExtratorFalso
+from tests.test_rag_assistant import CERTA, ERRADA, ModeloFalso
+from tests.test_validator import _repo
+from tests.test_validator_search import ExtratorFalso
 
 DIA = date(2026, 12, 2)
 SENTINELA = "frase sentinela que nao pode aparecer em log"

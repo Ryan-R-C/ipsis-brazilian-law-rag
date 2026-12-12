@@ -85,7 +85,7 @@ uv run python -m ipsis.ingestion --todos         # reconstrói a base inteira
 uv run python -m ipsis.ingestion --diploma CC --usar-cache   # reconstrói sem baixar de novo
 uv run python -m ipsis.ingestion --diploma CLT --sem-rede-lexml   # RN-107: só as datas guardadas do LexML (sem a flag, consulta o que falta)
 uv run python -m ipsis.ingestion --diploma CP          # os 8 do Planalto (CP, CPP, CLT, CDC, CTN, ECA, CPC_1973, CC_1916) leem dados/fontes/planalto/, sem rede; --todos baixa de novo os 4 do normas.leg.br
-uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
+uv run python tests/fixtures/generate_excerpts.py  # regenera os recortes de fixture (RN-806)
 uv run python -m evaluation.generator            # regenera evaluation/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
 uv run python -m evaluation.run                  # grava evaluation/relatorios/<data>.md e resumo.json (RN-804); --comparar-com <resumo.json> falha se as indevidas subirem (RN-808)
 uv run python -m evaluation.readme              # depois de evaluation.run: regrava a tabela de números do README a partir do resumo.json (um teste falha se ficar defasada)

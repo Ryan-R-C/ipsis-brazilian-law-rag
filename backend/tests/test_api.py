@@ -1,6 +1,6 @@
 """API do modo Verificar texto: RN-502, RN-505, RN-601 a RN-607, RN-701 a RN-704.
 
-Base sintética de `test_validador` (frases inventadas, sem texto de lei, RN-806).
+Base sintética de `test_validator` (frases inventadas, sem texto de lei, RN-806).
 """
 
 import logging
@@ -23,7 +23,7 @@ from ipsis.validator.explanations import ERROR_NAMES, WARNING_NAMES
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import ConsultaFalsa
-from tests.test_validador import BASE, F_ART1, F_ART2, _repo
+from tests.test_validator import BASE, F_ART1, F_ART2, _repo
 
 PROVEDOR = "ProvedorDeTeste"
 SENTINELA = "frase sentinela que nao pode aparecer em log"

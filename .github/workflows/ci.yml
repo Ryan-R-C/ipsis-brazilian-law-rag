@@ -43,9 +43,7 @@ jobs:
         run: |
           referencia="$RUNNER_TEMP/resumo_referencia.json"
           # Num push, não há destino: só roda a avaliação (o PR já comparou).
-          # backend/avaliacao/ é o caminho anterior à fase 8g da refatoração: um branch de
-          # destino que ainda não tem backend/evaluation/ continua sendo comparado.
-          if [ -n "$BASE_REF" ] && { git show "origin/$BASE_REF:backend/evaluation/relatorios/resumo.json" || git show "origin/$BASE_REF:backend/avaliacao/relatorios/resumo.json"; } > "$referencia" 2>/dev/null; then
+          if [ -n "$BASE_REF" ] && git show "origin/$BASE_REF:backend/evaluation/relatorios/resumo.json" > "$referencia" 2>/dev/null; then
             uv run python -m evaluation.run --sem-gravar --comparar-com "$referencia"
           else
             echo "Sem resumo de referência em $BASE_REF; rodando sem comparação."

@@ -1,7 +1,7 @@
 """RN-408: juiz T8 experimental. O resultado vai só para `experimental_t8`; o estado não muda
 e nada disso aparece na API (MVP).
 
-Base sintética de `test_validador` (frases inventadas, sem texto de lei, RN-806).
+Base sintética de `test_validator` (frases inventadas, sem texto de lei, RN-806).
 """
 
 from typing import Any
@@ -16,7 +16,7 @@ from ipsis.validator.index import BaseIndex
 from ipsis.validator.t8 import apply_t8
 from ipsis.validator.validation import Validator
 from tests.conftest import ConsultaFalsa
-from tests.test_validador import F_ART1, _repo
+from tests.test_validator import F_ART1, _repo
 
 C = CitationState
 CERTA = "O gato pula o muro, segundo o art. 1º do CC. Outra frase qualquer."

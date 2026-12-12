@@ -1,6 +1,6 @@
 """RN-405 (busca da frase da afirmação nos candidatos) e RN-201 no `validar_texto`.
 
-Base sintética de `test_validador` (frases inventadas, sem texto de lei, RN-806).
+Base sintética de `test_validator` (frases inventadas, sem texto de lei, RN-806).
 """
 
 import logging
@@ -16,7 +16,7 @@ from ipsis.validator.explanations import Reason, explain
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import ConsultaFalsa
-from tests.test_validador import F_REPETIDA, _repo
+from tests.test_validator import F_REPETIDA, _repo
 
 C = CitationState
 
@@ -121,7 +121,7 @@ def test_rn201_validar_texto_usa_o_extrator_llm(indice: BaseIndex) -> None:
 
 
 def test_rn503_citacao_do_llm_que_seria_corrigida_vira_divergente(indice: BaseIndex) -> None:
-    from tests.test_validador import F_ART2
+    from tests.test_validator import F_ART2
 
     texto = f"Conforme o primeiro artigo do CC, “{F_ART2}”."
     llm = ExtratorFalso([LLMCitation("primeiro artigo do CC", "CC", "art. 1", F_ART2)])
@@ -135,7 +135,7 @@ def test_rn503_citacao_do_llm_que_seria_corrigida_vira_divergente(indice: BaseIn
 
 
 def test_rn503_t5_do_llm_tambem_nao_corrige(indice: BaseIndex) -> None:
-    from tests.test_validador import F_ART1
+    from tests.test_validator import F_ART1
 
     palavras = F_ART1.split()
     alterado = " ".join(palavras[:5] + palavras[6:])
@@ -147,7 +147,7 @@ def test_rn503_t5_do_llm_tambem_nao_corrige(indice: BaseIndex) -> None:
 
 
 def test_rn503_a_mesma_citacao_por_regra_continua_corrigida(indice: BaseIndex) -> None:
-    from tests.test_validador import F_ART2
+    from tests.test_validator import F_ART2
 
     (r,) = _validador(indice, None).validate_text(f"Conforme o art. 1º do CC, “{F_ART2}”.")
     assert r.state is C.CORRIGIDA

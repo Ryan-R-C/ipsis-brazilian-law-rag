@@ -4,7 +4,7 @@ Lê o bruto em cache (`dados/cache/<ID>.json`, gravado pela ingestão) e grava e
 `tests/fixtures/recorte_<ID>.json` uma árvore com só os artigos escolhidos, preservando os
 ancestrais estruturais e os metadados do topo. Uso:
 
-    uv run python tests/fixtures/gerar_recortes.py
+    uv run python tests/fixtures/generate_excerpts.py
 """
 
 import json
