@@ -78,14 +78,14 @@ Os que ainda não existem estão marcados como *(previsto)*.
 ```bash
 cd backend
 uv sync
-uv run pytest                                   # testes `fonte` pulam sem dados/cache/
+uv run pytest                                   # testes `source` pulam sem dados/cache/
 uv run ruff check . && uv run ruff format --check . && uv run mypy   # mypy cobre src/ e evaluation/
 uv run python -m ipsis.ingestion --diploma CC    # baixa a fonte e reconstrói um diploma
 uv run python -m ipsis.ingestion --todos         # reconstrói a base inteira
 uv run python -m ipsis.ingestion --diploma CC --usar-cache   # reconstrói sem baixar de novo
 uv run python -m ipsis.ingestion --diploma CLT --sem-rede-lexml   # RN-107: só as datas guardadas do LexML (sem a flag, consulta o que falta)
 uv run python -m ipsis.ingestion --diploma CP          # os 8 do Planalto (CP, CPP, CLT, CDC, CTN, ECA, CPC_1973, CC_1916) leem dados/fontes/planalto/, sem rede; --todos baixa de novo os 4 do normas.leg.br
-uv run python tests/fixtures/gerar_recortes.py  # regenera os recortes de fixture (RN-806)
+uv run python tests/fixtures/generate_excerpts.py  # regenera os recortes de fixture (RN-806)
 uv run python -m evaluation.generator            # regenera evaluation/dados/injetados.jsonl (RN-803); --sem-rede usa só as consultas guardadas ao LexML
 uv run python -m evaluation.run                  # grava evaluation/relatorios/<data>.md e resumo.json (RN-804); --comparar-com <resumo.json> falha se as indevidas subirem (RN-808)
 uv run python -m evaluation.readme              # depois de evaluation.run: regrava a tabela de números do README a partir do resumo.json (um teste falha se ficar defasada)
@@ -167,7 +167,7 @@ Complementam as convenções acima. O que ainda não está no código está marc
 
 - O nome do teste cita a RN (`test_rnXXX_...`).
 - Texto legal só vem dos recortes ou da base (RN-806).
-- Testes sobre a base real usam o índice de escopo de sessão `indice_base` do `conftest.py`, que nenhum teste pode alterar (o fixture confere no fim da sessão). As versões falsas compartilhadas (`ConsultaFalsa`, `ConsultaLexmlFalsa`) também ficam lá. Testes que dependem do cache da fonte são marcados com `fonte` e pulam sem ele.
+- Testes sobre a base real usam o índice de escopo de sessão `base_index` do `conftest.py`, que nenhum teste pode alterar (o fixture confere no fim da sessão). As versões falsas compartilhadas (`FakeLookup`, `FakeLexmlLookup`) também ficam lá. Testes que dependem do cache da fonte são marcados com `source` e pulam sem ele.
 - Cada bug corrigido ganha um teste que falhava antes.
 
 ### Glossário (português → inglês no código)
@@ -243,7 +243,7 @@ Antes da onda de fases em paralelo, um PR só com a renomeação dos pacotes (`d
 5. **Extração:** os passos de `_extrair_paragrafo` viram métodos.
 6. **Testes e lint** *(concluída em 04/12/2026)*: índice de sessão; uma só `ConsultaFalsa`; helper de log da RN-701 com teste; C901 com máximo de 15.
 7. **Frontend:** tipos gerados do OpenAPI; `Perguntar` com `useReducer` e um hook para o SSE.
-8. **Tradução do que sobrar:** a avaliação *(concluída em 11/12/2026, fase 8g)*, os testes e o código do frontend.
+8. **Tradução do que sobrar:** a avaliação *(concluída em 11/12/2026, fase 8g)*, os testes *(concluída em 12/12/2026, fase 8h)* e o código do frontend.
 
 Fora do plano: reescrever o `BaseIndex` (antes `IndiceBase`), tirar as tabelas fechadas do código e adotar um framework de LLM.
 
@@ -371,6 +371,7 @@ Fora do plano: reescrever o `BaseIndex` (antes `IndiceBase`), tirar as tabelas f
 - 10/12/2026: **refatoração, fase 8e concluída** (tradução de `ingestion/`): módulos `normas_tree.py`, `catalog.py` e `collection.py`; `CATALOG`, `CatalogEntry`, `ingest`, `download`, `convert_tree`, `convert_planalto`, `IngestionReport` e as tabelas fechadas `UNLABELED`, `LABEL_CORRECTIONS`, `ANNOTATION_CORRECTIONS` e `RESTORATIONS`. As chaves de `relatorio_ingestao.json` continuam as mesmas, mapeadas em `ingestion/common.py` (`REPORT_KEYS`); a ajuda (`--help`) e as mensagens que o comando imprime no terminal foram para o inglês (decisão do usuário em 11/12/2026); ficam iguais os nomes das flags, as mensagens gravadas no relatório e as chaves do cache e do manifesto. Base reconstruída idêntica byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas). Testes: 843 no backend. Detalhes em `docs/memoria/refactoring.md`.
 - 11/12/2026: **refatoração, fase 8f concluída** (tradução de `api/`): módulos `cost.py`, `schemas.py`, `limits.py`, `report_store.py` e `texts.py`; `ApiContext`, `create_app`, `create_default_app` (a fábrica do uvicorn), `CostControl`, `PerIPLimit`, `ReportStore`, `VerifyRequest`, `VerifyResponse`, `CitationOut` e afins. Os campos dos esquemas estão em inglês, com as chaves JSON em português como alias do pydantic (o mypy usa o plugin do pydantic). Ficam iguais as rotas, os campos JSON, os eventos e campos do SSE, os códigos de status, as variáveis `IPSIS_*`, as tabelas SQLite e os textos ao usuário. Decisão do usuário (11/12/2026): as descrições do OpenAPI são documentação de desenvolvedor e foram para o inglês com o código; ignorando descrições e nomes de tipo, o OpenAPI é igual ao da `main`. Respostas da API idênticas em 3.167 registros (verificar, base, reportes e perguntar com o LLM falso); avaliação igual (440/440, 75 correções, 0 indevidas). Testes: 857 no backend, 23 no frontend. Detalhes em `docs/memoria/refactoring.md`.
 - 11/12/2026: **refatoração, fase 8g concluída** (tradução da avaliação): o pacote `avaliacao` virou `evaluation`, com `composition.py`, `model.py`, `run.py`, `baselines.py` e `generator/` (`writing.py`, `passages.py`, `transformations.py`); `readme.py` e `t8.py` mantêm o nome. Nomes em inglês (`Case`, `GoldCitation`, `Transformation`, `Generator`, `GeneratorIndex`, `evaluate`, `summary`, `make_validator`, `BaselineRun`, `RunMeter`, `Question`, `evaluate_t8`…), com a ajuda e as mensagens do terminal em inglês, como na 8e. Os comandos seguem o pacote (`python -m evaluation.run`…); as flags não mudam. Ficam iguais os dados: as chaves de `injetados.jsonl` e de `perguntas.jsonl` (mapeadas em `model.CASE_KEYS`, `GOLD_KEYS` e `baselines.QUESTION_KEYS`), os valores dos enums, a semente, as chaves do `resumo.json`, do `linhas_de_base.json` e da amostra do T8 (os IDs da amostra mantêm a versão em português), os relatórios em Markdown, as linhas da tabela do README e o prompt do LLM sozinho. `dados/` e `relatorios/` não mudaram de nome; o CI lê o `resumo.json` de referência também do caminho antigo enquanto o destino não tiver `evaluation/`. O gerador refaz `injetados.jsonl` idêntico byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas); linhas de base, T8, README e composição com saída igual à da `main` num retrato com o LLM falso. Testes: 857 no backend. Detalhes em `docs/memoria/refactoring.md`.
+- 12/12/2026: **refatoração, fase 8h concluída** (tradução dos testes): os módulos de `tests/` ganharam nomes em inglês (`test_validator.py`, `test_citations_extraction.py`, `test_ingestion_tree.py`…; `fixtures/generate_excerpts.py`), assim como os identificadores, os nomes dos testes (com o prefixo da RN: `test_rn402_3b_text_of_another_article_corrects_t3`), os comentários, as docstrings e as mensagens de desenvolvedor (motivos de skip, erros dos falsos). Os falsos compartilhados são `FakeLookup`, `FakeLexmlLookup` e o fixture `base_index`; o marcador `fonte` virou `source`. Ficam iguais os dados dos testes (frases de entrada, textos ao usuário conferidos, chaves JSON, IDs canônicos), os arquivos `recorte_<ID>.json` e todas as asserções. O CI deixou de ler o `resumo.json` de referência do caminho antigo `backend/avaliacao/`. Os mesmos 889 testes, um a um; gerador idêntico byte a byte; avaliação igual (440/440, 75 correções, 0 indevidas). Testes: 857 no backend. Detalhes em `docs/memoria/refactoring.md`.
 
 ## Fora de escopo agora
 

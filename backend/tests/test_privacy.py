@@ -26,11 +26,11 @@ def test_rn701_log_failure_records_only_the_exception_type(
         try:
             raise ValueError(secret)
         except ValueError as exc:
-            log_failure(logger, "falhou", exc)
-            log_failure(logger, "falhou de novo", exc, level=logging.ERROR)
+            log_failure(logger, "failed", exc)
+            log_failure(logger, "failed again", exc, level=logging.ERROR)
     assert [r.getMessage() for r in caplog.records] == [
-        "falhou: ValueError",
-        "falhou de novo: ValueError",
+        "failed: ValueError",
+        "failed again: ValueError",
     ]
     assert [r.levelno for r in caplog.records] == [logging.WARNING, logging.ERROR]
     assert all(r.exc_info is None and secret not in r.getMessage() for r in caplog.records)

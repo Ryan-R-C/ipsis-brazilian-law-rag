@@ -50,8 +50,8 @@ def test_lexml_turned_off_is_always_inconclusive() -> None:
     assert lookup.exists(StatuteType.LAW, 1, 2000) is None
 
 
-def test_assembly_builds_the_validator_and_the_provider_client(indice_base: BaseIndex) -> None:
-    validator = build_validator(indice_base, NoNormLookup())
+def test_assembly_builds_the_validator_and_the_provider_client(base_index: BaseIndex) -> None:
+    validator = build_validator(base_index, NoNormLookup())
     assert validator.index.statutes
     client = create_llm_client(Environment("Anthropic"), extraction=True, meter=lambda m, u: None)
     assert isinstance(client, AnthropicClient)

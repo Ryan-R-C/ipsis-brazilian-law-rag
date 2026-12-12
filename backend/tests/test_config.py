@@ -1,4 +1,4 @@
-"""Parâmetros da RN seção 12."""
+"""RN section 12 parameters."""
 
 import re
 from dataclasses import fields
@@ -9,7 +9,7 @@ import pytest
 from ipsis.config import ENV_PREFIX, RN_NAMES, Config, load_config
 
 
-def test_rn12_valores_iniciais_da_especificacao() -> None:
+def test_rn12_initial_values_from_the_specification() -> None:
     c = load_config({})
     assert c.update_interval_days == 7
     assert c.max_range == 20
@@ -21,12 +21,12 @@ def test_rn12_valores_iniciais_da_especificacao() -> None:
     assert c.max_regenerations == 1
     assert c.max_requests_per_ip_per_day == 20
     assert c.max_input_characters == 10_000
-    assert c.monthly_cost_cap_usd is None  # "a definir"
+    assert c.monthly_cost_cap_usd is None  # "a definir" (to be defined)
     assert c.min_cases_per_type == 20
     assert c.wrongful_correction_limit == 0
 
 
-def test_rn12_variavel_de_ambiente_sobrescreve() -> None:
+def test_rn12_environment_variable_overrides() -> None:
     c = load_config(
         {
             "IPSIS_MAX_CANDIDATOS": "5",
@@ -39,19 +39,19 @@ def test_rn12_variavel_de_ambiente_sobrescreve() -> None:
     assert c.monthly_cost_cap_usd == 10.5
 
 
-def test_rn12_valor_invalido_falha_alto() -> None:
+def test_rn12_invalid_value_fails_loudly() -> None:
     with pytest.raises(ValueError):
         load_config({"IPSIS_MAX_CANDIDATOS": "três"})
 
 
-def test_rn12_config_imutavel() -> None:
+def test_rn12_immutable_config() -> None:
     c = load_config({})
     assert isinstance(c, Config)
     with pytest.raises(AttributeError):
         c.max_candidates = 9  # type: ignore[misc]
 
 
-def test_rn805_limite_de_correcao_indevida_aceita_taxa() -> None:
+def test_rn805_wrongful_correction_limit_accepts_rate() -> None:
     assert load_config({"IPSIS_LIMITE_CORRECAO_INDEVIDA": "0.01"}).wrongful_correction_limit == 0.01
 
 

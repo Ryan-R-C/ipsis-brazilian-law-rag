@@ -1,6 +1,6 @@
-"""API do modo Verificar texto: RN-502, RN-505, RN-601 a RN-607, RN-701 a RN-704.
+"""Verify-text mode API: RN-502, RN-505, RN-601 to RN-607, RN-701 to RN-704.
 
-Base sintética de `test_validador` (frases inventadas, sem texto de lei, RN-806).
+Synthetic base from `test_validator` (made-up sentences, no law text, RN-806).
 """
 
 import logging
@@ -22,58 +22,58 @@ from ipsis.environment import Environment, InvalidConfiguration, load_environmen
 from ipsis.validator.explanations import ERROR_NAMES, WARNING_NAMES
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
-from tests.conftest import ConsultaFalsa
-from tests.test_validador import BASE, F_ART1, F_ART2, _repo
+from tests.conftest import FakeLookup
+from tests.test_validator import BASE, F_ART1, F_ART2, _repo
 
-PROVEDOR = "ProvedorDeTeste"
-SENTINELA = "frase sentinela que nao pode aparecer em log"
+PROVIDER = "ProvedorDeTeste"
+SENTINEL = "frase sentinela que nao pode aparecer em log"
 
 
-class Relogio:
+class Clock:
     def __init__(self) -> None:
-        self.dia = date(2026, 12, 2)
+        self.day = date(2026, 12, 2)
 
     def __call__(self) -> date:
-        return self.dia
+        return self.day
 
 
 @pytest.fixture
-def relogio() -> Relogio:
-    return Relogio()
+def clock() -> Clock:
+    return Clock()
 
 
-def _contexto(tmp_path: Path, relogio: Relogio, **config: Any) -> ApiContext:
+def _context(tmp_path: Path, clock: Clock, **config: Any) -> ApiContext:
     cfg = Config(**config)
-    ambiente = Environment(
-        PROVEDOR, reports_path=tmp_path / "r.sqlite", frontend_dir=tmp_path / "sem"
+    environment = Environment(
+        PROVIDER, reports_path=tmp_path / "r.sqlite", frontend_dir=tmp_path / "sem"
     )
     return ApiContext(
-        Validator(BaseIndex(_repo()), ConsultaFalsa(None), cfg),
-        ambiente,
-        PerIPLimit(cfg.max_requests_per_ip_per_day, relogio),
-        ReportStore(ambiente.reports_path),
-        relogio,
+        Validator(BaseIndex(_repo()), FakeLookup(None), cfg),
+        environment,
+        PerIPLimit(cfg.max_requests_per_ip_per_day, clock),
+        ReportStore(environment.reports_path),
+        clock,
     )
 
 
 @pytest.fixture
-def ctx(tmp_path: Path, relogio: Relogio) -> ApiContext:
-    return _contexto(tmp_path, relogio)
+def ctx(tmp_path: Path, clock: Clock) -> ApiContext:
+    return _context(tmp_path, clock)
 
 
 @pytest.fixture
-def cliente(ctx: ApiContext) -> TestClient:
+def client(ctx: ApiContext) -> TestClient:
     return TestClient(create_app(ctx), raise_server_exceptions=False)
 
 
-def _verificar(cliente: TestClient, texto: str, **kw: Any) -> Any:
-    r = cliente.post("/api/verificar", json={"texto": texto}, **kw)
+def _verify(client: TestClient, text: str, **kw: Any) -> Any:
+    r = client.post("/api/verificar", json={"texto": text}, **kw)
     assert r.status_code == 200, r.text
     return r.json()
 
 
-def test_rn603_rn604_rn702_base(cliente: TestClient) -> None:
-    b = cliente.get("/api/base").json()
+def test_rn603_rn604_rn702_base(client: TestClient) -> None:
+    b = client.get("/api/base").json()
     assert b["data_base"] == BASE.isoformat()
     assert b["aviso_resultados"] == (
         "Conferida significa que o dispositivo existe, está vigente na data da base e, quando há "
@@ -82,7 +82,7 @@ def test_rn603_rn604_rn702_base(cliente: TestClient) -> None:
     )
     assert b["aviso_privacidade"] == (
         "Não cole dados pessoais de clientes. O texto pode ser enviado ao provedor de LLM "
-        f"{PROVEDOR}."
+        f"{PROVIDER}."
     )
     assert [x["rotulo"] for x in b["estados"]] == [
         "Conferida",
@@ -94,7 +94,7 @@ def test_rn603_rn604_rn702_base(cliente: TestClient) -> None:
     assert b["limite_caracteres"] == 10_000
 
 
-def test_rn702_api_nao_sobe_sem_provedor() -> None:
+def test_rn702_api_does_not_start_without_provider() -> None:
     with pytest.raises(InvalidConfiguration):
         load_environment({})
     with pytest.raises(InvalidConfiguration):
@@ -102,49 +102,49 @@ def test_rn702_api_nao_sobe_sem_provedor() -> None:
     assert load_environment({"IPSIS_LLM_PROVEDOR": "anthropic"}).llm_provider == "Anthropic"
 
 
-def test_rn607_resumo_conta_por_estado(cliente: TestClient) -> None:
-    texto = f"O art. 1º do CC, o art. 99 do CC e o art. 1º do CC, “{F_ART2}”. Veja o CC."
-    v = _verificar(cliente, texto)
+def test_rn607_summary_counts_by_state(client: TestClient) -> None:
+    text = f"O art. 1º do CC, o art. 99 do CC e o art. 1º do CC, “{F_ART2}”. Veja o CC."
+    v = _verify(client, text)
     assert v["data_base"] == BASE.isoformat()
-    contagem = dict.fromkeys(CitationState, 0)
+    count = dict.fromkeys(CitationState, 0)
     for c in v["citacoes"]:
-        contagem[CitationState(c["estado"])] += 1
-    assert v["resumo"] == {k.value: n for k, n in contagem.items()}
+        count[CitationState(c["estado"])] += 1
+    assert v["resumo"] == {k.value: n for k, n in count.items()}
     assert set(v["resumo"]) == {e.value for e in CitationState}
     assert v["resumo"]["CORRIGIDA"] == 1 and v["resumo"]["REFERENCIA_GENERICA"] == 1
 
 
-def test_rn502_rn505_correcao_com_posicao_e_texto_corrigido(cliente: TestClient) -> None:
-    texto = f"Segundo o art. 1º do CC, “{F_ART2}”."
-    v = _verificar(cliente, texto)
+def test_rn502_rn505_correction_with_position_and_corrected_text(client: TestClient) -> None:
+    text = f"Segundo o art. 1º do CC, “{F_ART2}”."
+    v = _verify(client, text)
     (c,) = v["citacoes"]
     assert c["estado"] == "CORRIGIDA" and c["rotulo"] == "Corrigida"
     corr = c["correcao"]
-    assert texto[corr["inicio"] : corr["fim"]] == corr["original"]
-    assert v["texto_corrigido"] == texto[: corr["inicio"]] + corr["novo"] + texto[corr["fim"] :]
+    assert text[corr["inicio"] : corr["fim"]] == corr["original"]
+    assert v["texto_corrigido"] == text[: corr["inicio"]] + corr["novo"] + text[corr["fim"] :]
     assert [e["codigo"] for e in c["erros"]] == ["T3"]
     assert c["erros"][0]["nome"] == "Número trocado"
 
 
-def test_rn505_t5_posicao_e_o_texto_entre_aspas(cliente: TestClient) -> None:
-    palavras = F_ART1.split()
-    alterado = " ".join(palavras[:5] + palavras[6:])
-    texto = f"O art. 1º do CC diz “{alterado}”."
-    v = _verificar(cliente, texto)
+def test_rn505_t5_position_is_the_text_between_quotes(client: TestClient) -> None:
+    words = F_ART1.split()
+    changed_tree = " ".join(words[:5] + words[6:])
+    text = f"O art. 1º do CC diz “{changed_tree}”."
+    v = _verify(client, text)
     corr = v["citacoes"][0]["correcao"]
     assert corr["motivo"] == "T5"
-    assert texto[corr["inicio"] : corr["fim"]] == alterado
+    assert text[corr["inicio"] : corr["fim"]] == changed_tree
 
 
-def test_rn602_detalhe_traz_texto_oficial_link_e_candidatos(cliente: TestClient) -> None:
-    v = _verificar(cliente, f"Segundo o art. 1º do CC, “{F_ART2}”.")
+def test_rn602_detail_has_official_text_link_and_candidates(client: TestClient) -> None:
+    v = _verify(client, f"Segundo o art. 1º do CC, “{F_ART2}”.")
     d = v["citacoes"][0]["dispositivo"]
     assert d["id"] == "CC:art2" and d["url_fonte"] == "u" and d["status"] == "VIGENTE"
     assert d["linhas"][0]["texto"] == F_ART2
     assert [x["id"] for x in d["linhas"]] == ["CC:art2", "CC:art2.par1"]
     assert [x["nivel"] for x in d["linhas"]] == [0, 1]
-    # DIVERGENTE com candidatos (T2: artigo inexistente, candidatos vizinhos).
-    v = _verificar(cliente, "Veja o art. 99 do CC.")
+    # DIVERGENTE with candidates (T2: missing article, neighbor candidates).
+    v = _verify(client, "Veja o art. 99 do CC.")
     (c,) = v["citacoes"]
     assert c["estado"] == "DIVERGENTE" and c["dispositivo"] is None
     assert c["candidatos"] and all(x["linhas"] for x in c["candidatos"])
@@ -152,7 +152,7 @@ def test_rn602_detalhe_traz_texto_oficial_link_e_candidatos(cliente: TestClient)
 
 
 def test_rn602_detail_built_once_per_response(
-    cliente: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Two citations of the same missing article share candidates: each detail is built once
     per response, and the output repeats it unchanged."""
@@ -164,103 +164,103 @@ def test_rn602_detail_built_once_per_response(
         return original(self, provision_id)
 
     monkeypatch.setattr(VerificationSerializer, "_build_detail", counting)
-    v = _verificar(cliente, "Veja o art. 99 do CC. De novo, o art. 99 do CC.")
+    v = _verify(client, "Veja o art. 99 do CC. De novo, o art. 99 do CC.")
     first, second = v["citacoes"]
     assert first["candidatos"] and first["candidatos"] == second["candidatos"]
     assert len(built) == len(set(built)) == len(first["candidatos"])
-    _verificar(cliente, "Veja o art. 99 do CC.")  # a new response builds them again
+    _verify(client, "Veja o art. 99 do CC.")  # a new response builds them again
     assert len(built) == 2 * len(first["candidatos"])
 
 
-def test_rn704_limite_por_ip_por_dia(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(tmp_path, relogio, max_requests_per_ip_per_day=2)
-    cliente = TestClient(create_app(ctx))
+def test_rn704_limit_per_ip_per_day(tmp_path: Path, clock: Clock) -> None:
+    ctx = _context(tmp_path, clock, max_requests_per_ip_per_day=2)
+    client = TestClient(create_app(ctx))
     for _ in range(2):
-        assert cliente.post("/api/verificar", json={"texto": "nada"}).status_code == 200
-    r = cliente.post("/api/verificar", json={"texto": "nada"})
+        assert client.post("/api/verificar", json={"texto": "nada"}).status_code == 200
+    r = client.post("/api/verificar", json={"texto": "nada"})
     assert r.status_code == 429 and "2" in r.json()["detalhe"]
-    relogio.dia += timedelta(days=1)
-    assert cliente.post("/api/verificar", json={"texto": "nada"}).status_code == 200
+    clock.day += timedelta(days=1)
+    assert client.post("/api/verificar", json={"texto": "nada"}).status_code == 200
 
 
-def test_rn704_x_forwarded_for_so_com_proxy_confiavel(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(tmp_path, relogio, max_requests_per_ip_per_day=1)
-    cliente = TestClient(create_app(ctx))
-    falso = {"X-Forwarded-For": "1.1.1.1"}
-    assert cliente.post("/api/verificar", json={"texto": "a"}, headers=falso).status_code == 200
-    outro = {"X-Forwarded-For": "2.2.2.2"}
-    # Sem proxy confiável, o cabeçalho é ignorado: é o mesmo IP.
-    assert cliente.post("/api/verificar", json={"texto": "a"}, headers=outro).status_code == 429
+def test_rn704_x_forwarded_for_only_with_trusted_proxy(tmp_path: Path, clock: Clock) -> None:
+    ctx = _context(tmp_path, clock, max_requests_per_ip_per_day=1)
+    client = TestClient(create_app(ctx))
+    fake = {"X-Forwarded-For": "1.1.1.1"}
+    assert client.post("/api/verificar", json={"texto": "a"}, headers=fake).status_code == 200
+    other = {"X-Forwarded-For": "2.2.2.2"}
+    # Without a trusted proxy the header is ignored: it is the same IP.
+    assert client.post("/api/verificar", json={"texto": "a"}, headers=other).status_code == 429
 
-    ctx = _contexto(tmp_path, relogio, max_requests_per_ip_per_day=1)
-    ctx.environment = Environment(PROVEDOR, trust_proxy=True, frontend_dir=tmp_path / "sem")
-    cliente = TestClient(create_app(ctx))
-    um = {"X-Forwarded-For": "9.9.9.9, 1.1.1.1"}
-    dois = {"X-Forwarded-For": "9.9.9.9, 2.2.2.2"}
-    assert cliente.post("/api/verificar", json={"texto": "a"}, headers=um).status_code == 200
-    assert cliente.post("/api/verificar", json={"texto": "a"}, headers=dois).status_code == 200
-    assert cliente.post("/api/verificar", json={"texto": "a"}, headers=um).status_code == 429
-
-
-def test_rn704_entrada_longa_nao_gasta_a_cota(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(tmp_path, relogio, max_input_characters=20, max_requests_per_ip_per_day=1)
-    cliente = TestClient(create_app(ctx))
-    assert cliente.post("/api/verificar", json={"texto": "x" * 21}).status_code == 413
-    assert cliente.post("/api/verificar", json={"texto": "x"}).status_code == 200
-    assert cliente.post("/api/verificar", json={"texto": "x"}).status_code == 429
+    ctx = _context(tmp_path, clock, max_requests_per_ip_per_day=1)
+    ctx.environment = Environment(PROVIDER, trust_proxy=True, frontend_dir=tmp_path / "sem")
+    client = TestClient(create_app(ctx))
+    one = {"X-Forwarded-For": "9.9.9.9, 1.1.1.1"}
+    two = {"X-Forwarded-For": "9.9.9.9, 2.2.2.2"}
+    assert client.post("/api/verificar", json={"texto": "a"}, headers=one).status_code == 200
+    assert client.post("/api/verificar", json={"texto": "a"}, headers=two).status_code == 200
+    assert client.post("/api/verificar", json={"texto": "a"}, headers=one).status_code == 429
 
 
-def test_rn704_entrada_acima_do_limite(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(tmp_path, relogio, max_input_characters=20)
-    cliente = TestClient(create_app(ctx))
-    assert cliente.post("/api/verificar", json={"texto": "x" * 20}).status_code == 200
-    r = cliente.post("/api/verificar", json={"texto": "x" * 21})
+def test_rn704_long_input_does_not_spend_the_quota(tmp_path: Path, clock: Clock) -> None:
+    ctx = _context(tmp_path, clock, max_input_characters=20, max_requests_per_ip_per_day=1)
+    client = TestClient(create_app(ctx))
+    assert client.post("/api/verificar", json={"texto": "x" * 21}).status_code == 413
+    assert client.post("/api/verificar", json={"texto": "x"}).status_code == 200
+    assert client.post("/api/verificar", json={"texto": "x"}).status_code == 429
+
+
+def test_rn704_input_above_the_limit(tmp_path: Path, clock: Clock) -> None:
+    ctx = _context(tmp_path, clock, max_input_characters=20)
+    client = TestClient(create_app(ctx))
+    assert client.post("/api/verificar", json={"texto": "x" * 20}).status_code == 200
+    r = client.post("/api/verificar", json={"texto": "x" * 21})
     assert r.status_code == 413 and "20" in r.json()["detalhe"]
-    # Corpo muito maior que o limite é recusado antes de ler o JSON.
-    r = cliente.post(
+    # A body much larger than the limit is refused before the JSON is read.
+    r = client.post(
         "/api/verificar", content=b"{" + b"x" * 2000, headers={"content-type": "application/json"}
     )
-    assert r.status_code == 413  # sem o limite de corpo, seria 422 (JSON inválido)
+    assert r.status_code == 413  # without the body limit it would be 422 (invalid JSON)
 
 
-def test_rn701_texto_nao_vai_para_log(
-    cliente: TestClient, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+def test_rn701_text_does_not_go_to_the_log(
+    client: TestClient, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    _verificar(cliente, f"O art. 1º do CC diz “{SENTINELA}”.")
+    _verify(client, f"O art. 1º do CC diz “{SENTINEL}”.")
 
-    def falhar(*_: object, **__: object) -> None:
-        raise ValueError(SENTINELA)
+    def fail(*_: object, **__: object) -> None:
+        raise ValueError(SENTINEL)
 
-    monkeypatch.setattr(Validator, "check_text", falhar)
-    # Cliente que relança o que escapar da aplicação, como o servidor (uvicorn) registraria.
-    cliente = TestClient(cliente.app, raise_server_exceptions=True)
-    r = cliente.post("/api/verificar", json={"texto": SENTINELA})
-    assert r.status_code == 500 and SENTINELA not in r.text
+    monkeypatch.setattr(Validator, "check_text", fail)
+    # Client that re-raises whatever escapes the app, as the server (uvicorn) would log it.
+    client = TestClient(client.app, raise_server_exceptions=True)
+    r = client.post("/api/verificar", json={"texto": SENTINEL})
+    assert r.status_code == 500 and SENTINEL not in r.text
     assert caplog.records, "o erro deve ser registrado (só o tipo)"
     for rec in caplog.records:
-        assert SENTINELA not in rec.getMessage()
-        assert rec.exc_info is None or SENTINELA not in str(rec.exc_info[1])
+        assert SENTINEL not in rec.getMessage()
+        assert rec.exc_info is None or SENTINEL not in str(rec.exc_info[1])
 
 
-def test_rn701_erro_de_entrada_nao_ecoa_texto(cliente: TestClient) -> None:
-    for corpo in (
-        {"texto": 123, "outro": SENTINELA},
-        {"texto": SENTINELA, "extra": 1},
-        {"txt": SENTINELA},
+def test_rn701_input_error_does_not_echo_text(client: TestClient) -> None:
+    for body in (
+        {"texto": 123, "outro": SENTINEL},
+        {"texto": SENTINEL, "extra": 1},
+        {"txt": SENTINEL},
     ):
-        r = cliente.post("/api/verificar", json=corpo)
-        assert r.status_code == 422 and SENTINELA not in r.text
+        r = client.post("/api/verificar", json=body)
+        assert r.status_code == 422 and SENTINEL not in r.text
 
 
-def test_rn703_reporte_guarda_so_campos_permitidos(cliente: TestClient, ctx: ApiContext) -> None:
-    pedido = {
+def test_rn703_report_stores_only_allowed_fields(client: TestClient, ctx: ApiContext) -> None:
+    request = {
         "dispositivo_id": "CC:art2",
         "estado": "CORRIGIDA",
         "erros": ["T3"],
         "acao": "ACEITAR",
     }
-    assert cliente.post("/api/reportes", json=pedido).status_code == 204
+    assert client.post("/api/reportes", json=request).status_code == 204
     (r,) = ctx.reports.list_all()
     assert (r.provision_id, r.state, r.errors, r.action, r.reported_on) == (
         "CC:art2",
@@ -269,67 +269,67 @@ def test_rn703_reporte_guarda_so_campos_permitidos(cliente: TestClient, ctx: Api
         Action.ACCEPT,
         date(2026, 12, 2),
     )
-    # Nenhum texto entra: campo a mais, dispositivo inexistente ou ID com texto são recusados.
-    for ruim in (
-        {**pedido, "texto": SENTINELA},
-        {**pedido, "dispositivo_id": "CC:art999"},
-        {**pedido, "dispositivo_id": SENTINELA},
-        {**pedido, "acao": "OUTRA"},
+    # No text gets in: an extra field, a missing provision or an ID with text is refused.
+    for bad_value in (
+        {**request, "texto": SENTINEL},
+        {**request, "dispositivo_id": "CC:art999"},
+        {**request, "dispositivo_id": SENTINEL},
+        {**request, "acao": "OUTRA"},
     ):
-        resp = cliente.post("/api/reportes", json=ruim)
-        assert resp.status_code == 422 and SENTINELA not in resp.text
+        resp = client.post("/api/reportes", json=bad_value)
+        assert resp.status_code == 422 and SENTINEL not in resp.text
     assert len(ctx.reports.list_all()) == 1
 
 
-def test_rn605_textos_da_api_sem_vocabulario_proibido() -> None:
-    fixos = [v for k, v in vars(texts).items() if k.isupper() and isinstance(v, str)]
-    fixos += [*texts.STATE_LABELS.values(), *ERROR_NAMES.values()]
-    fixos += list(WARNING_NAMES.values())
-    for t in fixos:
-        for proibido in texts.FORBIDDEN_WORDS:
-            assert proibido not in t.lower(), t
+def test_rn605_api_texts_without_forbidden_vocabulary() -> None:
+    fixed = [v for k, v in vars(texts).items() if k.isupper() and isinstance(v, str)]
+    fixed += [*texts.STATE_LABELS.values(), *ERROR_NAMES.values()]
+    fixed += list(WARNING_NAMES.values())
+    for t in fixed:
+        for forbidden_word in texts.FORBIDDEN_WORDS:
+            assert forbidden_word not in t.lower(), t
 
 
-def test_rn704_corpo_chunked_tambem_tem_limite(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(tmp_path, relogio, max_input_characters=20)
-    cliente = TestClient(create_app(ctx))
+def test_rn704_chunked_body_also_has_a_limit(tmp_path: Path, clock: Clock) -> None:
+    ctx = _context(tmp_path, clock, max_input_characters=20)
+    client = TestClient(create_app(ctx))
 
-    def pedacos() -> Any:
+    def pieces() -> Any:
         yield b'{"texto": "'
         for _ in range(100):
             yield b"x" * 50
         yield b'"}'
 
-    r = cliente.post(
-        "/api/verificar", content=pedacos(), headers={"content-type": "application/json"}
+    r = client.post(
+        "/api/verificar", content=pieces(), headers={"content-type": "application/json"}
     )
     assert r.status_code == 413
 
 
-def test_rn704_ipv6_conta_por_bloco_64(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(tmp_path, relogio, max_requests_per_ip_per_day=1)
-    ctx.environment = Environment(PROVEDOR, trust_proxy=True, frontend_dir=tmp_path / "sem")
-    cliente = TestClient(create_app(ctx))
+def test_rn704_ipv6_counts_per_64_block(tmp_path: Path, clock: Clock) -> None:
+    ctx = _context(tmp_path, clock, max_requests_per_ip_per_day=1)
+    ctx.environment = Environment(PROVIDER, trust_proxy=True, frontend_dir=tmp_path / "sem")
+    client = TestClient(create_app(ctx))
 
     def post(ip: str) -> int:
         h = {"X-Forwarded-For": ip}
-        return cliente.post("/api/verificar", json={"texto": "a"}, headers=h).status_code
+        return client.post("/api/verificar", json={"texto": "a"}, headers=h).status_code
 
     assert post("2001:db8:1:2::1") == 200
-    assert post("2001:db8:1:2::ffff") == 429  # mesmo /64
+    assert post("2001:db8:1:2::ffff") == 429  # same /64
     assert post("2001:db8:1:3::1") == 200
 
 
-def test_rn703_reportes_tem_limite_por_ip(tmp_path: Path, relogio: Relogio) -> None:
-    ctx = _contexto(tmp_path, relogio)
-    ctx.report_limit = PerIPLimit(1, relogio)
-    cliente = TestClient(create_app(ctx))
-    pedido = {
+def test_rn703_reports_have_a_per_ip_limit(tmp_path: Path, clock: Clock) -> None:
+    ctx = _context(tmp_path, clock)
+    ctx.report_limit = PerIPLimit(1, clock)
+    client = TestClient(create_app(ctx))
+    request = {
         "dispositivo_id": "CC:art2",
         "estado": "CORRIGIDA",
         "erros": ["T3"],
         "acao": "ACEITAR",
     }
-    assert cliente.post("/api/reportes", json=pedido).status_code == 204
-    assert cliente.post("/api/reportes", json=pedido).status_code == 429
+    assert client.post("/api/reportes", json=request).status_code == 204
+    assert client.post("/api/reportes", json=request).status_code == 429
     assert len(ctx.reports.list_all()) == 1

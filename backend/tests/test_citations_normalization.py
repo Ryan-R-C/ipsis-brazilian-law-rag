@@ -1,4 +1,4 @@
-"""RN-301 a RN-305: normalização de citações."""
+"""RN-301 to RN-305: citation normalization."""
 
 from datetime import date
 
@@ -9,20 +9,20 @@ from ipsis.base.rn_statutes import RN_STATUTES
 from ipsis.citations.normalization import NormalizedCitation, WrittenNorm, normalize_citation
 from ipsis.domain import Citation, CitationType, ExtractionMethod, StatuteType
 
-from .conftest import DIR_BASE
+from .conftest import BASE_DIR
 
-HOJE = date(2026, 12, 1)
-
-
-def norm(diploma: str | None, dispositivo: str | None = "art. 1º") -> NormalizedCitation:
-    tipo = CitationType.SPECIFIC if dispositivo else CitationType.GENERIC
-    c = Citation(0, 1, "x", tipo, diploma, dispositivo, None, ExtractionMethod.RULE)
-    return normalize_citation(c, today=HOJE)
+TODAY_DATE = date(2026, 12, 1)
 
 
-def test_rn301_diplomas_rn_conferem_com_a_base() -> None:
+def norm(statute: str | None, provision: str | None = "art. 1º") -> NormalizedCitation:
+    type_ = CitationType.SPECIFIC if provision else CitationType.GENERIC
+    c = Citation(0, 1, "x", type_, statute, provision, None, ExtractionMethod.RULE)
+    return normalize_citation(c, today=TODAY_DATE)
+
+
+def test_rn301_rn_statutes_match_the_base() -> None:
     rn = {d.id: d for d in RN_STATUTES}
-    for d in read_statutes(DIR_BASE):
+    for d in read_statutes(BASE_DIR):
         assert (rn[d.id].type, rn[d.id].number, rn[d.id].year) == (
             d.type,
             d.number,
@@ -31,15 +31,15 @@ def test_rn301_diplomas_rn_conferem_com_a_base() -> None:
 
 
 @pytest.mark.parametrize(
-    ("escrito", "esperado"),
+    ("written", "expected"),
     [("CC", "CC"), ("Código  civil", "CC"), ("CODIGO CIVIL", "CC"), ("CPC/73", "CPC_1973")],
 )
-def test_rn301_resolve_pelo_dicionario(escrito: str, esperado: str) -> None:
-    assert norm(escrito).statute_id == esperado
+def test_rn301_resolves_by_the_dictionary(written: str, expected: str) -> None:
+    assert norm(written).statute_id == expected
 
 
 @pytest.mark.parametrize(
-    ("escrito", "esperado"),
+    ("written", "expected"),
     [
         ("Lei 13.709/2018", "LGPD"),
         ("Lei nº 13.709, de 14 de agosto de 2018", "LGPD"),
@@ -48,12 +48,12 @@ def test_rn301_resolve_pelo_dicionario(escrito: str, esperado: str) -> None:
         ("Decreto-Lei nº 2.848/1940", "CP"),
     ],
 )
-def test_rn301_resolve_por_tipo_numero_e_ano(escrito: str, esperado: str) -> None:
-    n = norm(escrito)
-    assert (n.statute_id, n.unknown_alias) == (esperado, False)
+def test_rn301_resolves_by_type_number_and_year(written: str, expected: str) -> None:
+    n = norm(written)
+    assert (n.statute_id, n.unknown_alias) == (expected, False)
 
 
-def test_rn301_norma_fora_das_rn_fica_por_numero() -> None:
+def test_rn301_norm_outside_the_rn_stays_by_number() -> None:
     n = norm("Lei nº 10.406/2003")
     assert n.statute_id is None
     assert n.norm == WrittenNorm(StatuteType.LAW, 10406, 2003)
@@ -61,7 +61,7 @@ def test_rn301_norma_fora_das_rn_fica_por_numero() -> None:
     assert n.norm == WrittenNorm(StatuteType.COMPLEMENTARY_LAW, 95, 1998)
 
 
-def test_rn301_lei_sem_ano_resolve_se_unica_nas_rn() -> None:
+def test_rn301_law_without_year_resolves_if_unique_in_the_rn() -> None:
     assert norm("Lei 13.709").statute_id == "LGPD"
     n = norm("Lei 9.999")
     assert (n.statute_id, n.norm, n.possible_statutes) == (
@@ -69,17 +69,17 @@ def test_rn301_lei_sem_ano_resolve_se_unica_nas_rn() -> None:
         WrittenNorm(StatuteType.LAW, 9999, None),
         (),
     )
-    assert norm("Decreto-Lei 10.406").statute_id is None  # tipo diferente
+    assert norm("Decreto-Lei 10.406").statute_id is None  # different type
 
 
-@pytest.mark.parametrize("escrito", ["Estatuto do Idoso", "CPC/1939", "Decreto nº 9.580/2018"])
-def test_rn301_apelido_fora_do_dicionario_nao_resolve(escrito: str) -> None:
-    n = norm(escrito)
+@pytest.mark.parametrize("written", ["Estatuto do Idoso", "CPC/1939", "Decreto nº 9.580/2018"])
+def test_rn301_alias_outside_the_dictionary_does_not_resolve(written: str) -> None:
+    n = norm(written)
     assert (n.statute_id, n.norm, n.unknown_alias) == (None, None, True)
 
 
 @pytest.mark.parametrize(
-    ("dispositivo", "caminho"),
+    ("provision", "path"),
     [
         ("art. 5º", "art5"),
         ("artigo 1.015", "art1015"),
@@ -96,20 +96,20 @@ def test_rn301_apelido_fora_do_dicionario_nao_resolve(escrito: str) -> None:
         ("§ 2º-B do art. 3º", "art3.par2B"),
     ],
 )
-def test_rn302_rn303_id_canonico(dispositivo: str, caminho: str) -> None:
-    n = norm("CF", dispositivo)
-    assert (n.path, n.provision_id) == (caminho, f"CF:{caminho}")
+def test_rn302_rn303_canonical_id(provision: str, path: str) -> None:
+    n = norm("CF", provision)
+    assert (n.path, n.provision_id) == (path, f"CF:{path}")
     assert not n.impossible_hierarchy and not n.invalid_roman
 
 
-@pytest.mark.parametrize("dispositivo", ["inciso IIII do art. 5º", "art. 5º, VX"])
-def test_rn304_romano_invalido(dispositivo: str) -> None:
-    n = norm("CF", dispositivo)
+@pytest.mark.parametrize("provision", ["inciso IIII do art. 5º", "art. 5º, VX"])
+def test_rn304_invalid_roman(provision: str) -> None:
+    n = norm("CF", provision)
     assert n.invalid_roman and n.provision_id is None
 
 
 @pytest.mark.parametrize(
-    ("dispositivo", "escrito", "alternativa"),
+    ("provision", "written", "alternative"),
     [
         ("§ LXXVIII do art. 5º", "art5.par78", "art5.inc78"),
         ("art. 5º, § II", "art5.par2", "art5.inc2"),
@@ -117,12 +117,12 @@ def test_rn304_romano_invalido(dispositivo: str) -> None:
         ("alínea a do inciso 2º do art. 5º", "art5.inc2.alia", "art5.par2.alia"),
     ],
 )
-def test_rn305_hierarquia_impossivel(dispositivo: str, escrito: str, alternativa: str) -> None:
-    n = norm("CF", dispositivo)
+def test_rn305_impossible_hierarchy(provision: str, written: str, alternative: str) -> None:
+    n = norm("CF", provision)
     assert n.impossible_hierarchy
-    assert (n.provision_id, n.alternative_reading_id) == (f"CF:{escrito}", f"CF:{alternativa}")
+    assert (n.provision_id, n.alternative_reading_id) == (f"CF:{written}", f"CF:{alternative}")
 
 
-def test_rn207_generica_nao_tem_dispositivo() -> None:
+def test_rn207_generic_has_no_provision() -> None:
     n = norm("CC", None)
     assert (n.statute_id, n.path, n.provision_id) == ("CC", None, None)
