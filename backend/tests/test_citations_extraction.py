@@ -249,8 +249,8 @@ class FakeExtractor:
         self.response = response
         self.error = error
 
-    def extract(self, trecho: str) -> Sequence[LLMCitation]:
-        self.spans.append(trecho)
+    def extract(self, span: str) -> Sequence[LLMCitation]:
+        self.spans.append(span)
         if self.error:
             raise RuntimeError("provider failure")
         return self.response  # type: ignore[return-value]
@@ -420,8 +420,8 @@ def test_rn701_llm_failure_does_not_go_to_the_log_with_text(
     text = "O artigo quinto da CF diz isso."
 
     class Leaker:
-        def extract(self, trecho: str) -> Sequence[LLMCitation]:
-            raise RuntimeError(trecho)
+        def extract(self, span: str) -> Sequence[LLMCitation]:
+            raise RuntimeError(span)
 
     extract_citations(text, llm_extractor=Leaker())
     assert caplog.records and all("quinto" not in r.getMessage() for r in caplog.records)

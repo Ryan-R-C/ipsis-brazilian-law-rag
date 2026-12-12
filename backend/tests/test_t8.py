@@ -1,7 +1,7 @@
-"""RN-408: juiz T8 experimental. O resultado vai só para `experimental_t8`; o estado não muda
-e nada disso aparece na API (MVP).
+"""RN-408: experimental T8 judge. The result goes only to `experimental_t8`; the state does not
+change and none of it appears in the API (MVP).
 
-Base sintética de `test_validator` (frases inventadas, sem texto de lei, RN-806).
+Synthetic base from `test_validator` (made-up sentences, no law text, RN-806).
 """
 
 from typing import Any
@@ -15,120 +15,120 @@ from ipsis.llm.judge import SCHEMA, LLMJudge
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.t8 import apply_t8
 from ipsis.validator.validation import Validator
-from tests.conftest import ConsultaFalsa
+from tests.conftest import FakeLookup
 from tests.test_validator import F_ART1, _repo
 
 C = CitationState
-CERTA = "O gato pula o muro, segundo o art. 1º do CC. Outra frase qualquer."
-COM_ERRADA = "O gato pula o muro, segundo o art. 1º do CC. Já o art. 99 do CC diz outra coisa."
+RIGHT = "O gato pula o muro, segundo o art. 1º do CC. Outra frase qualquer."
+WITH_WRONG = "O gato pula o muro, segundo o art. 1º do CC. Já o art. 99 do CC diz outra coisa."
 
 
-class JuizFalso:
-    def __init__(self, veredito: str = "NAO_SUSTENTA", erro: Exception | None = None) -> None:
+class FakeJudge:
+    def __init__(self, veredito: str = "NAO_SUSTENTA", error: Exception | None = None) -> None:
         self.veredito = veredito
-        self.erro = erro
-        self.chamadas: list[tuple[str, str, str]] = []
+        self.error = error
+        self.calls: list[tuple[str, str, str]] = []
 
     def judge(self, claim: str, provision_id: str, official_text: str) -> dict[str, Any]:
-        self.chamadas.append((claim, provision_id, official_text))
-        if self.erro is not None:
-            raise self.erro
+        self.calls.append((claim, provision_id, official_text))
+        if self.error is not None:
+            raise self.error
         return {"veredito": self.veredito, "justificativa": "j"}
 
 
 @pytest.fixture(scope="module")
-def indice() -> BaseIndex:
+def index() -> BaseIndex:
     return BaseIndex(_repo())
 
 
-def _verificar(indice: BaseIndex, texto: str, juiz: JuizFalso, *, ligado: bool = True) -> Any:
-    config = Config(t8_experimental=ligado)
-    v = Validator(indice, ConsultaFalsa(None), config).check_text(texto)
-    return v, apply_t8(texto, v, indice, juiz, config)
+def _verify(index: BaseIndex, text: str, judge: FakeJudge, *, enabled: bool = True) -> Any:
+    config = Config(t8_experimental=enabled)
+    v = Validator(index, FakeLookup(None), config).check_text(text)
+    return v, apply_t8(text, v, index, judge, config)
 
 
-def test_rn408_desligado_nao_chama_juiz(indice: BaseIndex) -> None:
-    juiz = JuizFalso()
-    antes, depois = _verificar(indice, CERTA, juiz, ligado=False)
-    assert juiz.chamadas == []
-    assert depois == antes
-    assert all(r.experimental_t8 is None for r in depois.results)
+def test_rn408_off_does_not_call_the_judge(index: BaseIndex) -> None:
+    judge = FakeJudge()
+    before, after = _verify(index, RIGHT, judge, enabled=False)
+    assert judge.calls == []
+    assert after == before
+    assert all(r.experimental_t8 is None for r in after.results)
 
 
-def test_rn408_juiz_nao_muda_estado(indice: BaseIndex) -> None:
-    antes, depois = _verificar(indice, CERTA, JuizFalso("NAO_SUSTENTA"))
-    [a], [d] = antes.results, depois.results
+def test_rn408_judge_does_not_change_state(index: BaseIndex) -> None:
+    before, after = _verify(index, RIGHT, FakeJudge("NAO_SUSTENTA"))
+    [a], [d] = before.results, after.results
     assert d.state is C.CONFERIDA
     assert d.experimental_t8 == {"veredito": "NAO_SUSTENTA", "justificativa": "j"}
-    # Tudo o mais fica igual: estado, erros, explicação e texto corrigido.
+    # Everything else stays the same: state, errors, explanation and corrected text.
     assert d.state == a.state and d.errors == a.errors and d.explanation == a.explanation
-    assert depois.corrected_text == antes.corrected_text
+    assert after.corrected_text == before.corrected_text
 
 
-def test_rn408_so_conferidas_vao_ao_juiz(indice: BaseIndex) -> None:
-    juiz = JuizFalso()
-    _, depois = _verificar(indice, COM_ERRADA, juiz)
-    estados = [r.state for r in depois.results]
-    assert C.CONFERIDA in estados and len(estados) == 2
-    assert [d for _, d, _ in juiz.chamadas] == ["CC:art1"]
-    for r in depois.results:
+def test_rn408_only_conferidas_go_to_the_judge(index: BaseIndex) -> None:
+    judge = FakeJudge()
+    _, after = _verify(index, WITH_WRONG, judge)
+    states = [r.state for r in after.results]
+    assert C.CONFERIDA in states and len(states) == 2
+    assert [d for _, d, _ in judge.calls] == ["CC:art1"]
+    for r in after.results:
         assert (r.experimental_t8 is not None) == (r.state is C.CONFERIDA)
 
 
-def test_rn408_juiz_recebe_frase_sem_citacao_e_texto_da_base(indice: BaseIndex) -> None:
-    juiz = JuizFalso()
-    _verificar(indice, CERTA, juiz)
-    [(afirmacao, dispositivo, oficial)] = juiz.chamadas
+def test_rn408_judge_gets_sentence_without_citation_and_base_text(index: BaseIndex) -> None:
+    judge = FakeJudge()
+    _verify(index, RIGHT, judge)
+    [(afirmacao, dispositivo, official)] = judge.calls
     assert "art. 1º" not in afirmacao and "gato pula o muro" in afirmacao
     assert dispositivo == "CC:art1"
-    assert oficial == indice.full_text("CC:art1")
-    assert F_ART1 in oficial
+    assert official == index.full_text("CC:art1")
+    assert F_ART1 in official
 
 
-def test_rn408_falha_do_juiz_nao_bloqueia(indice: BaseIndex) -> None:
-    _, depois = _verificar(indice, CERTA, JuizFalso(erro=RuntimeError("x")))
-    [d] = depois.results
+def test_rn408_judge_failure_does_not_block(index: BaseIndex) -> None:
+    _, after = _verify(index, RIGHT, FakeJudge(error=RuntimeError("x")))
+    [d] = after.results
     assert d.state is C.CONFERIDA
     assert d.experimental_t8 == {"veredito": None, "falha": "RuntimeError"}
 
 
-def test_rn408_api_nao_expoe_experimental_t8() -> None:
-    assert not any("t8" in nome for nome in CitationOut.model_fields)
+def test_rn408_api_does_not_expose_experimental_t8() -> None:
+    assert not any("t8" in name for name in CitationOut.model_fields)
 
 
-class _ModeloJson:
-    def __init__(self, resposta: Any) -> None:
-        self.resposta = resposta
-        self.pedidos: list[tuple[str, str, dict[str, Any]]] = []
+class _JsonModel:
+    def __init__(self, response: Any) -> None:
+        self.response = response
+        self.requests: list[tuple[str, str, dict[str, Any]]] = []
 
     def generate(self, *_: Any) -> Any:
-        raise AssertionError("não usado")
+        raise AssertionError("unused")
 
-    def generate_json(self, sistema: str, texto: str, esquema: dict[str, Any]) -> Any:
-        self.pedidos.append((sistema, texto, esquema))
-        return self.resposta
+    def generate_json(self, system: str, text: str, schema: dict[str, Any]) -> Any:
+        self.requests.append((system, text, schema))
+        return self.response
 
 
-def test_rn408_juiz_por_llm_devolve_veredito() -> None:
-    modelo = _ModeloJson({"veredito": "SUSTENTA", "justificativa": "ok"})
-    saida = LLMJudge(modelo).judge("afirmação", "CC:art1", "texto oficial")
-    assert saida == {"veredito": "SUSTENTA", "justificativa": "ok"}
-    [(_, texto, esquema)] = modelo.pedidos
-    assert "afirmação" in texto and "texto oficial" in texto and "art. 1º do CC" in texto
-    assert esquema is SCHEMA
+def test_rn408_llm_judge_returns_verdict() -> None:
+    model = _JsonModel({"veredito": "SUSTENTA", "justificativa": "ok"})
+    output = LLMJudge(model).judge("afirmação", "CC:art1", "texto oficial")
+    assert output == {"veredito": "SUSTENTA", "justificativa": "ok"}
+    [(_, text, schema)] = model.requests
+    assert "afirmação" in text and "texto oficial" in text and "art. 1º do CC" in text
+    assert schema is SCHEMA
 
 
 @pytest.mark.parametrize(
-    "resposta",
+    "response",
     [{"veredito": "TALVEZ", "justificativa": "x"}, {"veredito": "SUSTENTA"}, "SUSTENTA"],
 )
-def test_rn408_juiz_por_llm_recusa_formato_invalido(resposta: Any) -> None:
+def test_rn408_llm_judge_refuses_invalid_format(response: Any) -> None:
     with pytest.raises(ValueError):
-        LLMJudge(_ModeloJson(resposta)).judge("a", "CC:art1", "t")
+        LLMJudge(_JsonModel(response)).judge("a", "CC:art1", "t")
 
 
-def test_rn408_sem_afirmacao_nao_chama_juiz(indice: BaseIndex) -> None:
-    juiz = JuizFalso()
-    _, depois = _verificar(indice, "Art. 1º do CC.", juiz)
-    assert juiz.chamadas == []
-    assert all(r.experimental_t8 is None for r in depois.results)
+def test_rn408_without_claim_does_not_call_the_judge(index: BaseIndex) -> None:
+    judge = FakeJudge()
+    _, after = _verify(index, "Art. 1º do CC.", judge)
+    assert judge.calls == []
+    assert all(r.experimental_t8 is None for r in after.results)

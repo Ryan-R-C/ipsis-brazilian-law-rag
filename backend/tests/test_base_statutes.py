@@ -1,8 +1,8 @@
-"""A base versionada confere com a estrutura da fonte (RN-101 a RN-109, RN-303).
+"""The versioned base matches the source structure (RN-101 to RN-109, RN-303).
 
-Vale para todos os diplomas do catálogo. Os testes marcados `fonte` comparam com o bruto em
-cache (`dados/cache/<ID>.json`) e são pulados quando o cache não existe (por exemplo, no CI
-antes da ingestão).
+Applies to every statute in the catalog. The tests marked `source` compare with the cached raw
+source (`dados/cache/<ID>.json`) and are skipped when the cache does not exist (for example, in
+CI before the ingestion).
 """
 
 import hashlib
@@ -16,88 +16,88 @@ from ipsis.base.files import read_amendment_blocks, read_provisions, read_statut
 from ipsis.domain import Provision, ProvisionLevel, ProvisionStatus
 from ipsis.ingestion.catalog import CATALOG
 from ipsis.ingestion.normas_tree import LEVELS, clean_text, convert_tree
-from tests.conftest import DIR_BASE, DIR_CACHE, id_fonte, nos_da_fonte, versoes
+from tests.conftest import BASE_DIR, CACHE_DIR, source_id, source_nodes, versions
 
-DIPLOMAS = sorted(CATALOG)
+STATUTES = sorted(CATALOG)
 
 
-@pytest.fixture(scope="module", params=DIPLOMAS)
-def diploma_id(request: pytest.FixtureRequest) -> str:
+@pytest.fixture(scope="module", params=STATUTES)
+def statute_id(request: pytest.FixtureRequest) -> str:
     return str(request.param)
 
 
 @pytest.fixture(scope="module")
-def base(diploma_id: str) -> list[Provision]:
-    dispositivos = read_provisions(DIR_BASE, diploma_id)
-    assert dispositivos, f"dados/base/{diploma_id}.jsonl ausente: rode a ingestão"
-    return dispositivos
+def base(statute_id: str) -> list[Provision]:
+    provisions = read_provisions(BASE_DIR, statute_id)
+    assert provisions, f"dados/base/{statute_id}.jsonl ausente: rode a ingestão"
+    return provisions
 
 
 @pytest.fixture(scope="module")
-def bruto(diploma_id: str) -> dict[str, Any]:
-    cache = DIR_CACHE / f"{diploma_id}.json"
+def raw(statute_id: str) -> dict[str, Any]:
+    cache = CACHE_DIR / f"{statute_id}.json"
     if not cache.exists():
-        pytest.skip(f"cache da fonte ausente (rode a ingestão de {diploma_id})")
-    dados: dict[str, Any] = json.loads(cache.read_text(encoding="utf-8"))
-    return dados
+        pytest.skip(f"source cache missing (run the ingestion of {statute_id})")
+    data: dict[str, Any] = json.loads(cache.read_text(encoding="utf-8"))
+    return data
 
 
 @pytest.fixture(scope="module")
-def relatorio(diploma_id: str) -> dict[str, Any]:
-    todos = json.loads((DIR_BASE / "relatorio_ingestao.json").read_text(encoding="utf-8"))
-    dados: dict[str, Any] = todos[diploma_id]
-    return dados
+def report(statute_id: str) -> dict[str, Any]:
+    all_ = json.loads((BASE_DIR / "relatorio_ingestao.json").read_text(encoding="utf-8"))
+    data: dict[str, Any] = all_[statute_id]
+    return data
 
 
-def _numero_artigo(d: Provision) -> int:
+def _article_number(d: Provision) -> int:
     m = re.match(rf"^{d.statute_id}:art(\d+)[A-Z]*$", d.id)
     assert m, d.id
     return int(m.group(1))
 
 
-def test_rn101_rn104_diploma_registrado_com_fonte_oficial(diploma_id: str) -> None:
-    (diploma,) = [d for d in read_statutes(DIR_BASE) if d.id == diploma_id]
-    e = CATALOG[diploma_id]
-    assert (diploma.type, diploma.number, diploma.enacted_on, diploma.repealed) == (
+def test_rn101_rn104_statute_registered_with_official_source(statute_id: str) -> None:
+    (statute,) = [d for d in read_statutes(BASE_DIR) if d.id == statute_id]
+    e = CATALOG[statute_id]
+    assert (statute.type, statute.number, statute.enacted_on, statute.repealed) == (
         e.type,
         e.number,
         e.enacted_on,
         e.repealed,
     )
-    assert diploma.name == e.name
-    assert diploma.url == e.url and diploma.source == e.source
-    assert diploma.urn.startswith("urn:lex:br:federal:")
-    assert len(diploma.source_hash) == 64
+    assert statute.name == e.name
+    assert statute.url == e.url and statute.source == e.source
+    assert statute.urn.startswith("urn:lex:br:federal:")
+    assert len(statute.source_hash) == 64
 
 
-def test_rn101_base_tem_exatamente_os_diplomas_do_catalogo() -> None:
-    assert sorted(d.id for d in read_statutes(DIR_BASE)) == DIPLOMAS
+def test_rn101_base_has_exactly_the_catalog_statutes() -> None:
+    assert sorted(d.id for d in read_statutes(BASE_DIR)) == STATUTES
 
 
-def test_rn105_base_artigos_sem_lacunas(base: list[Provision]) -> None:
-    """Lacuna só se a fonte não traz o artigo nem como revogado, e o relatório a registra."""
-    numeros = {_numero_artigo(d) for d in base if d.level is ProvisionLevel.ARTICLE}
-    relatorio = json.loads((DIR_BASE / "relatorio_ingestao.json").read_text(encoding="utf-8"))
-    ausentes = set(relatorio[base[0].statute_id].get("artigos_ausentes", []))
-    assert numeros | ausentes == set(range(1, max(numeros) + 1))
-    assert not numeros & ausentes
+def test_rn105_base_articles_without_gaps(base: list[Provision]) -> None:
+    """A gap only if the source lacks the article even as repealed, and the report records it."""
+    numbers = {_article_number(d) for d in base if d.level is ProvisionLevel.ARTICLE}
+    report = json.loads((BASE_DIR / "relatorio_ingestao.json").read_text(encoding="utf-8"))
+    missing = set(report[base[0].statute_id].get("artigos_ausentes", []))
+    assert numbers | missing == set(range(1, max(numbers) + 1))
+    assert not numbers & missing
 
 
-def test_rn105_base_hierarquia_ordem_e_ids(base: list[Provision]) -> None:
+def test_rn105_base_hierarchy_order_and_ids(base: list[Provision]) -> None:
     ids = {d.id for d in base}
     assert len(ids) == len(base)
     assert [d.order for d in base] == list(range(1, len(base) + 1))
-    padrao = re.compile(
+    pattern = re.compile(
         rf"^{base[0].statute_id}:art\d+[A-Z]*(\.(par\d+[A-Z]*|parunico|inc\d+[A-Z]*|ali[a-z][A-Z]*|item\d+[A-Z]*))*$"
     )
     for d in base:
-        assert padrao.match(d.id), d.id
+        assert pattern.match(d.id), d.id
         assert (d.parent_id is None) == (d.level is ProvisionLevel.ARTICLE)
         if d.parent_id:
             assert d.parent_id in ids and d.id.startswith(d.parent_id + ".")
 
 
-def test_rn106_base_status_coerente_com_marcacoes(base: list[Provision]) -> None:
+def test_rn106_base_status_consistent_with_markings(base: list[Provision]) -> None:
     for d in base:
         if re.match(r"^\(\s*revogad[oa]", d.text, re.IGNORECASE):
             assert d.status is ProvisionStatus.REPEALED, d.id
@@ -109,110 +109,112 @@ def test_rn106_base_status_coerente_com_marcacoes(base: list[Provision]) -> None
             assert d.amended_by is None, d.id
 
 
-def test_rn107_base_data_so_com_norma(base: list[Provision]) -> None:
+def test_rn107_base_date_only_with_norm(base: list[Provision]) -> None:
     for d in base:
         if d.last_amended_on is not None:
             assert d.amended_by, d.id
 
 
-@pytest.mark.fonte
-def test_rn109_base_reconstruida_da_fonte_e_identica(
-    bruto: dict[str, Any], base: list[Provision]
+@pytest.mark.source
+def test_rn109_base_rebuilt_from_the_source_is_identical(
+    raw: dict[str, Any], base: list[Provision]
 ) -> None:
-    diploma_id = base[0].statute_id
-    (diploma,) = [d for d in read_statutes(DIR_BASE) if d.id == diploma_id]
-    cache = DIR_CACHE / f"{diploma_id}.json"
-    if hashlib.sha256(cache.read_bytes()).hexdigest() != diploma.source_hash:
-        pytest.skip("cache mais novo que a base versionada")
-    assert convert_tree(bruto, CATALOG[diploma_id]).provisions == base
+    statute_id = base[0].statute_id
+    (statute,) = [d for d in read_statutes(BASE_DIR) if d.id == statute_id]
+    cache = CACHE_DIR / f"{statute_id}.json"
+    if hashlib.sha256(cache.read_bytes()).hexdigest() != statute.source_hash:
+        pytest.skip("cache newer than the versioned base")
+    assert convert_tree(raw, CATALOG[statute_id]).provisions == base
 
 
-@pytest.mark.fonte
-def test_rn105_todo_dispositivo_da_fonte_esta_na_base_ou_no_relatorio(
-    bruto: dict[str, Any], base: list[Provision], relatorio: dict[str, Any]
+@pytest.mark.source
+def test_rn105_every_source_provision_is_in_the_base_or_the_report(
+    raw: dict[str, Any], base: list[Provision], report: dict[str, Any]
 ) -> None:
-    excluidos = {
-        *relatorio["excluidos_mp"],
-        *relatorio["deslocados"],
-        *relatorio["mp_repetidas_pela_lei"],
-        *relatorio["em_blocos_de_alteracao"],
+    excluded = {
+        *report["excluidos_mp"],
+        *report["deslocados"],
+        *report["mp_repetidas_pela_lei"],
+        *report["em_blocos_de_alteracao"],
     }
-    na_base = {d.source_id: d for d in base}
-    vistos = 0
-    for no in nos_da_fonte(bruto):
-        tipo = str((no.get("legislationType") or {}).get("@id", "")).rsplit(":", 1)[-1]
-        if tipo not in LEVELS:
+    in_base = {d.source_id: d for d in base}
+    seen = 0
+    for node in source_nodes(raw):
+        type_ = str((node.get("legislationType") or {}).get("@id", "")).rsplit(":", 1)[-1]
+        if type_ not in LEVELS:
             continue
-        vistos += 1
-        assert (id_fonte(no) in na_base) != (id_fonte(no) in excluidos), id_fonte(no)
-    assert vistos == len(na_base) + len(excluidos)
+        seen += 1
+        assert (source_id(node) in in_base) != (source_id(node) in excluded), source_id(node)
+    assert seen == len(in_base) + len(excluded)
 
 
-@pytest.mark.fonte
-def test_rn105_exclusao_de_mp_na_base_nao_remove_dispositivo_vigente(
-    bruto: dict[str, Any], base: list[Provision], relatorio: dict[str, Any]
+@pytest.mark.source
+def test_rn105_mp_exclusion_in_the_base_does_not_remove_in_force_provision(
+    raw: dict[str, Any], base: list[Provision], report: dict[str, Any]
 ) -> None:
-    """Cada nó de MP excluído foi suprimido na fonte e, se o texto não diz "(Suprimido)",
-    há na base um nó equivalente vindo da lei de conversão."""
-    excluidos = set(relatorio["excluidos_mp"])
-    bases_na_base = {d.source_id.split(",")[0] for d in base}
-    for no in nos_da_fonte(bruto):
-        if id_fonte(no) not in excluidos:
+    """Every excluded MP node was suppressed in the source and, if the text does not say
+    "(Suprimido)", the base has an equivalent node from the conversion law."""
+    excluded = set(report["excluidos_mp"])
+    bases_in_base = {d.source_id.split(",")[0] for d in base}
+    for node in source_nodes(raw):
+        if source_id(node) not in excluded:
             continue
-        vigente = [v for v in versoes(no) if v.get("legislationLegalForce") != "NotInForce"]
-        assert ",mpv-" in id_fonte(no)
-        assert "Suppression" in vigente[-1]["legislationType"], id_fonte(no)
-        texto = clean_text(str(vigente[-1].get("text") or ""))
+        in_force = [v for v in versions(node) if v.get("legislationLegalForce") != "NotInForce"]
+        assert ",mpv-" in source_id(node)
+        assert "Suppression" in in_force[-1]["legislationType"], source_id(node)
+        text = clean_text(str(in_force[-1].get("text") or ""))
         assert (
-            texto.startswith("(Suprimid")
-            or not texto
-            or id_fonte(no).split(",")[0] in bases_na_base
+            text.startswith("(Suprimid")
+            or not text
+            or source_id(node).split(",")[0] in bases_in_base
         )
 
 
-def _chave(id_fonte_: str) -> str:
-    return re.sub(r",[^_]*", "", id_fonte_)
+def _key(source_id_: str) -> str:
+    return re.sub(r",[^_]*", "", source_id_)
 
 
-@pytest.mark.fonte
-def test_rn106_deslocado_e_mp_repetida_tem_equivalente_vigente_na_base(
-    bruto: dict[str, Any], base: list[Provision], relatorio: dict[str, Any]
+@pytest.mark.source
+def test_rn106_moved_and_repeated_mp_have_in_force_equivalent_in_the_base(
+    raw: dict[str, Any], base: list[Provision], report: dict[str, Any]
 ) -> None:
-    """RN-106 v1.3: o que sai da base por deslocamento ou por repetição da MP na lei de
-    conversão tem, na base, um dispositivo na mesma posição da fonte."""
-    por_chave = {_chave(d.source_id): d for d in base}
-    for id_ in [*relatorio["deslocados"], *relatorio["mp_repetidas_pela_lei"]]:
-        equivalente = por_chave.get(_chave(id_))
-        assert equivalente is not None, id_
-        assert equivalente.source_id != id_
-        assert equivalente.status is ProvisionStatus.IN_FORCE, id_
-    for no in nos_da_fonte(bruto):
-        if id_fonte(no) in relatorio["mp_repetidas_pela_lei"]:
-            (vigente,) = [v for v in versoes(no) if v.get("legislationLegalForce") != "NotInForce"]
-            texto = clean_text(str(vigente.get("text") or ""))
-            assert por_chave[_chave(id_fonte(no))].text == texto
+    """RN-106 v1.3: what leaves the base because it moved or because the conversion law repeats the
+    MP has, in the base, a provision at the same source position."""
+    by_key = {_key(d.source_id): d for d in base}
+    for id_ in [*report["deslocados"], *report["mp_repetidas_pela_lei"]]:
+        equivalent = by_key.get(_key(id_))
+        assert equivalent is not None, id_
+        assert equivalent.source_id != id_
+        assert equivalent.status is ProvisionStatus.IN_FORCE, id_
+    for node in source_nodes(raw):
+        if source_id(node) in report["mp_repetidas_pela_lei"]:
+            (in_force,) = [
+                v for v in versions(node) if v.get("legislationLegalForce") != "NotInForce"
+            ]
+            text = clean_text(str(in_force.get("text") or ""))
+            assert by_key[_key(source_id(node))].text == text
 
 
-def test_rn105_blocos_de_alteracao_ligados_a_dispositivo_da_base(
-    diploma_id: str, base: list[Provision], relatorio: dict[str, Any]
+def test_rn105_amendment_blocks_linked_to_a_base_provision(
+    statute_id: str, base: list[Provision], report: dict[str, Any]
 ) -> None:
     ids = {d.id for d in base}
-    blocos = read_amendment_blocks(DIR_BASE, diploma_id)
-    for b in blocos:
-        assert b.statute_id == diploma_id
+    blocks = read_amendment_blocks(BASE_DIR, statute_id)
+    for b in blocks:
+        assert b.statute_id == statute_id
         assert b.provision_id in ids, b.source_id
         assert b.text, b.source_id
-    # Há bloco exatamente quando o relatório conta dispositivos em blocos.
-    assert bool(blocos) == bool(relatorio["em_blocos_de_alteracao"])
+    # There is a block file exactly when the report counts provisions in blocks.
+    assert bool(blocks) == bool(report["em_blocos_de_alteracao"])
 
 
-def test_rn105_bloco_do_cpc_reproduz_texto_vigente_do_cc() -> None:
-    """Caso que motivou o bloqueio da RN-402 (v1.4): o art. 1.068 do CPC reproduz a nova redação
-    de artigos do CC. Os textos vêm da base, não são digitados."""
-    cc = {d.id: d for d in read_provisions(DIR_BASE, "CC")}
-    (bloco,) = [
-        b for b in read_amendment_blocks(DIR_BASE, "CPC") if b.provision_id == "CPC:art1068"
+def test_rn105_cpc_block_reproduces_in_force_cc_text() -> None:
+    """Case behind the RN-402 block (v1.4): CPC art. 1.068 reproduces the new wording of CC
+    articles. The texts come from the base; they are not typed."""
+    cc = {d.id: d for d in read_provisions(BASE_DIR, "CC")}
+    (block,) = [
+        b for b in read_amendment_blocks(BASE_DIR, "CPC") if b.provision_id == "CPC:art1068"
     ]
     for id_cc in ("CC:art274", "CC:art2027"):
-        assert cc[id_cc].text in bloco.text
+        assert cc[id_cc].text in block.text
         assert cc[id_cc].status is ProvisionStatus.IN_FORCE

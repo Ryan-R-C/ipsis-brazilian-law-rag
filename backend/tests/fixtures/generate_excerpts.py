@@ -1,8 +1,8 @@
-"""Gera os recortes da fonte usados como fixture (RN-806: texto legal só por script).
+"""Generates the source excerpts used as fixtures (RN-806: law text only by script).
 
-Lê o bruto em cache (`dados/cache/<ID>.json`, gravado pela ingestão) e grava em
-`tests/fixtures/recorte_<ID>.json` uma árvore com só os artigos escolhidos, preservando os
-ancestrais estruturais e os metadados do topo. Uso:
+Reads the cached raw source (`dados/cache/<ID>.json`, written by the ingestion) and writes to
+`tests/fixtures/recorte_<ID>.json` a tree with only the chosen articles, keeping their
+structural ancestors and the top-level metadata. Usage:
 
     uv run python tests/fixtures/generate_excerpts.py
 """
@@ -12,47 +12,47 @@ import sys
 from pathlib import Path
 from typing import Any
 
-RAIZ = Path(__file__).resolve().parents[3]
-CACHE = RAIZ / "dados" / "cache"
-SAIDA = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[3]
+CACHE = ROOT / "dados" / "cache"
+OUTPUT = Path(__file__).resolve().parent
 
-# Artigos do CC escolhidos por cobrirem os casos da ingestão (identificadores da fonte).
-ARTIGOS_CC = {
-    "art1",  # original, sem alteração
-    "art3",  # redação dada (caput) e incisos revogados
-    "art44",  # renumeração (parágrafo único -> § 1º), inclusão, alteração indireta
-    "art48-1",  # artigo acrescido (48-A)
-    "art50",  # supressão de aplicabilidade no artigo; nós de MP convertida
-    "art62",  # inciso vetado
-    "art186",  # versão por decisão judicial (ignorada, RN-106)
-    "art206-1",  # artigo acrescido com restauração de texto por lei
-    "art227",  # caput revogado com parágrafo único vigente
-    "art423",  # restauração do texto original após MP
-    "art1142",  # restauração após MP cuja versão tem o mesmo texto da lei anterior
-    "art981",  # veto de alteração (dispositivo continua vigente)
-    "art1768",  # artigo revogado na fonte, mas caput reincluído (conflito de status)
+# CC articles chosen because they cover the ingestion cases (source identifiers).
+CC_ARTICLES = {
+    "art1",  # original, never amended
+    "art3",  # given wording (caput) and repealed clauses
+    "art44",  # renumbering (sole paragraph -> § 1º), addition, indirect amendment
+    "art48-1",  # added article (48-A)
+    "art50",  # applicability suppression on the article; nodes of a converted MP
+    "art62",  # vetoed clause
+    "art186",  # version by court decision (ignored, RN-106)
+    "art206-1",  # added article with text restored by law
+    "art227",  # repealed caput with sole paragraph in force
+    "art423",  # original text restored after an MP
+    "art1142",  # restoration after an MP whose version has the same text as the previous law
+    "art981",  # amendment veto (the provision stays in force)
+    "art1768",  # article repealed in the source, but caput added again (status conflict)
 }
 
-# Artigos do CPC, da CF e da LGPD com os casos da etapa 2 (RN v1.3).
-ARTIGOS_CPC = {
-    "art1",  # original, sem alteração
-    "art833",  # supressão de aplicabilidade (inciso continua vigente)
-    "art1042",  # supressão por lei, fora de MP, com marca "(Revogada)"
+# CPC, CF and LGPD articles with the stage 2 cases (RN v1.3).
+CPC_ARTICLES = {
+    "art1",  # original, never amended
+    "art833",  # applicability suppression (the clause stays in force)
+    "art1042",  # suppression by law, outside an MP, marked "(Revogada)"
 }
-ARTIGOS_CF = {
-    "art7",  # retificação de emenda (inciso XXIX)
-    "art40",  # supressão por emenda, fora de MP
-    "art42",  # supressão seguida de reinclusão, sem rótulo na versão vigente
-    "art134",  # deslocamento por emenda (nó antigo e nó novo)
-    "art135",  # deslocamento por emenda (nó antigo e nó novo)
+CF_ARTICLES = {
+    "art7",  # amendment rectification (clause XXIX)
+    "art40",  # suppression by constitutional amendment, outside an MP
+    "art42",  # suppression followed by re-addition, without a label in the version in force
+    "art134",  # move by constitutional amendment (old node and new node)
+    "art135",  # move by constitutional amendment (old node and new node)
 }
-ARTIGOS_LGPD = {
-    "art52",  # veto rejeitado
-    "art55-3",  # MP repetida pela lei de conversão (55-C, V-B) e MP suprimida
+LGPD_ARTICLES = {
+    "art52",  # overridden veto
+    "art55-3",  # MP repeated by the conversion law (55-C, V-B) and suppressed MP
 }
-RECORTES = {"CC": ARTIGOS_CC, "CPC": ARTIGOS_CPC, "CF": ARTIGOS_CF, "LGPD": ARTIGOS_LGPD}
+EXCERPTS = {"CC": CC_ARTICLES, "CPC": CPC_ARTICLES, "CF": CF_ARTICLES, "LGPD": LGPD_ARTICLES}
 
-CHAVES_TOPO = (
+TOP_KEYS = (
     "@id",
     "@type",
     "legislationIdentifier",
@@ -67,43 +67,43 @@ CHAVES_TOPO = (
 )
 
 
-def _lista(x: Any) -> list[Any]:
+def _as_list(x: Any) -> list[Any]:
     return x if isinstance(x, list) else ([] if x is None else [x])
 
 
-def _cauda(no: dict[str, Any]) -> str:
-    return str(no.get("legislationIdentifier", "")).split("!")[-1]
+def _tail(node: dict[str, Any]) -> str:
+    return str(node.get("legislationIdentifier", "")).split("!")[-1]
 
 
-def _podar(no: dict[str, Any], artigos: set[str]) -> dict[str, Any] | None:
-    """Mantém o nó se ele é um dos artigos escolhidos ou ancestral de um deles."""
-    if _cauda(no).split(",")[0] in artigos:
-        return no
-    filhos = [f for f in (_podar(c, artigos) for c in _lista(no.get("hasPart"))) if f]
-    if not filhos:
+def _prune(node: dict[str, Any], articles: set[str]) -> dict[str, Any] | None:
+    """Keeps the node if it is one of the chosen articles or an ancestor of one."""
+    if _tail(node).split(",")[0] in articles:
+        return node
+    children = [f for f in (_prune(c, articles) for c in _as_list(node.get("hasPart"))) if f]
+    if not children:
         return None
-    copia = {k: v for k, v in no.items() if k != "hasPart"}
-    copia["hasPart"] = filhos
-    return copia
+    copy_ = {k: v for k, v in node.items() if k != "hasPart"}
+    copy_["hasPart"] = children
+    return copy_
 
 
-def gerar(diploma_id: str, artigos: set[str]) -> Path:
-    bruto = json.loads((CACHE / f"{diploma_id}.json").read_text(encoding="utf-8"))
-    recorte = {k: bruto[k] for k in CHAVES_TOPO if k in bruto}
-    recorte["hasPart"] = _podar(bruto["hasPart"], artigos)
-    destino = SAIDA / f"recorte_{diploma_id}.json"
-    destino.write_text(
-        json.dumps(recorte, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8"
+def generate(statute_id: str, articles: set[str]) -> Path:
+    raw = json.loads((CACHE / f"{statute_id}.json").read_text(encoding="utf-8"))
+    excerpt = {k: raw[k] for k in TOP_KEYS if k in raw}
+    excerpt["hasPart"] = _prune(raw["hasPart"], articles)
+    target_path = OUTPUT / f"recorte_{statute_id}.json"
+    target_path.write_text(
+        json.dumps(excerpt, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8"
     )
-    return destino
+    return target_path
 
 
 if __name__ == "__main__":
-    ausentes = [d for d in RECORTES if not (CACHE / f"{d}.json").exists()]
-    if ausentes:
+    missing = [d for d in EXCERPTS if not (CACHE / f"{d}.json").exists()]
+    if missing:
         sys.exit(
-            f"cache ausente para {ausentes}: rode antes a ingestão "
+            f"cache missing for {missing}: run the ingestion first "
             "(uv run python -m ipsis.ingestion --todos)"
         )
-    for diploma_id, artigos in RECORTES.items():
-        print(gerar(diploma_id, artigos))
+    for statute_id, articles in EXCERPTS.items():
+        print(generate(statute_id, articles))

@@ -1,7 +1,7 @@
-"""Casos do CPC, da CF e da LGPD no adaptador da árvore (RN-103, RN-106 e RN-107 v1.3).
+"""CPC, CF and LGPD cases in the tree adapter (RN-103, RN-106 and RN-107 v1.3).
 
-Textos, normas e datas esperados são lidos dos recortes da fonte (RN-806), nunca digitados.
-Casos sintéticos usam marcadores ("texto sintético", "Norma sintética"), sem texto de lei.
+Expected texts, norms and dates are read from the source excerpts (RN-806), never typed.
+Synthetic cases use markers ("texto sintético", "Norma sintética"), no law text.
 """
 
 import json
@@ -15,286 +15,290 @@ from ipsis.domain import AmendmentBlock, Provision, ProvisionStatus
 from ipsis.ingestion.catalog import CATALOG
 from ipsis.ingestion.common import ConversionResult
 from ipsis.ingestion.normas_tree import check_metadata, clean_text, convert_tree
-from tests.conftest import FIXTURES, no_da_fonte, versoes
+from tests.conftest import FIXTURES, source_node, versions
 from tests.test_ingestion_tree import (
-    _artigo,
-    _arvore_sintetica,
+    _article,
     _caput,
-    _erros_de,
-    _tipo,
-    _versao,
+    _errors_of,
+    _synthetic_tree,
+    _type,
+    _version,
 )
 
 CC = CATALOG["CC"]
 
 
-def _recorte(diploma_id: str) -> dict[str, Any]:
-    dados: dict[str, Any] = json.loads(
-        (FIXTURES / f"recorte_{diploma_id}.json").read_text(encoding="utf-8")
+def _excerpt(statute_id: str) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(
+        (FIXTURES / f"recorte_{statute_id}.json").read_text(encoding="utf-8")
     )
-    return dados
+    return data
 
 
 @pytest.fixture(scope="module")
-def recortes() -> dict[str, dict[str, Any]]:
-    return {d: _recorte(d) for d in ("CPC", "CF", "LGPD")}
+def excerpts() -> dict[str, dict[str, Any]]:
+    return {d: _excerpt(d) for d in ("CPC", "CF", "LGPD")}
 
 
 @pytest.fixture(scope="module")
-def resultados(recortes: dict[str, dict[str, Any]]) -> dict[str, ConversionResult]:
-    return {d: convert_tree(r, CATALOG[d]) for d, r in recortes.items()}
+def results(excerpts: dict[str, dict[str, Any]]) -> dict[str, ConversionResult]:
+    return {d: convert_tree(r, CATALOG[d]) for d, r in excerpts.items()}
 
 
 @pytest.fixture(scope="module")
-def por_id(resultados: dict[str, ConversionResult]) -> dict[str, Provision]:
-    return {d.id: d for r in resultados.values() for d in r.provisions}
+def by_id(results: dict[str, ConversionResult]) -> dict[str, Provision]:
+    return {d.id: d for r in results.values() for d in r.provisions}
 
 
-def _versao_do_tipo(arvore: dict[str, Any], id_fonte: str, tipo: str) -> dict[str, Any]:
-    (v,) = [v for v in versoes(no_da_fonte(arvore, id_fonte)) if tipo in v["legislationType"]]
+def _version_of_type(tree: dict[str, Any], source_id: str, type_: str) -> dict[str, Any]:
+    (v,) = [v for v in versions(source_node(tree, source_id)) if type_ in v["legislationType"]]
     return v
 
 
-def _norma_e_data(versao: dict[str, Any]) -> tuple[str, date]:
-    """Nome e data da norma de uma versão, lidos da URN que a fonte traz."""
-    consolida = versao["legislationConsolidates"]
-    m = re.search(r"urn:lex:[^@!&]*?:(\d{4}-\d{2}-\d{2});", consolida["@id"])
+def _norm_and_date(version: dict[str, Any]) -> tuple[str, date]:
+    """Name and date of a version's norm, read from the URN the source has."""
+    consolidates = version["legislationConsolidates"]
+    m = re.search(r"urn:lex:[^@!&]*?:(\d{4}-\d{2}-\d{2});", consolidates["@id"])
     assert m
-    return consolida["name"], date.fromisoformat(m.group(1))
+    return consolidates["name"], date.fromisoformat(m.group(1))
 
 
 # --- RN-103 ----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("diploma_id", ["CPC", "CF", "LGPD"])
-def test_rn103_metadados_cpc_cf_lgpd_conferem(
-    diploma_id: str, recortes: dict[str, dict[str, Any]], resultados: dict[str, ConversionResult]
+@pytest.mark.parametrize("statute_id", ["CPC", "CF", "LGPD"])
+def test_rn103_cpc_cf_lgpd_metadata_match(
+    statute_id: str, excerpts: dict[str, dict[str, Any]], results: dict[str, ConversionResult]
 ) -> None:
-    meta = resultados[diploma_id].metadata
-    check_metadata(meta, CATALOG[diploma_id])
-    assert meta.urn == recortes[diploma_id]["legislationIdentifier"]
+    meta = results[statute_id].metadata
+    check_metadata(meta, CATALOG[statute_id])
+    assert meta.urn == excerpts[statute_id]["legislationIdentifier"]
 
 
-@pytest.mark.parametrize("diploma_id", ["CPC", "CF", "LGPD"])
-def test_rn105_recortes_sem_erros(diploma_id: str, resultados: dict[str, ConversionResult]) -> None:
-    assert resultados[diploma_id].report.errors == []
+@pytest.mark.parametrize("statute_id", ["CPC", "CF", "LGPD"])
+def test_rn105_excerpts_without_errors(
+    statute_id: str, results: dict[str, ConversionResult]
+) -> None:
+    assert results[statute_id].report.errors == []
 
 
-# --- Tipos de versão --------------------------------------------------------------------------
+# --- Version types --------------------------------------------------------------------------
 
 
-def test_rn503_ingestao_recusa_tipo_de_versao_desconhecido() -> None:
+def test_rn503_ingestion_refuses_unknown_version_type() -> None:
     caput = _caput(
         "art1_cpt",
         [
-            _versao("Original_Version", "texto sintético", vigente=False),
-            _versao("Tipo_Sintetico_Version", "texto sintético novo", norma="Norma sintética"),
+            _version("Original_Version", "texto sintético", in_force=False),
+            _version("Tipo_Sintetico_Version", "texto sintético novo", norm="Norma sintética"),
         ],
     )
-    r = convert_tree(_arvore_sintetica(_artigo("art1", [caput])), CC)
+    r = convert_tree(_synthetic_tree(_article("art1", [caput])), CC)
     assert r.provisions == []
-    assert _erros_de(r, "art1_cpt")
+    assert _errors_of(r, "art1_cpt")
 
 
-def test_rn107_historico_com_versao_que_nao_da_redacao_vira_erro() -> None:
-    """Andando para trás a partir da vigente, uma revogação antes de achar a redação."""
+def test_rn107_history_with_version_that_gives_no_wording_becomes_error() -> None:
+    """Walking back from the version in force, a repeal before the wording is found."""
     caput = _caput(
         "art1_cpt",
         [
-            _versao("Original_Version", "texto sintético", vigente=False),
-            _versao("Repeal_Version", "(Revogado)", norma="Norma sintética", vigente=False),
-            _versao("Renumbering_Version", "texto sintético", norma="Norma sintética"),
+            _version("Original_Version", "texto sintético", in_force=False),
+            _version("Repeal_Version", "(Revogado)", norm="Norma sintética", in_force=False),
+            _version("Renumbering_Version", "texto sintético", norm="Norma sintética"),
         ],
     )
-    r = convert_tree(_arvore_sintetica(_artigo("art1", [caput])), CC)
-    assert r.provisions == [] and _erros_de(r, "art1_cpt")
+    r = convert_tree(_synthetic_tree(_article("art1", [caput])), CC)
+    assert r.provisions == [] and _errors_of(r, "art1_cpt")
 
 
-# --- RN-106: supressão ----------------------------------------------------------------------
+# --- RN-106: suppression ----------------------------------------------------------------------
 
 
-def test_rn106_supressao_por_emenda_e_revogado_com_a_norma(
-    recortes: dict[str, dict[str, Any]],
-    resultados: dict[str, ConversionResult],
-    por_id: dict[str, Provision],
+def test_rn106_suppression_by_amendment_is_repealed_with_the_norm(
+    excerpts: dict[str, dict[str, Any]],
+    results: dict[str, ConversionResult],
+    by_id: dict[str, Provision],
 ) -> None:
-    d = por_id["CF:art40.inc1"]
-    supressao = _versao_do_tipo(recortes["CF"], "art40_cpt_inc1", "Suppression_Version")
+    d = by_id["CF:art40.inc1"]
+    suppression = _version_of_type(excerpts["CF"], "art40_cpt_inc1", "Suppression_Version")
     assert d.status is ProvisionStatus.REPEALED
-    assert d.repealed_by == supressao["legislationConsolidates"]["name"]
-    assert "art40_cpt_inc1" in resultados["CF"].report.suppressions_outside_mp
+    assert d.repealed_by == suppression["legislationConsolidates"]["name"]
+    assert "art40_cpt_inc1" in results["CF"].report.suppressions_outside_mp
 
 
-def test_rn106_supressao_por_lei_e_revogado_com_a_norma(
-    recortes: dict[str, dict[str, Any]], por_id: dict[str, Provision]
+def test_rn106_suppression_by_law_is_repealed_with_the_norm(
+    excerpts: dict[str, dict[str, Any]], by_id: dict[str, Provision]
 ) -> None:
-    d = por_id["CPC:art1042.par1.inc2.alia"]
-    supressao = _versao_do_tipo(recortes["CPC"], d.source_id, "Suppression_Version")
+    d = by_id["CPC:art1042.par1.inc2.alia"]
+    suppression = _version_of_type(excerpts["CPC"], d.source_id, "Suppression_Version")
     assert d.status is ProvisionStatus.REPEALED
-    assert d.repealed_by == supressao["legislationConsolidates"]["name"]
+    assert d.repealed_by == suppression["legislationConsolidates"]["name"]
 
 
-def test_rn106_supressao_de_aplicabilidade_mantem_vigente(
-    recortes: dict[str, dict[str, Any]], por_id: dict[str, Provision]
+def test_rn106_applicability_suppression_keeps_in_force(
+    excerpts: dict[str, dict[str, Any]], by_id: dict[str, Provision]
 ) -> None:
-    d = por_id["CPC:art833.inc10"]
-    vigente = _versao_do_tipo(recortes["CPC"], d.source_id, "Applicability_Suppression_Version")
+    d = by_id["CPC:art833.inc10"]
+    in_force = _version_of_type(excerpts["CPC"], d.source_id, "Applicability_Suppression_Version")
     assert d.status is ProvisionStatus.IN_FORCE
-    assert d.text == clean_text(vigente["text"])
-    assert d.amended_by is None  # a supressão de aplicabilidade não dá redação
+    assert d.text == clean_text(in_force["text"])
+    assert d.amended_by is None  # the applicability suppression gives no wording
 
 
-# --- RN-106 e RN-107: deslocamento -----------------------------------------------------------
+# --- RN-106 and RN-107: move ------------------------------------------------------------------
 
 
-def test_rn106_deslocado_fica_so_na_posicao_nova_e_e_contado(
-    resultados: dict[str, ConversionResult], por_id: dict[str, Provision]
+def test_rn106_moved_stays_only_in_the_new_position_and_is_counted(
+    results: dict[str, ConversionResult], by_id: dict[str, Provision]
 ) -> None:
-    rel = resultados["CF"].report
-    assert por_id["CF:art134"].source_id == "art134,emc-80-2014-06-04"
-    assert por_id["CF:art135"].source_id == "art135,emc-80-2014-06-04"
-    assert {"art134", "art134_par1u", "art135"} <= set(rel.moved)
-    assert all("," not in i or ",emc-80" not in i for i in rel.moved)
-    ids_fonte = {d.source_id for d in resultados["CF"].provisions}
-    assert not ids_fonte & set(rel.moved)
+    report = results["CF"].report
+    assert by_id["CF:art134"].source_id == "art134,emc-80-2014-06-04"
+    assert by_id["CF:art135"].source_id == "art135,emc-80-2014-06-04"
+    assert {"art134", "art134_par1u", "art135"} <= set(report.moved)
+    assert all("," not in i or ",emc-80" not in i for i in report.moved)
+    source_ids = {d.source_id for d in results["CF"].provisions}
+    assert not source_ids & set(report.moved)
 
 
-def test_rn107_deslocamento_nao_conta_como_alteracao_e_mantem_historico(
-    recortes: dict[str, dict[str, Any]], por_id: dict[str, Provision]
+def test_rn107_move_does_not_count_as_amendment_and_keeps_history(
+    excerpts: dict[str, dict[str, Any]], by_id: dict[str, Provision]
 ) -> None:
-    cf = recortes["CF"]
-    # § 2º foi incluído por emenda anterior ao deslocamento: vale a inclusão, não o deslocamento.
-    norma, data = _norma_e_data(
-        _versao_do_tipo(cf, "art134_par2,emc-45-2004-12-08", "Insertion_Version")
+    cf = excerpts["CF"]
+    # § 2º was added by an amendment before the move: the addition wins, not the move.
+    norm, data = _norm_and_date(
+        _version_of_type(cf, "art134_par2,emc-45-2004-12-08", "Insertion_Version")
     )
-    par2 = por_id["CF:art134.par2"]
-    assert (par2.amended_by, par2.last_amended_on) == (norma, data)
-    # § 1º: original renumerado antes do deslocamento; nenhum dos dois dá redação.
-    par1 = por_id["CF:art134.par1"]
+    par2 = by_id["CF:art134.par2"]
+    assert (par2.amended_by, par2.last_amended_on) == (norm, data)
+    # § 1º: original renumbered before the move; neither gives wording.
+    par1 = by_id["CF:art134.par1"]
     assert par1.amended_by is None and par1.last_amended_on is None
-    # Caput do art. 135: redação dada antes do deslocamento, guardada no nó antigo.
-    norma, data = _norma_e_data(_versao_do_tipo(cf, "art135_cpt", "Text_Change_Version"))
-    art135 = por_id["CF:art135"]
-    assert (art135.amended_by, art135.last_amended_on) == (norma, data)
+    # Caput of art. 135: wording given before the move, kept in the old node.
+    norm, data = _norm_and_date(_version_of_type(cf, "art135_cpt", "Text_Change_Version"))
+    art135 = by_id["CF:art135"]
+    assert (art135.amended_by, art135.last_amended_on) == (norm, data)
 
 
-def _deslocamento_sintetico(texto_novo: str) -> dict[str, Any]:
-    antigo = _artigo(
+def _synthetic_displacement(new_text: str) -> dict[str, Any]:
+    old = _article(
         "art2",
         [
             _caput(
                 "art2_cpt",
                 [
-                    _versao("Original_Version", "texto sintético", vigente=False),
-                    _versao(
+                    _version("Original_Version", "texto sintético", in_force=False),
+                    _version(
                         "Suppression_By_Moviment_Version",
                         "(Reposicionado)",
-                        norma="Norma sintética",
+                        norm="Norma sintética",
                     ),
                 ],
             )
         ],
-        versoes_artigo=[
-            _versao("Original_Version", "", nome="Art. 2º", vigente=False),
-            _versao("Suppression_By_Moviment_Version", "", nome="Art. 2º", norma="Norma sintética"),
+        article_versions=[
+            _version("Original_Version", "", name="Art. 2º", in_force=False),
+            _version("Suppression_By_Moviment_Version", "", name="Art. 2º", norm="Norma sintética"),
         ],
     )
-    novo = _artigo(
+    new = _article(
         "art2,emc-1-2020-01-01",
         [
             _caput(
                 "art2_cpt,emc-1-2020-01-01",
-                [_versao("Insertion_By_Moviment_Version", texto_novo, norma="Norma sintética")],
+                [_version("Insertion_By_Moviment_Version", new_text, norm="Norma sintética")],
             )
         ],
-        versoes_artigo=[
-            _versao("Insertion_By_Moviment_Version", "", nome="Art. 2º", norma="Norma sintética")
+        article_versions=[
+            _version("Insertion_By_Moviment_Version", "", name="Art. 2º", norm="Norma sintética")
         ],
     )
-    return _arvore_sintetica(antigo, novo)
+    return _synthetic_tree(old, new)
 
 
-def test_rn106_deslocamento_sintetico_sem_alteracao() -> None:
-    r = convert_tree(_deslocamento_sintetico("texto sintético"), CC)
+def test_rn106_synthetic_move_without_amendment() -> None:
+    r = convert_tree(_synthetic_displacement("texto sintético"), CC)
     assert r.report.errors == []
     (d,) = r.provisions
     assert (d.id, d.source_id, d.amended_by) == ("CC:art2", "art2,emc-1-2020-01-01", None)
     assert r.report.moved == ["art2"]
 
 
-def test_rn106_deslocamento_com_texto_diferente_vira_erro() -> None:
-    r = convert_tree(_deslocamento_sintetico("texto sintético diferente"), CC)
+def test_rn106_move_with_different_text_becomes_error() -> None:
+    r = convert_tree(_synthetic_displacement("texto sintético diferente"), CC)
     assert r.provisions == []
-    assert _erros_de(r, "art2_cpt,emc-1-2020-01-01")
+    assert _errors_of(r, "art2_cpt,emc-1-2020-01-01")
 
 
-def test_rn106_deslocamento_sem_posicao_anterior_vira_erro() -> None:
-    arvore = _deslocamento_sintetico("texto sintético")
-    del arvore["hasPart"]["hasPart"][0]  # some o nó antigo
-    r = convert_tree(arvore, CC)
+def test_rn106_move_without_previous_position_becomes_error() -> None:
+    tree = _synthetic_displacement("texto sintético")
+    del tree["hasPart"]["hasPart"][0]  # the old node goes away
+    r = convert_tree(tree, CC)
     assert r.provisions == [] and r.report.errors
 
 
-def test_rn106_posicao_antiga_com_descendente_nao_deslocado_vira_erro() -> None:
-    arvore = _deslocamento_sintetico("texto sintético")
-    antigo = arvore["hasPart"]["hasPart"][0]
-    antigo["hasPart"].append(
+def test_rn106_old_position_with_unmoved_descendant_becomes_error() -> None:
+    tree = _synthetic_displacement("texto sintético")
+    old = tree["hasPart"]["hasPart"][0]
+    old["hasPart"].append(
         {
             "legislationIdentifier": "x!art2_par1",
-            "legislationType": _tipo("paragrafo"),
-            "workExample": [_versao("Original_Version", "texto sintético", nome="§ 1º")],
+            "legislationType": _type("paragrafo"),
+            "workExample": [_version("Original_Version", "texto sintético", name="§ 1º")],
         }
     )
-    r = convert_tree(arvore, CC)
-    assert _erros_de(r, "art2")
+    r = convert_tree(tree, CC)
+    assert _errors_of(r, "art2")
     assert r.report.moved == []
 
 
-# --- RN-106: MP repetida pela lei de conversão --------------------------------------------------
+# --- RN-106: MP repeated by the conversion law -------------------------------------------------
 
 
-def test_rn106_mp_repetida_pela_lei_de_conversao_fica_uma_vez(
-    recortes: dict[str, dict[str, Any]],
-    resultados: dict[str, ConversionResult],
-    por_id: dict[str, Provision],
+def test_rn106_mp_repeated_by_the_conversion_law_stays_once(
+    excerpts: dict[str, dict[str, Any]],
+    results: dict[str, ConversionResult],
+    by_id: dict[str, Provision],
 ) -> None:
-    d = por_id["LGPD:art55C.inc5B"]
+    d = by_id["LGPD:art55C.inc5B"]
     assert ",lei-" in d.source_id
-    repetidas = resultados["LGPD"].report.mp_repeated_by_law
-    assert len(repetidas) == 1 and ",mpv-" in repetidas[0]
-    assert repetidas[0].split(",")[0] == d.source_id.split(",")[0]
-    norma, data = _norma_e_data(_versao_do_tipo(recortes["LGPD"], d.source_id, "Insertion_Version"))
-    assert (d.amended_by, d.last_amended_on) == (norma, data)
+    repeated_quotes = results["LGPD"].report.mp_repeated_by_law
+    assert len(repeated_quotes) == 1 and ",mpv-" in repeated_quotes[0]
+    assert repeated_quotes[0].split(",")[0] == d.source_id.split(",")[0]
+    norm, data = _norm_and_date(
+        _version_of_type(excerpts["LGPD"], d.source_id, "Insertion_Version")
+    )
+    assert (d.amended_by, d.last_amended_on) == (norm, data)
 
 
-def _mp_e_lei(texto_mp: str) -> dict[str, Any]:
+def _mp_and_law(mp_text: str) -> dict[str, Any]:
     caput = _caput(
         "art1_cpt",
-        [_versao("Original_Version", "texto sintético")],
-        filhos=[
+        [_version("Original_Version", "texto sintético")],
+        children=[
             {
                 "legislationIdentifier": "x!art1_cpt_inc1-1,mpv-1-2020-01-01",
-                "legislationType": _tipo("inciso"),
+                "legislationType": _type("inciso"),
                 "workExample": [
-                    _versao("Insertion_Version", texto_mp, nome="I-A –", norma="MP sintética")
+                    _version("Insertion_Version", mp_text, name="I-A –", norm="MP sintética")
                 ],
             },
             {
                 "legislationIdentifier": "x!art1_cpt_inc1-1,lei-2-2020-06-01",
-                "legislationType": _tipo("inciso"),
+                "legislationType": _type("inciso"),
                 "workExample": [
-                    _versao(
-                        "Insertion_Version", "texto sintético", nome="I-A –", norma="Lei sintética"
+                    _version(
+                        "Insertion_Version", "texto sintético", name="I-A –", norm="Lei sintética"
                     )
                 ],
             },
         ],
     )
-    return _arvore_sintetica(_artigo("art1", [caput]))
+    return _synthetic_tree(_article("art1", [caput]))
 
 
-def test_rn106_mp_repetida_sintetica_fica_a_da_lei() -> None:
-    r = convert_tree(_mp_e_lei("texto sintético"), CC)
+def test_rn106_synthetic_repeated_mp_keeps_the_law() -> None:
+    r = convert_tree(_mp_and_law("texto sintético"), CC)
     assert r.report.errors == []
     inc = {d.id: d for d in r.provisions}["CC:art1.inc1A"]
     assert inc.source_id == "art1_cpt_inc1-1,lei-2-2020-06-01"
@@ -302,97 +306,97 @@ def test_rn106_mp_repetida_sintetica_fica_a_da_lei() -> None:
     assert r.report.mp_repeated_by_law == ["art1_cpt_inc1-1,mpv-1-2020-01-01"]
 
 
-def test_rn106_mp_repetida_com_texto_diferente_vira_erro() -> None:
-    r = convert_tree(_mp_e_lei("texto sintético da MP"), CC)
-    assert _erros_de(r, "art1_cpt_inc1-1,mpv-1-2020-01-01")
+def test_rn106_repeated_mp_with_different_text_becomes_error() -> None:
+    r = convert_tree(_mp_and_law("texto sintético da MP"), CC)
+    assert _errors_of(r, "art1_cpt_inc1-1,mpv-1-2020-01-01")
     assert r.report.mp_repeated_by_law == []
 
 
-# --- RN-107: veto rejeitado e retificação -----------------------------------------------------
+# --- RN-107: overridden veto and rectification -------------------------------------------------
 
 
-def test_rn107_veto_rejeitado_vale_a_lei_vetada(
-    recortes: dict[str, dict[str, Any]], por_id: dict[str, Provision]
+def test_rn107_overridden_veto_the_vetoed_law_wins(
+    excerpts: dict[str, dict[str, Any]], by_id: dict[str, Provision]
 ) -> None:
-    lgpd = recortes["LGPD"]
+    lgpd = excerpts["LGPD"]
     id_inc10 = "art52_cpt_inc10,lei-13853-2019-07-08"
-    norma, data = _norma_e_data(_versao_do_tipo(lgpd, id_inc10, "Insertion_Version"))
-    rejeitado = _versao_do_tipo(lgpd, id_inc10, "Rejected_Veto_Version")
+    norm, data = _norm_and_date(_version_of_type(lgpd, id_inc10, "Insertion_Version"))
+    rejected = _version_of_type(lgpd, id_inc10, "Rejected_Veto_Version")
     for id_ in ("LGPD:art52.inc10", "LGPD:art52.par3"):
-        d = por_id[id_]
+        d = by_id[id_]
         assert d.status is ProvisionStatus.IN_FORCE, id_
-        assert (d.amended_by, d.last_amended_on) == (norma, data), id_
-    assert por_id["LGPD:art52.inc10"].text == clean_text(rejeitado["text"])
+        assert (d.amended_by, d.last_amended_on) == (norm, data), id_
+    assert by_id["LGPD:art52.inc10"].text == clean_text(rejected["text"])
 
 
-def test_rn107_veto_rejeitado_sem_lei_identificavel_vira_erro() -> None:
+def test_rn107_overridden_veto_without_identifiable_law_becomes_error() -> None:
     caput = _caput(
         "art1_cpt",
         [
-            _versao("Original_Version", "texto sintético", vigente=False),
-            _versao("Rejected_Veto_Version", "texto sintético novo", norma="Norma sintética"),
+            _version("Original_Version", "texto sintético", in_force=False),
+            _version("Rejected_Veto_Version", "texto sintético novo", norm="Norma sintética"),
         ],
     )
-    r = convert_tree(_arvore_sintetica(_artigo("art1", [caput])), CC)
-    assert r.provisions == [] and _erros_de(r, "art1_cpt")
+    r = convert_tree(_synthetic_tree(_article("art1", [caput])), CC)
+    assert r.provisions == [] and _errors_of(r, "art1_cpt")
 
 
-def test_rn107_retificacao_vale_a_norma_retificada(
-    recortes: dict[str, dict[str, Any]], por_id: dict[str, Provision]
+def test_rn107_rectification_the_rectified_norm_wins(
+    excerpts: dict[str, dict[str, Any]], by_id: dict[str, Provision]
 ) -> None:
-    cf = recortes["CF"]
-    norma, data = _norma_e_data(_versao_do_tipo(cf, "art7_cpt_inc29", "Text_Change_Version"))
-    retificada = _versao_do_tipo(cf, "art7_cpt_inc29", "Text_Rectification_Version")
-    d = por_id["CF:art7.inc29"]
-    assert d.text == clean_text(retificada["text"])
-    assert (d.amended_by, d.last_amended_on) == (norma, data)
+    cf = excerpts["CF"]
+    norm, data = _norm_and_date(_version_of_type(cf, "art7_cpt_inc29", "Text_Change_Version"))
+    rectified = _version_of_type(cf, "art7_cpt_inc29", "Text_Rectification_Version")
+    d = by_id["CF:art7.inc29"]
+    assert d.text == clean_text(rectified["text"])
+    assert (d.amended_by, d.last_amended_on) == (norm, data)
 
 
-def test_rn107_retificacao_sem_norma_identificavel_vira_erro() -> None:
+def test_rn107_rectification_without_identifiable_norm_becomes_error() -> None:
     caput = _caput(
         "art1_cpt",
         [
-            _versao("Original_Version", "texto sintético", vigente=False),
-            _versao("Text_Rectification_Version", "texto sintético novo", norma="Norma sintética"),
+            _version("Original_Version", "texto sintético", in_force=False),
+            _version("Text_Rectification_Version", "texto sintético novo", norm="Norma sintética"),
         ],
     )
-    r = convert_tree(_arvore_sintetica(_artigo("art1", [caput])), CC)
-    assert r.provisions == [] and _erros_de(r, "art1_cpt")
+    r = convert_tree(_synthetic_tree(_article("art1", [caput])), CC)
+    assert r.provisions == [] and _errors_of(r, "art1_cpt")
 
 
-# --- RN-105 v1.4: texto de outra norma em bloco de alteração ---------------------------------
+# --- RN-105 v1.4: text of another norm in an amendment block ---------------------------------
 
 
-def _bloco_sintetico(versoes_inc: list[dict[str, Any]]) -> dict[str, Any]:
-    inciso = {
+def _synthetic_block(clause_versions: list[dict[str, Any]]) -> dict[str, Any]:
+    clause = {
         "legislationIdentifier": "x!art2_cpt_alt1_art7_cpt_inc1",
-        "legislationType": _tipo("inciso"),
-        "workExample": versoes_inc,
+        "legislationType": _type("inciso"),
+        "workExample": clause_versions,
     }
-    bloco = {
+    block = {
         "legislationIdentifier": "x!art2_cpt_alt1",
-        "legislationType": _tipo("bloco.de.alteracao"),
+        "legislationType": _type("bloco.de.alteracao"),
         "hasPart": [
-            _artigo(
+            _article(
                 "art2_cpt_alt1_art7",
                 [
                     _caput(
                         "art2_cpt_alt1_art7_cpt",
-                        [_versao("Original_Version", "texto sintético do caput")],
-                        filhos=[inciso],
+                        [_version("Original_Version", "texto sintético do caput")],
+                        children=[clause],
                     )
                 ],
-                nome="Art. 7º",
+                name="Art. 7º",
             )
         ],
     }
-    caput = _caput("art2_cpt", [_versao("Original_Version", "texto sintético")], filhos=[bloco])
-    return _arvore_sintetica(_artigo("art2", [caput], nome="Art. 2º"))
+    caput = _caput("art2_cpt", [_version("Original_Version", "texto sintético")], children=[block])
+    return _synthetic_tree(_article("art2", [caput], name="Art. 2º"))
 
 
-def test_rn105_bloco_de_alteracao_fica_fora_e_guardado_a_parte() -> None:
+def test_rn105_amendment_block_stays_out_and_is_stored_apart() -> None:
     r = convert_tree(
-        _bloco_sintetico([_versao("Original_Version", "texto sintético do inciso", nome="I –")]),
+        _synthetic_block([_version("Original_Version", "texto sintético do inciso", name="I –")]),
         CC,
     )
     assert [d.id for d in r.provisions] == ["CC:art2"]
@@ -412,97 +416,97 @@ def test_rn105_bloco_de_alteracao_fica_fora_e_guardado_a_parte() -> None:
     ]
 
 
-def test_rn105_bloco_de_alteracao_com_versao_indefinida_vira_erro() -> None:
-    duas_vigentes = [
-        _versao("Original_Version", "texto sintético", nome="I –"),
-        _versao("Text_Change_Version", "outro texto sintético", nome="I –"),
+def test_rn105_amendment_block_with_undefined_version_becomes_error() -> None:
+    two_in_force = [
+        _version("Original_Version", "texto sintético", name="I –"),
+        _version("Text_Change_Version", "outro texto sintético", name="I –"),
     ]
-    r = convert_tree(_bloco_sintetico(duas_vigentes), CC)
-    assert _erros_de(r, "art2_cpt_alt1_art7_cpt_inc1")
+    r = convert_tree(_synthetic_block(two_in_force), CC)
+    assert _errors_of(r, "art2_cpt_alt1_art7_cpt_inc1")
     assert r.blocks == []
 
 
-def test_rn105_bloco_com_tipo_de_no_desconhecido_vira_erro() -> None:
-    arvore = _bloco_sintetico([_versao("Original_Version", "texto sintético", nome="I –")])
-    bloco = arvore["hasPart"]["hasPart"][0]["hasPart"][0]["hasPart"][0]
-    bloco["hasPart"].append(
+def test_rn105_block_with_unknown_node_type_becomes_error() -> None:
+    tree = _synthetic_block([_version("Original_Version", "texto sintético", name="I –")])
+    block = tree["hasPart"]["hasPart"][0]["hasPart"][0]["hasPart"][0]
+    block["hasPart"].append(
         {
             "legislationIdentifier": "x!art2_cpt_alt1_tipo1",
-            "legislationType": _tipo("tipo.sintetico"),
-            "workExample": [_versao("Original_Version", "texto sintético")],
+            "legislationType": _type("tipo.sintetico"),
+            "workExample": [_version("Original_Version", "texto sintético")],
         }
     )
-    r = convert_tree(arvore, CC)
-    assert r.blocks == [] and _erros_de(r, "art2_cpt_alt1_tipo1")
+    r = convert_tree(tree, CC)
+    assert r.blocks == [] and _errors_of(r, "art2_cpt_alt1_tipo1")
 
 
-def test_rn105_omissis_no_bloco_e_ignorado_e_bloco_vazio_vira_erro() -> None:
-    arvore = _bloco_sintetico([_versao("Original_Version", "texto sintético", nome="I –")])
-    bloco = arvore["hasPart"]["hasPart"][0]["hasPart"][0]["hasPart"][0]
-    omissis = {"legislationIdentifier": "x!art2_cpt_alt1_omi1", "legislationType": _tipo("omissis")}
-    bloco["hasPart"].append(omissis)
-    r = convert_tree(arvore, CC)
+def test_rn105_omissis_in_block_is_ignored_and_empty_block_becomes_error() -> None:
+    tree = _synthetic_block([_version("Original_Version", "texto sintético", name="I –")])
+    block = tree["hasPart"]["hasPart"][0]["hasPart"][0]["hasPart"][0]
+    omissis = {"legislationIdentifier": "x!art2_cpt_alt1_omi1", "legislationType": _type("omissis")}
+    block["hasPart"].append(omissis)
+    r = convert_tree(tree, CC)
     assert r.report.errors == [] and len(r.blocks) == 1
 
-    bloco["hasPart"] = [omissis]
-    r = convert_tree(arvore, CC)
-    assert r.blocks == [] and _erros_de(r, "art2_cpt_alt1")
+    block["hasPart"] = [omissis]
+    r = convert_tree(tree, CC)
+    assert r.blocks == [] and _errors_of(r, "art2_cpt_alt1")
 
 
-# --- Ajustes da revisão (01/12/2026) ----------------------------------------------------------
+# --- Review adjustments (01/12/2026) ----------------------------------------------------------
 
 
-def test_rn106_posicao_antiga_sem_posicao_nova_vira_erro() -> None:
-    """O nó antigo só sai da base se houver exatamente um nó novo deslocado na mesma posição."""
-    arvore = _deslocamento_sintetico("texto sintético")
-    del arvore["hasPart"]["hasPart"][1]  # some o nó novo
-    r = convert_tree(arvore, CC)
-    assert _erros_de(r, "art2")
+def test_rn106_old_position_without_new_position_becomes_error() -> None:
+    """The old node leaves the base only if exactly one moved new node sits at the same position."""
+    tree = _synthetic_displacement("texto sintético")
+    del tree["hasPart"]["hasPart"][1]  # the new node goes away
+    r = convert_tree(tree, CC)
+    assert _errors_of(r, "art2")
     assert r.report.moved == []
 
 
-def test_rn107_alteracao_indireta_conta_como_alteracao(recorte_cc: dict[str, Any]) -> None:
-    r = convert_tree(recorte_cc, CC)
+def test_rn107_indirect_amendment_counts_as_amendment(cc_excerpt: dict[str, Any]) -> None:
+    r = convert_tree(cc_excerpt, CC)
     d = {x.id: x for x in r.provisions}["CC:art44.inc3"]
-    norma, data = _norma_e_data(
-        _versao_do_tipo(recorte_cc, "art44_cpt_inc3", "Text_Indirect_Change_Version")
+    norm, data = _norm_and_date(
+        _version_of_type(cc_excerpt, "art44_cpt_inc3", "Text_Indirect_Change_Version")
     )
-    assert (d.amended_by, d.last_amended_on) == (norma, data)
+    assert (d.amended_by, d.last_amended_on) == (norm, data)
 
 
-@pytest.mark.parametrize("tipo", ["Text_Rectification_Version", "Rejected_Veto_Version"])
-def test_rn107_norma_alteradora_igual_ao_proprio_diploma_vira_erro(tipo: str) -> None:
-    """Retificação ou veto rejeitado do próprio diploma: a RN-107 não diz o que fazer."""
-    proprio = f"Lei nº 10.406 de {CC.enacted_on:%d/%m/%Y}"
-    nome = (
-        f"Retificação à {proprio}"
-        if "Rectification" in tipo
-        else f"Publicação de Veto Rejeitado da {proprio}"
+@pytest.mark.parametrize("type_", ["Text_Rectification_Version", "Rejected_Veto_Version"])
+def test_rn107_amending_norm_equal_to_the_statute_itself_becomes_error(type_: str) -> None:
+    """Rectification or overridden veto of the statute itself: RN-107 does not say what to do."""
+    own = f"Lei nº 10.406 de {CC.enacted_on:%d/%m/%Y}"
+    name = (
+        f"Retificação à {own}"
+        if "Rectification" in type_
+        else f"Publicação de Veto Rejeitado da {own}"
     )
     caput = _caput(
         "art1_cpt",
         [
-            _versao("Original_Version", "texto sintético", vigente=False),
-            _versao(tipo, "texto sintético novo", norma=nome),
+            _version("Original_Version", "texto sintético", in_force=False),
+            _version(type_, "texto sintético novo", norm=name),
         ],
     )
-    r = convert_tree(_arvore_sintetica(_artigo("art1", [caput])), CC)
-    assert r.provisions == [] and _erros_de(r, "art1_cpt")
+    r = convert_tree(_synthetic_tree(_article("art1", [caput])), CC)
+    assert r.provisions == [] and _errors_of(r, "art1_cpt")
 
 
-def test_rn101_mais_de_um_articulado_vira_erro() -> None:
-    """A CF só entra com o articulado principal; o ADCT está fora (seção 13)."""
-    arvore = _arvore_sintetica(
-        _artigo("art1", [_caput("art1_cpt", [_versao("Original_Version", "texto sintético")])])
+def test_rn101_more_than_one_article_body_becomes_error() -> None:
+    """The CF comes in only with the main articles; the ADCT is out (section 13)."""
+    tree = _synthetic_tree(
+        _article("art1", [_caput("art1_cpt", [_version("Original_Version", "texto sintético")])])
     )
-    articulacao = arvore["hasPart"]
-    arvore["hasPart"] = [
+    articulation = tree["hasPart"]
+    tree["hasPart"] = [
         {
             "legislationIdentifier": f"x!componente{i}",
-            "legislationType": _tipo("componente.autonomo.articulado"),
-            "hasPart": [articulacao],
+            "legislationType": _type("componente.autonomo.articulado"),
+            "hasPart": [articulation],
         }
         for i in (1, 2)
     ]
-    r = convert_tree(arvore, CC)
+    r = convert_tree(tree, CC)
     assert any("articulado" in e for e in r.report.errors)

@@ -1,4 +1,4 @@
-"""Extração e normalização contra a base e o conjunto de teste (RN-202, RN-303, RN-804)."""
+"""Extraction and normalization against the base and the test set (RN-202, RN-303, RN-804)."""
 
 from datetime import date
 
@@ -13,63 +13,61 @@ from ipsis.citations.extraction import extract_by_rule
 from ipsis.citations.normalization import WrittenNorm, normalize_citation
 from ipsis.domain import StatuteType
 
-from .conftest import DIR_BASE
+from .conftest import BASE_DIR
 
-HOJE = date(2026, 12, 1)
+TODAY_DATE = date(2026, 12, 1)
 
 
 @pytest.fixture(scope="module")
-def casos() -> list[Case]:
+def cases() -> list[Case]:
     return read_cases(CASES_FILE)
 
 
-def test_rn804_recall_da_extracao_no_conjunto_injetado(casos: list[Case]) -> None:
-    """Cada caso tem uma citação: a extração acha exatamente ela, com o texto citado do ouro,
-    e a normalização chega ao dispositivo que a citação escrita aponta."""
-    for caso in casos:
-        (ouro,) = caso.citations
-        (c,) = extract_by_rule(caso.text)
-        assert (c.start, c.end, c.span) == (ouro.start, ouro.end, ouro.span), caso.id
-        assert c.quoted_text == ouro.quoted_text, caso.id
-        n = normalize_citation(c, today=HOJE)
-        if caso.transformation is Transformation.T9:
+def test_rn804_extraction_recall_on_the_injected_set(cases: list[Case]) -> None:
+    """Each case has one citation: extraction finds exactly it, with the gold quoted text, and
+    normalization reaches the provision the written citation points to."""
+    for case in cases:
+        (gold,) = case.citations
+        (c,) = extract_by_rule(case.text)
+        assert (c.start, c.end, c.span) == (gold.start, gold.end, gold.span), case.id
+        assert c.quoted_text == gold.quoted_text, case.id
+        n = normalize_citation(c, today=TODAY_DATE)
+        if case.transformation is Transformation.T9:
             assert n.statute_id is None and n.norm is None and not n.unknown_alias
-            assert n.path == (ouro.cited_provision or "").split(":", 1)[1], caso.id
-        elif caso.transformation in (Transformation.T1, Transformation.FORA_DA_BASE):
-            urn = (caso.evidence or {})["urn"]
-            ano, numero = urn.rsplit(":", 1)[1].split(";")
-            assert n.norm == WrittenNorm(StatuteType.LAW, int(numero), int(ano)), caso.id
-            assert n.statute_id is None and n.path == "art1", caso.id
+            assert n.path == (gold.cited_provision or "").split(":", 1)[1], case.id
+        elif case.transformation in (Transformation.T1, Transformation.FORA_DA_BASE):
+            urn = (case.evidence or {})["urn"]
+            year, number = urn.rsplit(":", 1)[1].split(";")
+            assert n.norm == WrittenNorm(StatuteType.LAW, int(number), int(year)), case.id
+            assert n.statute_id is None and n.path == "art1", case.id
         else:
-            assert n.provision_id == ouro.cited_provision, caso.id
-            assert n.impossible_hierarchy is (caso.transformation is Transformation.T7), caso.id
+            assert n.provision_id == gold.cited_provision, case.id
+            assert n.impossible_hierarchy is (case.transformation is Transformation.T7), case.id
             if n.impossible_hierarchy:
-                assert n.alternative_reading_id == ouro.correct_provision, caso.id
+                assert n.alternative_reading_id == gold.correct_provision, case.id
 
 
-def test_rn303_ida_e_volta_de_todo_dispositivo_da_base() -> None:
-    """Todo ID da base, escrito em cada forma da RN-202 com um apelido do diploma, volta ao ID."""
-    for diploma in read_statutes(DIR_BASE):
-        apelidos = statute_expressions(diploma.id)
-        for i, d in enumerate(read_provisions(DIR_BASE, diploma.id)):
-            apelido = apelidos[i % len(apelidos)]
-            for forma in Form:
-                cit, _ = write_citation(d.id, apelido, forma, spelled_out=bool(i % 2))
+def test_rn303_round_trip_of_every_base_provision() -> None:
+    """Every base ID, written in each RN-202 form with a statute alias, maps back to the ID."""
+    for statute in read_statutes(BASE_DIR):
+        aliases = statute_expressions(statute.id)
+        for i, d in enumerate(read_provisions(BASE_DIR, statute.id)):
+            alias = aliases[i % len(aliases)]
+            for form in Form:
+                cit, _ = write_citation(d.id, alias, form, spelled_out=bool(i % 2))
                 (c,) = extract_by_rule(f"Veja {cit}.")
-                assert c.span == cit, (d.id, forma)
-                assert normalize_citation(c, today=HOJE).provision_id == d.id, (d.id, cit)
+                assert c.span == cit, (d.id, form)
+                assert normalize_citation(c, today=TODAY_DATE).provision_id == d.id, (d.id, cit)
 
 
-def test_rn305_ida_e_volta_do_t7() -> None:
-    for diploma in read_statutes(DIR_BASE):
-        for d in read_provisions(DIR_BASE, diploma.id):
-            partes = d.id.split(":", 1)[1].split(".")
-            if len(partes) != 2 or not (
-                partes[1][:3] in ("inc", "par") and partes[1][3:].isdigit()
-            ):
+def test_rn305_t7_round_trip() -> None:
+    for statute in read_statutes(BASE_DIR):
+        for d in read_provisions(BASE_DIR, statute.id):
+            parts = d.id.split(":", 1)[1].split(".")
+            if len(parts) != 2 or not (parts[1][:3] in ("inc", "par") and parts[1][3:].isdigit()):
                 continue
-            # O ID dos diplomas da RN-102 (CC_1916) não é apelido: usa a primeira expressão.
-            cit = write_t7(d.id, statute_expressions(diploma.id)[0])
+            # The ID of the RN-102 statutes (CC_1916) is not an alias: use the first expression.
+            cit = write_t7(d.id, statute_expressions(statute.id)[0])
             (c,) = extract_by_rule(f"Veja o {cit}.")
-            n = normalize_citation(c, today=HOJE)
+            n = normalize_citation(c, today=TODAY_DATE)
             assert n.impossible_hierarchy and n.alternative_reading_id == d.id, cit

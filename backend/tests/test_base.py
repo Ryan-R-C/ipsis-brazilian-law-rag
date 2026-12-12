@@ -1,4 +1,4 @@
-"""Base versionada, repositório SQLite e pipeline de ingestão (RN-104, RN-109, RN-303)."""
+"""Versioned base, SQLite repository and ingestion pipeline (RN-104, RN-109, RN-303)."""
 
 import json
 from datetime import date
@@ -32,7 +32,7 @@ from ipsis.official_sources import UnofficialSource, require_official_source
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def _diploma(id_: str, coleta: date) -> Statute:
+def _statute(id_: str, collection: date) -> Statute:
     return Statute(
         id=id_,
         name=f"diploma sintético {id_}",
@@ -43,43 +43,41 @@ def _diploma(id_: str, coleta: date) -> Statute:
         repealed=False,
         source="sintética",
         url="https://normas.leg.br/sintetica",
-        collected_on=coleta,
+        collected_on=collection,
         source_hash="0" * 64,
     )
 
 
-def _disp(id_: str, pai: str | None, ordem: int, nivel: ProvisionLevel) -> Provision:
+def _prov(id_: str, parent: str | None, order: int, level: ProvisionLevel) -> Provision:
     return Provision(
         id=id_,
         statute_id=id_.split(":")[0],
-        parent_id=pai,
-        order=ordem,
-        label=f"rótulo {ordem}",
-        text=f"texto sintético {ordem}",
+        parent_id=parent,
+        order=order,
+        label=f"rótulo {order}",
+        text=f"texto sintético {order}",
         status=ProvisionStatus.IN_FORCE,
-        level=nivel,
-        source_id=f"fonte{ordem}",
-        last_amended_on=date(2020, 1, 2) if ordem == 2 else None,
+        level=level,
+        source_id=f"fonte{order}",
+        last_amended_on=date(2020, 1, 2) if order == 2 else None,
     )
 
 
-DISPOSITIVOS_X = [
-    _disp("X:art1", None, 1, ProvisionLevel.ARTICLE),
-    _disp("X:art1.inc1", "X:art1", 2, ProvisionLevel.CLAUSE),
-    _disp("X:art1.par1", "X:art1", 3, ProvisionLevel.PARAGRAPH),
-    _disp("X:art2", None, 4, ProvisionLevel.ARTICLE),
+X_PROVISIONS = [
+    _prov("X:art1", None, 1, ProvisionLevel.ARTICLE),
+    _prov("X:art1.inc1", "X:art1", 2, ProvisionLevel.CLAUSE),
+    _prov("X:art1.par1", "X:art1", 3, ProvisionLevel.PARAGRAPH),
+    _prov("X:art2", None, 4, ProvisionLevel.ARTICLE),
 ]
 
 
-BLOCOS_X = [AmendmentBlock("X", "X:art2", "art2_cpt_alt1", "texto sintético de outra norma")]
+X_BLOCKS = [AmendmentBlock("X", "X:art2", "art2_cpt_alt1", "texto sintético de outra norma")]
 
 
 @pytest.fixture
 def dir_base(tmp_path: Path) -> Path:
-    write_statute(
-        tmp_path, _diploma("X", date(2026, 11, 30)), DISPOSITIVOS_X, {"total": 4}, BLOCOS_X
-    )
-    write_statute(tmp_path, _diploma("Y", date(2026, 11, 20)), [], {"total": 0})
+    write_statute(tmp_path, _statute("X", date(2026, 11, 30)), X_PROVISIONS, {"total": 4}, X_BLOCKS)
+    write_statute(tmp_path, _statute("Y", date(2026, 11, 20)), [], {"total": 0})
     return tmp_path
 
 
@@ -96,7 +94,7 @@ def dir_base(tmp_path: Path) -> Path:
         "https://www.lexml.gov.br/urn/x",
     ],
 )
-def test_rn104_aceita_fontes_oficiais(url: str) -> None:
+def test_rn104_accepts_official_sources(url: str) -> None:
     require_official_source(url)
 
 
@@ -105,68 +103,66 @@ def test_rn104_aceita_fontes_oficiais(url: str) -> None:
     [
         "https://www.jusbrasil.com.br/legislacao/x",
         "https://normas.leg.br.exemplo.com/x",
-        "http://normas.leg.br/api",  # sem https
+        "http://normas.leg.br/api",  # no https
         "https://falsonormas.leg.br/x",
     ],
 )
-def test_rn104_rejeita_fonte_nao_oficial(url: str) -> None:
+def test_rn104_rejects_unofficial_source(url: str) -> None:
     with pytest.raises(UnofficialSource):
         require_official_source(url)
 
 
-# --- Arquivos versionados ------------------------------------------------------------------
+# --- Versioned files ----------------------------------------------------------------------
 
 
-def test_arquivos_ida_e_volta(dir_base: Path) -> None:
+def test_files_round_trip(dir_base: Path) -> None:
     assert [d.id for d in read_statutes(dir_base)] == ["X", "Y"]
-    assert read_provisions(dir_base, "X") == DISPOSITIVOS_X
+    assert read_provisions(dir_base, "X") == X_PROVISIONS
 
 
-def test_arquivos_estaveis_para_diff(dir_base: Path) -> None:
-    antes = {p.name: p.read_bytes() for p in dir_base.iterdir()}
-    write_statute(
-        dir_base, _diploma("X", date(2026, 11, 30)), DISPOSITIVOS_X, {"total": 4}, BLOCOS_X
-    )
-    assert {p.name: p.read_bytes() for p in dir_base.iterdir()} == antes
-    linhas = (dir_base / "X.jsonl").read_text(encoding="utf-8").splitlines()
-    for linha in linhas:
-        chaves = list(json.loads(linha))
-        assert chaves == sorted(chaves)
-    assert [json.loads(linha)["ordem"] for linha in linhas] == [1, 2, 3, 4]
+def test_files_stable_for_diff(dir_base: Path) -> None:
+    before = {p.name: p.read_bytes() for p in dir_base.iterdir()}
+    write_statute(dir_base, _statute("X", date(2026, 11, 30)), X_PROVISIONS, {"total": 4}, X_BLOCKS)
+    assert {p.name: p.read_bytes() for p in dir_base.iterdir()} == before
+    rows = (dir_base / "X.jsonl").read_text(encoding="utf-8").splitlines()
+    for row in rows:
+        keys = list(json.loads(row))
+        assert keys == sorted(keys)
+    assert [json.loads(row)["ordem"] for row in rows] == [1, 2, 3, 4]
 
 
-def test_reescrever_um_diploma_preserva_os_outros(dir_base: Path) -> None:
-    write_statute(dir_base, _diploma("Y", date(2026, 11, 29)), [], {"total": 0})
+def test_rewriting_one_statute_keeps_the_others(dir_base: Path) -> None:
+    write_statute(dir_base, _statute("Y", date(2026, 11, 29)), [], {"total": 0})
     assert {d.id: d.collected_on for d in read_statutes(dir_base)} == {
         "X": date(2026, 11, 30),
         "Y": date(2026, 11, 29),
     }
-    relatorio = json.loads((dir_base / "relatorio_ingestao.json").read_text(encoding="utf-8"))
-    assert sorted(relatorio) == ["X", "Y"]
+    report = json.loads((dir_base / "relatorio_ingestao.json").read_text(encoding="utf-8"))
+    assert sorted(report) == ["X", "Y"]
 
 
-def test_rn105_blocos_de_alteracao_ida_e_volta_e_sem_arquivo_quando_vazio(
+def test_rn105_amendment_blocks_round_trip_and_no_file_when_empty(
     dir_base: Path,
 ) -> None:
-    assert read_amendment_blocks(dir_base, "X") == BLOCOS_X
+    assert read_amendment_blocks(dir_base, "X") == X_BLOCKS
     assert read_amendment_blocks(dir_base, "Y") == []
     assert not (dir_base / "Y.blocos.jsonl").exists()
-    # Reingestão sem blocos apaga o arquivo antigo.
-    write_statute(dir_base, _diploma("X", date(2026, 11, 30)), DISPOSITIVOS_X, {"total": 4})
+    # Re-ingesting without blocks deletes the old file.
+    write_statute(dir_base, _statute("X", date(2026, 11, 30)), X_PROVISIONS, {"total": 4})
     assert read_amendment_blocks(dir_base, "X") == []
     assert not (dir_base / "X.blocos.jsonl").exists()
 
 
-# --- Repositório ---------------------------------------------------------------------------
+# --- Repository ---------------------------------------------------------------------------
 
 
-def test_rn109_data_da_base_e_menor_data_coleta(dir_base: Path) -> None:
+def test_rn109_base_date_is_the_earliest_collection_date(dir_base: Path) -> None:
     repo = SqliteRepository.build(dir_base)
     assert repo.base_date() == date(2026, 11, 20)
     assert date_of_base([]) is None
 
 
-def test_rn303_cpt_e_sinonimo_do_artigo(dir_base: Path) -> None:
+def test_rn303_cpt_is_a_synonym_of_the_article(dir_base: Path) -> None:
     repo = SqliteRepository.build(dir_base)
     assert canonical_id("CF:art5.cpt") == "CF:art5"
     assert canonical_id("CF:art5.cpt.inc78") == "CF:art5.inc78"
@@ -175,81 +171,81 @@ def test_rn303_cpt_e_sinonimo_do_artigo(dir_base: Path) -> None:
     assert d is not None and d.id == "X:art1"
 
 
-def test_repositorio_busca_exata_por_id(dir_base: Path) -> None:
+def test_repository_exact_lookup_by_id(dir_base: Path) -> None:
     repo = SqliteRepository.build(dir_base)
-    assert repo.get_provision("X:art1.inc1") == DISPOSITIVOS_X[1]
+    assert repo.get_provision("X:art1.inc1") == X_PROVISIONS[1]
     assert repo.get_provision("X:art9") is None
     assert repo.get_statute("Y") is not None
     assert repo.get_statute("Z") is None
 
 
-def test_repositorio_filhos_e_listagem_em_ordem(dir_base: Path) -> None:
+def test_repository_children_and_listing_in_order(dir_base: Path) -> None:
     repo = SqliteRepository.build(dir_base)
     assert [d.id for d in repo.children("X:art1")] == ["X:art1.inc1", "X:art1.par1"]
-    assert repo.list_provisions("X") == DISPOSITIVOS_X
+    assert repo.list_provisions("X") == X_PROVISIONS
 
 
-def test_rn105_repositorio_lista_blocos_de_alteracao(dir_base: Path) -> None:
+def test_rn105_repository_lists_amendment_blocks(dir_base: Path) -> None:
     repo = SqliteRepository.build(dir_base)
-    assert repo.amendment_blocks() == BLOCOS_X
+    assert repo.amendment_blocks() == X_BLOCKS
 
 
-def test_repositorio_em_arquivo_reabre(dir_base: Path, tmp_path: Path) -> None:
-    caminho = tmp_path / "base.sqlite"
-    SqliteRepository.build(dir_base, caminho)
-    assert SqliteRepository.open(caminho).get_provision("X:art2") == DISPOSITIVOS_X[3]
+def test_repository_on_file_reopens(dir_base: Path, tmp_path: Path) -> None:
+    path = tmp_path / "base.sqlite"
+    SqliteRepository.build(dir_base, path)
+    assert SqliteRepository.open(path).get_provision("X:art2") == X_PROVISIONS[3]
 
 
-# --- Pipeline (sem rede: o "download" devolve o recorte) ------------------------------------
+# --- Pipeline (offline: the "download" returns the excerpt) ---------------------------------
 
 
-def _baixador_falso(conteudo: bytes) -> Any:
+def _fake_downloader(content: bytes) -> Any:
     def download(url: str, cache: Path, *, use_cache: bool = False) -> FetchedSource:
         require_official_source(url)
-        return FetchedSource(url, conteudo, date(2026, 11, 30), "a" * 64)
+        return FetchedSource(url, content, date(2026, 11, 30), "a" * 64)
 
     return download
 
 
-def _recorte() -> bytes:
+def _excerpt() -> bytes:
     return (FIXTURES / "recorte_CC.json").read_bytes()
 
 
-def test_rn104_rn109_ingestao_grava_diploma_com_fonte(tmp_path: Path) -> None:
-    conteudo = _recorte()
-    relatorio = ingest(CATALOG["CC"], tmp_path, tmp_path / "cache", _baixador_falso(conteudo))
-    (diploma,) = read_statutes(tmp_path)
-    assert diploma.id == "CC"
-    assert diploma.source and diploma.url == CATALOG["CC"].url
-    assert diploma.collected_on == date(2026, 11, 30)
-    assert diploma.source_hash == "a" * 64
-    assert diploma.urn == json.loads(conteudo)["legislationIdentifier"]
-    assert diploma.name == "Código Civil"
-    assert relatorio.total_provisions == len(read_provisions(tmp_path, "CC")) > 0
+def test_rn104_rn109_ingestion_writes_statute_with_source(tmp_path: Path) -> None:
+    content = _excerpt()
+    report = ingest(CATALOG["CC"], tmp_path, tmp_path / "cache", _fake_downloader(content))
+    (statute,) = read_statutes(tmp_path)
+    assert statute.id == "CC"
+    assert statute.source and statute.url == CATALOG["CC"].url
+    assert statute.collected_on == date(2026, 11, 30)
+    assert statute.source_hash == "a" * 64
+    assert statute.urn == json.loads(content)["legislationIdentifier"]
+    assert statute.name == "Código Civil"
+    assert report.total_provisions == len(read_provisions(tmp_path, "CC")) > 0
 
 
-def test_rn103_ingestao_com_metadados_divergentes_nao_grava(tmp_path: Path) -> None:
-    bruto = json.loads(_recorte())
-    bruto["legislationDate"] = "1999-01-01"
-    conteudo = json.dumps(bruto).encode()
+def test_rn103_ingestion_with_mismatched_metadata_does_not_write(tmp_path: Path) -> None:
+    raw = json.loads(_excerpt())
+    raw["legislationDate"] = "1999-01-01"
+    content = json.dumps(raw).encode()
     with pytest.raises(DivergentMetadata):
-        ingest(CATALOG["CC"], tmp_path, tmp_path / "cache", _baixador_falso(conteudo))
+        ingest(CATALOG["CC"], tmp_path, tmp_path / "cache", _fake_downloader(content))
     assert not (tmp_path / "diplomas.json").exists()
 
 
-def test_rn105_ingestao_com_erros_no_relatorio_nao_grava_base(tmp_path: Path) -> None:
-    bruto = json.loads(_recorte())
-    # Erro sintético: um artigo cujo caput só tem versão por decisão judicial (RN-106).
-    tipo = "https://normas.leg.br/x?urn=urn:lex:br:federal:tipo.dispositivo:"
-    bruto["hasPart"]["hasPart"].append(
+def test_rn105_ingestion_with_report_errors_does_not_write_base(tmp_path: Path) -> None:
+    raw = json.loads(_excerpt())
+    # Synthetic error: an article whose caput only has a version by court decision (RN-106).
+    type_ = "https://normas.leg.br/x?urn=urn:lex:br:federal:tipo.dispositivo:"
+    raw["hasPart"]["hasPart"].append(
         {
             "legislationIdentifier": "x!art9999",
-            "legislationType": {"@id": tipo + "artigo"},
+            "legislationType": {"@id": type_ + "artigo"},
             "workExample": [{"legislationType": "Original_Version", "name": "Art. 9.999."}],
             "hasPart": [
                 {
                     "legislationIdentifier": "x!art9999_cpt",
-                    "legislationType": {"@id": tipo + "caput"},
+                    "legislationType": {"@id": type_ + "caput"},
                     "workExample": [
                         {"legislationType": "Court_Decision_Version", "text": "texto sintético"}
                     ],
@@ -262,40 +258,40 @@ def test_rn105_ingestao_com_erros_no_relatorio_nao_grava_base(tmp_path: Path) ->
             CATALOG["CC"],
             tmp_path,
             tmp_path / "cache",
-            _baixador_falso(json.dumps(bruto).encode()),
+            _fake_downloader(json.dumps(raw).encode()),
         )
     assert exc.value.report.errors
     assert not (tmp_path / "CC.jsonl").exists()
     assert not (tmp_path / "diplomas.json").exists()
-    relatorio = json.loads((tmp_path / "relatorio_ingestao.json").read_text(encoding="utf-8"))
-    assert relatorio["CC"]["erros"] == exc.value.report.errors
-    assert relatorio["CC"]["hash_fonte"] == "a" * 64  # identifica a coleta do relatório
-    assert relatorio["CC"]["data_coleta"] == "2026-11-30"
+    report = json.loads((tmp_path / "relatorio_ingestao.json").read_text(encoding="utf-8"))
+    assert report["CC"]["erros"] == exc.value.report.errors
+    assert report["CC"]["hash_fonte"] == "a" * 64  # identifies the collection in the report
+    assert report["CC"]["data_coleta"] == "2026-11-30"
 
 
-# --- Coleta: cache com arquivo lateral de metadados ----------------------------------------
+# --- Collection: cache with a metadata side file ------------------------------------------
 
 
-def test_rn104_coleta_grava_cache_com_data_e_url(
+def test_rn104_collection_writes_cache_with_date_and_url(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    class _Resposta:
+    class _Response:
         content = b"conteudo sintetico"
 
         def raise_for_status(self) -> None: ...
 
-    monkeypatch.setattr("ipsis.ingestion.collection.httpx.get", lambda *a, **k: _Resposta())
+    monkeypatch.setattr("ipsis.ingestion.collection.httpx.get", lambda *a, **k: _Response())
     url = "https://normas.leg.br/api/x"
     cache = tmp_path / "X.json"
     c = download(url, cache, today=date(2026, 11, 30))
     assert cache.read_bytes() == b"conteudo sintetico"
-    reaproveitada = download(url, cache, use_cache=True)
-    assert reaproveitada == c
-    cache.touch()  # mexer no arquivo não muda a data da coleta
+    reused = download(url, cache, use_cache=True)
+    assert reused == c
+    cache.touch()  # touching the file does not change the collection date
     assert download(url, cache, use_cache=True).collected_on == date(2026, 11, 30)
 
 
-def test_rn104_cache_sem_metadados_ou_de_outra_url_falha(tmp_path: Path) -> None:
+def test_rn104_cache_without_metadata_or_from_another_url_fails(tmp_path: Path) -> None:
     cache = tmp_path / "X.json"
     cache.write_bytes(b"conteudo sintetico")
     with pytest.raises(InvalidCache):

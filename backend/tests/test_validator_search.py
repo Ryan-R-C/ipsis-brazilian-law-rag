@@ -1,6 +1,6 @@
-"""RN-405 (busca da frase da afirmação nos candidatos) e RN-201 no `validar_texto`.
+"""RN-405 (search for the claim sentence among the candidates) and RN-201 in `validate_text`.
 
-Base sintética de `test_validator` (frases inventadas, sem texto de lei, RN-806).
+Synthetic base from `test_validator` (made-up sentences, no law text, RN-806).
 """
 
 import logging
@@ -15,139 +15,141 @@ from ipsis.domain import CitationState, ErrorType, ExtractionMethod
 from ipsis.validator.explanations import Reason, explain
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
-from tests.conftest import ConsultaFalsa
-from tests.test_validator import F_REPETIDA, _repo
+from tests.conftest import FakeLookup
+from tests.test_validator import F_REPEATED, _repo
 
 C = CitationState
 
 
-class BuscaFalsa:
-    def __init__(self, resposta: list[str], erro: bool = False) -> None:
-        self.resposta = resposta
-        self.erro = erro
-        self.pedidos: list[tuple[str, str]] = []
+class FakeSearch:
+    def __init__(self, response: list[str], error: bool = False) -> None:
+        self.response = response
+        self.error = error
+        self.requests: list[tuple[str, str]] = []
 
     def search(self, sentence: str, statute_id: str) -> list[str]:
-        self.pedidos.append((sentence, statute_id))
-        if self.erro:
-            raise RuntimeError("busca indisponível")
-        return self.resposta
+        self.requests.append((sentence, statute_id))
+        if self.error:
+            raise RuntimeError("search unavailable")
+        return self.response
 
 
-class ExtratorFalso:
-    def __init__(self, resposta: list[LLMCitation]) -> None:
-        self.resposta = resposta
-        self.trechos: list[str] = []
+class FakeExtractorLLM:
+    def __init__(self, response: list[LLMCitation]) -> None:
+        self.response = response
+        self.spans: list[str] = []
 
-    def extract(self, trecho: str) -> Sequence[LLMCitation]:
-        self.trechos.append(trecho)
-        return self.resposta
+    def extract(self, span: str) -> Sequence[LLMCitation]:
+        self.spans.append(span)
+        return self.response
 
 
 @pytest.fixture(scope="module")
-def indice() -> BaseIndex:
+def index() -> BaseIndex:
     return BaseIndex(_repo())
 
 
-def _validador(indice: BaseIndex, busca: BuscaFalsa | None) -> Validator:
-    return Validator(indice, ConsultaFalsa(None), Config(), search=busca)
+def _validator(index: BaseIndex, search: FakeSearch | None) -> Validator:
+    return Validator(index, FakeLookup(None), Config(), search=search)
 
 
-def test_rn405_busca_recebe_a_frase_sem_a_citacao_e_o_diploma(indice: BaseIndex) -> None:
-    busca = BuscaFalsa(["CC:art6"])
-    texto = "Antes. Segundo o art. 99 do CC, a coruja voa de noite. Depois."
-    (r,) = _validador(indice, busca).validate_text(texto)
+def test_rn405_search_gets_the_sentence_without_the_citation_and_the_statute(
+    index: BaseIndex,
+) -> None:
+    search = FakeSearch(["CC:art6"])
+    text = "Antes. Segundo o art. 99 do CC, a coruja voa de noite. Depois."
+    (r,) = _validator(index, search).validate_text(text)
     assert (r.state, r.errors) == (C.DIVERGENTE, (ErrorType.T2,))
-    assert busca.pedidos == [("Segundo o , a coruja voa de noite.", "CC")]
+    assert search.requests == [("Segundo o , a coruja voa de noite.", "CC")]
 
 
-def test_rn405_busca_da_afirmacao_vem_antes_dos_vizinhos(indice: BaseIndex) -> None:
-    sem = _validador(indice, None).validate_text("O art. 99 do CC diz algo.")[0]
-    assert sem.candidates == ("CC:art9", "CC:art8")
-    com = _validador(indice, BuscaFalsa(["CC:art6"])).validate_text("O art. 99 do CC diz algo.")
-    assert com[0].candidates == ("CC:art6", "CC:art9", "CC:art8")
+def test_rn405_claim_search_comes_before_the_neighbors(index: BaseIndex) -> None:
+    without = _validator(index, None).validate_text("O art. 99 do CC diz algo.")[0]
+    assert without.candidates == ("CC:art9", "CC:art8")
+    with_ = _validator(index, FakeSearch(["CC:art6"])).validate_text("O art. 99 do CC diz algo.")
+    assert with_[0].candidates == ("CC:art6", "CC:art9", "CC:art8")
 
 
-def test_rn405_similaridade_com_o_texto_citado_vem_antes_da_busca(indice: BaseIndex) -> None:
-    texto = f"O art. 99 do CC diz “{F_REPETIDA}”."
-    (r,) = _validador(indice, BuscaFalsa(["CC:art6"])).validate_text(texto)
+def test_rn405_similarity_with_the_quoted_text_comes_before_the_search(index: BaseIndex) -> None:
+    text = f"O art. 99 do CC diz “{F_REPEATED}”."
+    (r,) = _validator(index, FakeSearch(["CC:art6"])).validate_text(text)
     assert r.state is C.DIVERGENTE
     assert r.candidates == ("CC:art3", "CC:art5", "CC:art6")
 
 
-def test_rn405_busca_fica_no_mesmo_diploma(indice: BaseIndex) -> None:
-    (r,) = _validador(indice, BuscaFalsa(["CPC:art1", "CC:art6"])).validate_text(
+def test_rn405_search_stays_in_the_same_statute(index: BaseIndex) -> None:
+    (r,) = _validator(index, FakeSearch(["CPC:art1", "CC:art6"])).validate_text(
         "O art. 99 do CC diz algo."
     )
     assert r.candidates == ("CC:art6", "CC:art9", "CC:art8")
 
 
-def test_rn405_candidato_da_busca_nunca_vira_correcao(indice: BaseIndex) -> None:
-    (r,) = _validador(indice, BuscaFalsa(["CC:art1"])).validate_text("O art. 99 do CC diz algo.")
+def test_rn405_search_candidate_never_becomes_correction(index: BaseIndex) -> None:
+    (r,) = _validator(index, FakeSearch(["CC:art1"])).validate_text("O art. 99 do CC diz algo.")
     assert (r.state, r.correction) == (C.DIVERGENTE, None)
     assert r.candidates[0] == "CC:art1"
 
 
-def test_rn405_busca_que_falha_so_tira_os_candidatos_dela(
-    indice: BaseIndex, caplog: pytest.LogCaptureFixture
+def test_rn405_failing_search_only_drops_its_candidates(
+    index: BaseIndex, caplog: pytest.LogCaptureFixture
 ) -> None:
-    texto = "O art. 99 do CC diz algo sigiloso."
+    text = "O art. 99 do CC diz algo sigiloso."
     with caplog.at_level(logging.WARNING):
-        (r,) = _validador(indice, BuscaFalsa([], erro=True)).validate_text(texto)
+        (r,) = _validator(index, FakeSearch([], error=True)).validate_text(text)
     assert (r.state, r.candidates) == (C.DIVERGENTE, ("CC:art9", "CC:art8"))
     assert "sigiloso" not in caplog.text  # RN-701
 
 
-def test_rn405_busca_nao_roda_fora_de_divergente(indice: BaseIndex) -> None:
-    busca = BuscaFalsa(["CC:art6"])
-    (r,) = _validador(indice, busca).validate_text("O art. 1º do CC diz algo.")
-    assert r.state is C.CONFERIDA and busca.pedidos == []
+def test_rn405_search_does_not_run_outside_divergente(index: BaseIndex) -> None:
+    search = FakeSearch(["CC:art6"])
+    (r,) = _validator(index, search).validate_text("O art. 1º do CC diz algo.")
+    assert r.state is C.CONFERIDA and search.requests == []
 
 
-def test_rn201_validar_texto_usa_o_extrator_llm(indice: BaseIndex) -> None:
-    texto = "Conforme o primeiro artigo do CC, vale a regra."
-    trecho = "primeiro artigo do CC"
-    llm = ExtratorFalso([LLMCitation(trecho, "CC", "art. 1", None)])
-    v = _validador(indice, None)
-    assert [r.state for r in v.validate_text(texto)] == [C.REFERENCIA_GENERICA]
-    (r,) = v.validate_text(texto, llm_extractor=llm)
-    assert llm.trechos == [texto]
+def test_rn201_validate_text_uses_the_llm_extractor(index: BaseIndex) -> None:
+    text = "Conforme o primeiro artigo do CC, vale a regra."
+    span = "primeiro artigo do CC"
+    llm = FakeExtractorLLM([LLMCitation(span, "CC", "art. 1", None)])
+    v = _validator(index, None)
+    assert [r.state for r in v.validate_text(text)] == [C.REFERENCIA_GENERICA]
+    (r,) = v.validate_text(text, llm_extractor=llm)
+    assert llm.spans == [text]
     assert r.citation.extraction_method is ExtractionMethod.LLM
     assert (r.state, r.provision_id) == (C.CONFERIDA, "CC:art1")
-    assert v.check_text(texto, llm_extractor=llm).results[0].state is C.CONFERIDA
+    assert v.check_text(text, llm_extractor=llm).results[0].state is C.CONFERIDA
 
 
-# --- Citação extraída por LLM nunca vira CORRIGIDA (decisão do usuário, etapa 7; RN-503) ------
+# --- A citation extracted by the LLM never becomes CORRIGIDA (user decision, stage 7; RN-503) --
 
 
-def test_rn503_citacao_do_llm_que_seria_corrigida_vira_divergente(indice: BaseIndex) -> None:
+def test_rn503_llm_citation_that_would_be_corrected_becomes_divergente(index: BaseIndex) -> None:
     from tests.test_validator import F_ART2
 
-    texto = f"Conforme o primeiro artigo do CC, “{F_ART2}”."
-    llm = ExtratorFalso([LLMCitation("primeiro artigo do CC", "CC", "art. 1", F_ART2)])
-    v = _validador(indice, None).check_text(texto, llm_extractor=llm)
+    text = f"Conforme o primeiro artigo do CC, “{F_ART2}”."
+    llm = FakeExtractorLLM([LLMCitation("primeiro artigo do CC", "CC", "art. 1", F_ART2)])
+    v = _validator(index, None).check_text(text, llm_extractor=llm)
     (r,) = v.results
     assert (r.state, r.correction, r.provision_id) == (C.DIVERGENTE, None, None)
     assert r.errors == (ErrorType.T3,) and r.candidates == ("CC:art2",)
     assert "LLM" in r.explanation and len(r.explanation) <= 200
     assert r.explanation == explain(Reason.LLM_CORRECTION, new=write_id("CC:art2"))
-    assert v.corrected_text == texto
+    assert v.corrected_text == text
 
 
-def test_rn503_t5_do_llm_tambem_nao_corrige(indice: BaseIndex) -> None:
+def test_rn503_llm_t5_does_not_correct_either(index: BaseIndex) -> None:
     from tests.test_validator import F_ART1
 
-    palavras = F_ART1.split()
-    alterado = " ".join(palavras[:5] + palavras[6:])
-    texto = f"Conforme o primeiro artigo do CC, “{alterado}”."
-    llm = ExtratorFalso([LLMCitation("primeiro artigo do CC", "CC", "art. 1", alterado)])
-    (r,) = _validador(indice, None).validate_text(texto, llm_extractor=llm)
+    words = F_ART1.split()
+    changed_tree = " ".join(words[:5] + words[6:])
+    text = f"Conforme o primeiro artigo do CC, “{changed_tree}”."
+    llm = FakeExtractorLLM([LLMCitation("primeiro artigo do CC", "CC", "art. 1", changed_tree)])
+    (r,) = _validator(index, None).validate_text(text, llm_extractor=llm)
     assert (r.state, r.correction) == (C.DIVERGENTE, None)
     assert ErrorType.T5 in r.errors and r.candidates == ("CC:art1",)
 
 
-def test_rn503_a_mesma_citacao_por_regra_continua_corrigida(indice: BaseIndex) -> None:
+def test_rn503_the_same_citation_by_rule_stays_corrigida(index: BaseIndex) -> None:
     from tests.test_validator import F_ART2
 
-    (r,) = _validador(indice, None).validate_text(f"Conforme o art. 1º do CC, “{F_ART2}”.")
+    (r,) = _validator(index, None).validate_text(f"Conforme o art. 1º do CC, “{F_ART2}”.")
     assert r.state is C.CORRIGIDA

@@ -1,11 +1,11 @@
-"""RN-110: dicionário fechado de apelidos."""
+"""RN-110: closed dictionary of aliases."""
 
 import pytest
 
 from ipsis.base.aliases import ALIASES, normalize_name, resolve_alias
 
-# Tabela da RN-110 (v1.1), transcrita da especificação. São nomes de diplomas, não texto de lei.
-TABELA_RN110 = {
+# RN-110 table (v1.1), transcribed from the specification. These are statute names, not law text.
+RN110_TABLE = {
     "CF": [
         "CF", "CF/88", "CRFB", "CRFB/88", "Constituição", "Constituição Federal",
         "Constituição Federal de 1988", "Carta Magna",
@@ -37,32 +37,32 @@ TABELA_RN110 = {
 
 
 @pytest.mark.parametrize(
-    ("expressao", "esperado"),
-    [(e, d) for d, exprs in TABELA_RN110.items() for e in exprs],
+    ("expression", "expected"),
+    [(e, d) for d, exprs in RN110_TABLE.items() for e in exprs],
 )
-def test_rn110_toda_expressao_da_tabela_resolve(expressao: str, esperado: str) -> None:
-    assert resolve_alias(expressao) == esperado
+def test_rn110_every_table_expression_resolves(expression: str, expected: str) -> None:
+    assert resolve_alias(expression) == expected
 
 
-def test_rn110_dicionario_e_exatamente_a_tabela() -> None:
-    esperado = {normalize_name(e): d for d, exprs in TABELA_RN110.items() for e in exprs}
-    assert esperado == ALIASES
+def test_rn110_dictionary_is_exactly_the_table() -> None:
+    expected = {normalize_name(e): d for d, exprs in RN110_TABLE.items() for e in exprs}
+    assert expected == ALIASES
 
 
-def test_rn110_resolve_apelido_ignorando_caixa_acento_espacos() -> None:
+def test_rn110_resolves_alias_ignoring_case_accents_spaces() -> None:
     assert resolve_alias("codigo   de processo CIVIL") == "CPC"
     assert resolve_alias("  constituicao federal ") == "CF"
     assert resolve_alias("cf/88") == "CF"
 
 
-def test_rn110_antigo_e_ano_antigo_resolvem_para_revogado() -> None:
+def test_rn110_old_and_old_year_resolve_to_repealed() -> None:
     assert resolve_alias("Código Civil") == "CC"
     assert resolve_alias("antigo Código Civil") == "CC_1916"
     assert resolve_alias("Código de Processo Civil") == "CPC"
     assert resolve_alias("Código de Processo Civil de 1973") == "CPC_1973"
 
 
-def test_rn110_apelido_fora_do_dicionario_nao_resolve() -> None:
+def test_rn110_alias_outside_the_dictionary_does_not_resolve() -> None:
     assert resolve_alias("Lei de Licitações") is None
     assert resolve_alias("Estatuto do Idoso") is None
     assert resolve_alias("") is None
