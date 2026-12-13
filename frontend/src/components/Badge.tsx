@@ -1,17 +1,17 @@
-import type { Estado } from "../api";
+import type { State } from "../api";
 import { VISUAL } from "../states";
 
 // RN-601: icon and label always next to the color.
-export function Selo({ estado }: { estado: Estado | "CONFERINDO" }) {
-  const v = VISUAL[estado];
+export function Badge({ state }: { state: State | "CONFERINDO" }) {
+  const v = VISUAL[state];
   return (
-    <span className={`selo selo-${v.classe}`} data-estado={estado}>
-      {v.icone && (
-        <span className="selo-icone" aria-hidden="true">
-          {v.icone}
+    <span className={`badge badge-${v.className}`} data-state={state}>
+      {v.icon && (
+        <span className="badge-icon" aria-hidden="true">
+          {v.icon}
         </span>
       )}
-      <span className="selo-rotulo">{v.rotulo}</span>
+      <span className="badge-label">{v.label}</span>
     </span>
   );
 }

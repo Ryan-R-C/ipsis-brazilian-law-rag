@@ -1,27 +1,28 @@
+import "@testing-library/jest-dom/vitest";
 import { describe, expect, it } from "vitest";
-import type { Citacao } from "../api";
-import { contarCaracteres, paraUtf16 } from "../marks";
+import type { Citation } from "../api";
+import { countCharacters, toUtf16 } from "../marks";
 
-// Achado da revisão da etapa 6: posições em code points (backend) contra UTF-16 (JS).
-describe("posições da API", () => {
-  const texto = "📌 Veja o art. 1 do XX “frase” 📌 fim";
-  const cp = [...texto];
-  const ini = cp.join("").indexOf("art.") - 1; // um emoji (2 unidades UTF-16) antes
-  const trecho = "art. 1 do XX";
+// Stage 6 review finding: positions in code points (backend) against UTF-16 (JS).
+describe("API positions", () => {
+  const text = "📌 Veja o art. 1 do XX “frase” 📌 fim";
+  const cp = [...text];
+  const start = cp.join("").indexOf("art.") - 1; // one emoji (2 UTF-16 units) before
+  const span = "art. 1 do XX";
   const c = {
-    inicio: ini,
-    fim: ini + trecho.length,
+    inicio: start,
+    fim: start + span.length,
     correcao: { original: "frase", novo: "outra", motivo: "T5", dispositivo_id: "XX:art1", inicio: cp.indexOf("“") + 1, fim: cp.indexOf("”") },
-  } as unknown as Citacao;
+  } as unknown as Citation;
 
-  it("rn505: converte as posições para UTF-16", () => {
-    const [u] = paraUtf16(texto, [c]);
-    expect(texto.slice(u.inicio, u.fim)).toBe(trecho);
-    expect(texto.slice(u.correcao!.inicio, u.correcao!.fim)).toBe("frase");
+  it("rn505: converts the positions to UTF-16", () => {
+    const [u] = toUtf16(text, [c]);
+    expect(text.slice(u.inicio, u.fim)).toBe(span);
+    expect(text.slice(u.correcao!.inicio, u.correcao!.fim)).toBe("frase");
   });
 
-  it("rn704: conta caracteres como o backend", () => {
-    expect(contarCaracteres("📌ab")).toBe(3);
+  it("rn704: counts characters like the backend", () => {
+    expect(countCharacters("📌ab")).toBe(3);
     expect("📌ab".length).toBe(4);
   });
 });

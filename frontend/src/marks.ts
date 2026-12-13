@@ -1,13 +1,13 @@
-import type { Citacao, Estado } from "./api";
+import type { Citation, State } from "./api";
 
-export interface Marca {
+export interface Mark {
   start: number;
   end: number;
   indices: number[]; // citations that share the span (list items)
   kind: "citation" | "quoted_text";
 }
 
-const SEVERITY: Record<Estado, number> = {
+const SEVERITY: Record<State, number> = {
   DIVERGENTE: 4,
   CORRIGIDA: 3,
   FORA_DA_BASE: 2,
@@ -16,17 +16,17 @@ const SEVERITY: Record<Estado, number> = {
 };
 
 /** State shown on a span with several items: the one that needs the most attention. */
-export function estadoDoGrupo(citacoes: Citacao[], indices: number[]): Estado {
+export function groupState(citations: Citation[], indices: number[]): State {
   return indices
-    .map((i) => citacoes[i].estado)
+    .map((i) => citations[i].estado)
     .reduce((a, b) => (SEVERITY[b] > SEVERITY[a] ? b : a));
 }
 
 /** Spans to mark in the text, in order and without overlap. The T5 correction marks the quoted
  * text, apart from the citation's span. */
-export function marcas(citacoes: Citacao[]): Marca[] {
-  const byKey = new Map<string, Marca>();
-  citacoes.forEach((c, i) => {
+export function marks(citations: Citation[]): Mark[] {
+  const byKey = new Map<string, Mark>();
+  citations.forEach((c, i) => {
     const key = `${c.inicio}:${c.fim}`;
     const m = byKey.get(key) ?? { start: c.inicio, end: c.fim, indices: [], kind: "citation" };
     m.indices.push(i);
@@ -37,7 +37,7 @@ export function marcas(citacoes: Citacao[]): Marca[] {
     }
   });
   const sorted = [...byKey.values()].sort((a, b) => a.start - b.start || b.end - a.end);
-  const out: Marca[] = [];
+  const out: Mark[] = [];
   let end = 0;
   for (const m of sorted) {
     if (m.start < end) continue; // overlapping: the citation stays in the list below the text
@@ -48,24 +48,24 @@ export function marcas(citacoes: Citacao[]): Marca[] {
 }
 
 /** How many characters the backend counts (code points, like Python's `len()`). */
-export function contarCaracteres(texto: string): number {
+export function countCharacters(text: string): number {
   let n = 0;
-  for (const _ of texto) n++;
+  for (const _ of text) n++;
   return n;
 }
 
 /** API positions are in code points; `String.slice` uses UTF-16 units. Without this conversion,
  * an emoji before a citation would shift the marks. */
-export function paraUtf16(texto: string, citacoes: Citacao[]): Citacao[] {
+export function toUtf16(text: string, citations: Citation[]): Citation[] {
   const map: number[] = [];
   let u = 0;
-  for (const ch of texto) {
+  for (const ch of text) {
     map.push(u);
     u += ch.length;
   }
   map.push(u);
   const convert = (p: number) => map[Math.min(p, map.length - 1)];
-  return citacoes.map((c) => ({
+  return citations.map((c) => ({
     ...c,
     inicio: convert(c.inicio),
     fim: convert(c.fim),

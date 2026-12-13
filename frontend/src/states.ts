@@ -1,16 +1,17 @@
-import type { Estado } from "./api";
+import type { State } from "./api";
 
-// RN-601: color, icon and label; the color never shows alone.
-export const VISUAL: Record<Estado | "CONFERINDO", { rotulo: string; icone: string; classe: string }> = {
-  CONFERIDA: { rotulo: "Conferida", icone: "✓", classe: "conferida" },
-  CORRIGIDA: { rotulo: "Corrigida", icone: "✎", classe: "corrigida" },
-  DIVERGENTE: { rotulo: "Divergente", icone: "!", classe: "divergente" },
-  FORA_DA_BASE: { rotulo: "Fora da base", icone: "○", classe: "fora" },
-  REFERENCIA_GENERICA: { rotulo: "Referência genérica", icone: "", classe: "generica" },
-  CONFERINDO: { rotulo: "Conferindo…", icone: "…", classe: "conferindo" },
+// RN-601: color, icon and label; the color never shows alone. The class suffixes follow the RN
+// state names.
+export const VISUAL: Record<State | "CONFERINDO", { label: string; icon: string; className: string }> = {
+  CONFERIDA: { label: "Conferida", icon: "✓", className: "conferida" },
+  CORRIGIDA: { label: "Corrigida", icon: "✎", className: "corrigida" },
+  DIVERGENTE: { label: "Divergente", icon: "!", className: "divergente" },
+  FORA_DA_BASE: { label: "Fora da base", icon: "○", className: "fora" },
+  REFERENCIA_GENERICA: { label: "Referência genérica", icon: "", className: "generica" },
+  CONFERINDO: { label: "Conferindo…", icon: "…", className: "conferindo" },
 };
 
-export const ORDEM: Estado[] = [
+export const STATE_ORDER: State[] = [
   "CONFERIDA",
   "CORRIGIDA",
   "DIVERGENTE",

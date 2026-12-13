@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { VISUAL } from "../states";
-import { TEXTOS } from "../texts";
+import { TEXTS } from "../texts";
 
 // RN-606: while the answer streams in, the citations already recognized show as "Conferindo…".
 // Positions come in code points (Python); here they become UTF-16 units.
-export function TextoConferindo({ text, spans }: { text: string; spans: [number, number][] }) {
+export function CheckingText({ text, spans }: { text: string; spans: [number, number][] }) {
   const map: number[] = [];
   let u = 0;
   for (const ch of text) {
@@ -20,9 +20,9 @@ export function TextoConferindo({ text, spans }: { text: string; spans: [number,
     if (a < pos) continue;
     if (a > pos) parts.push(text.slice(pos, a));
     parts.push(
-      <span key={a} className={`marca marca-${v.classe}`} data-estado="CONFERINDO">
-        <span className="marca-selo">
-          <span aria-hidden="true">{v.icone}</span> {v.rotulo}
+      <span key={a} className={`mark mark-${v.className}`} data-state="CONFERINDO">
+        <span className="mark-badge">
+          <span aria-hidden="true">{v.icon}</span> {v.label}
         </span>{" "}
         {text.slice(a, b)}
       </span>,
@@ -31,7 +31,7 @@ export function TextoConferindo({ text, spans }: { text: string; spans: [number,
   }
   if (pos < text.length) parts.push(text.slice(pos));
   return (
-    <div className="texto-marcado" aria-label={TEXTOS.textoMarcado} aria-busy="true">
+    <div className="marked-text" aria-label={TEXTS.markedText} aria-busy="true">
       {parts}
     </div>
   );

@@ -1,16 +1,16 @@
-import type { RespostaVerificar } from "../api";
-import { ORDEM } from "../states";
-import { TEXTOS } from "../texts";
-import { Selo } from "./Badge";
+import type { VerifyResponse } from "../api";
+import { STATE_ORDER } from "../states";
+import { TEXTS } from "../texts";
+import { Badge } from "./Badge";
 
 // RN-607: count of citations by state, at the top of the result.
-export function Resumo({ resumo }: { resumo: RespostaVerificar["resumo"] }) {
+export function Summary({ summary }: { summary: VerifyResponse["resumo"] }) {
   return (
-    <section aria-label={TEXTOS.resumo} className="resumo">
+    <section aria-label={TEXTS.summary} className="summary">
       <ul>
-        {ORDEM.map((estado) => (
-          <li key={estado} data-testid={`resumo-${estado}`}>
-            <Selo estado={estado} /> <strong>{resumo[estado] ?? 0}</strong>
+        {STATE_ORDER.map((state) => (
+          <li key={state} data-testid={`summary-${state}`}>
+            <Badge state={state} /> <strong>{summary[state] ?? 0}</strong>
           </li>
         ))}
       </ul>

@@ -1,14 +1,14 @@
-// Respostas falsas da API com frases inventadas (sem texto de lei, RN-806).
-import type { Citacao, DispositivoDetalhe, RespostaBase, RespostaVerificar } from "../api";
+// Fake API responses with made-up sentences (no law text, RN-806).
+import type { BaseResponse, Citation, ProvisionDetail, VerifyResponse } from "../api";
 
-export const AVISO_RESULTADOS =
+export const RESULTS_NOTICE =
   "Conferida significa que o dispositivo existe, está vigente na data da base e, quando há trecho entre aspas, que ele confere com o texto oficial. Não significa que o argumento esteja correto. A responsabilidade pela peça é de quem a assina.";
 
-export const BASE: RespostaBase = {
+export const BASE: BaseResponse = {
   data_base: "2026-11-30",
   diplomas: [{ id: "XX", nome: "Diploma X", url: "https://fonte.example/x", data_coleta: "2026-11-30" }],
   estados: [],
-  aviso_resultados: AVISO_RESULTADOS,
+  aviso_resultados: RESULTS_NOTICE,
   aviso_privacidade: "Não cole dados pessoais de clientes. O texto pode ser enviado ao provedor de LLM Provedor.",
   limite_caracteres: 60,
   perguntar_disponivel: false,
@@ -16,24 +16,24 @@ export const BASE: RespostaBase = {
   aviso_llm: "O modo Perguntar está desligado: aviso sintético.",
 };
 
-const disp = (id: string, escrito: string, texto: string): DispositivoDetalhe => ({
+const provision = (id: string, written: string, text: string): ProvisionDetail => ({
   id,
-  escrito,
+  escrito: written,
   diploma: "Diploma X",
   status: "VIGENTE",
   url_fonte: "https://fonte.example/x",
-  linhas: [{ id, rotulo: "Art. 2º", texto, nivel: 0 }],
+  linhas: [{ id, rotulo: "Art. 2º", texto: text, nivel: 0 }],
   linhas_omitidas: 0,
 });
 
 // "A art. 1 do XX “o gato azul”. B art. 9 do XX. C o XX. D art. 3 do XX “a raposa”."
-export const TEXTO = "A art. 1 do XX “o gato azul”. B art. 9 do XX. C o XX. D art. 3 do XX “a raposa”.";
-const pos = (s: string) => TEXTO.indexOf(s);
+export const TEXT = "A art. 1 do XX “o gato azul”. B art. 9 do XX. C o XX. D art. 3 do XX “a raposa”.";
+const pos = (s: string) => TEXT.indexOf(s);
 
-const base = (trecho: string, extra: Partial<Citacao>): Citacao => ({
-  inicio: pos(trecho),
-  fim: pos(trecho) + trecho.length,
-  trecho,
+const citation = (span: string, extra: Partial<Citation>): Citation => ({
+  inicio: pos(span),
+  fim: pos(span) + span.length,
+  trecho: span,
   metodo_extracao: "REGRA",
   estado: "CONFERIDA",
   rotulo: "",
@@ -46,16 +46,16 @@ const base = (trecho: string, extra: Partial<Citacao>): Citacao => ({
   ...extra,
 });
 
-export const RESULTADO: RespostaVerificar = {
+export const RESULT: VerifyResponse = {
   data_base: "2026-11-30",
   resumo: { CONFERIDA: 0, CORRIGIDA: 2, DIVERGENTE: 1, FORA_DA_BASE: 0, REFERENCIA_GENERICA: 1 },
   texto_corrigido: "texto corrigido sintético",
   citacoes: [
-    base("art. 1 do XX", {
+    citation("art. 1 do XX", {
       estado: "CORRIGIDA",
       erros: [{ codigo: "T3", nome: "Número trocado" }],
       explicacao: "Pelo texto citado, o dispositivo é o art. 2 do XX.",
-      dispositivo: disp("XX:art2", "art. 2º do XX", "o gato azul pula o muro"),
+      dispositivo: provision("XX:art2", "art. 2º do XX", "o gato azul pula o muro"),
       correcao: {
         original: "art. 1 do XX",
         novo: "art. 2º do XX",
@@ -65,16 +65,16 @@ export const RESULTADO: RespostaVerificar = {
         fim: pos("art. 1 do XX") + "art. 1 do XX".length,
       },
     }),
-    base("art. 9 do XX", {
+    citation("art. 9 do XX", {
       estado: "DIVERGENTE",
       erros: [{ codigo: "T2", nome: "Dispositivo inexistente" }],
-      candidatos: [disp("XX:art8", "art. 8º do XX", "a coruja parda observa a lua")],
+      candidatos: [provision("XX:art8", "art. 8º do XX", "a coruja parda observa a lua")],
     }),
-    base("XX", { inicio: pos("o XX") + 2, fim: pos("o XX") + 4, estado: "REFERENCIA_GENERICA" }),
-    base("art. 3 do XX", {
+    citation("XX", { inicio: pos("o XX") + 2, fim: pos("o XX") + 4, estado: "REFERENCIA_GENERICA" }),
+    citation("art. 3 do XX", {
       estado: "CORRIGIDA",
       erros: [{ codigo: "T5", nome: "Texto citado divergente" }],
-      dispositivo: disp("XX:art3", "art. 3º do XX", "a raposa vermelha"),
+      dispositivo: provision("XX:art3", "art. 3º do XX", "a raposa vermelha"),
       correcao: {
         original: "a raposa",
         novo: "a raposa vermelha",

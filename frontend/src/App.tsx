@@ -1,21 +1,21 @@
 import { useEffect, useState } from "react";
-import { obterBase, type RespostaBase } from "./api";
-import { Perguntar } from "./components/Ask";
-import { VerificarTexto } from "./components/VerifyText";
-import { formatarData, TEXTOS } from "./texts";
+import { fetchBase, type BaseResponse } from "./api";
+import { Ask } from "./components/Ask";
+import { VerifyText } from "./components/VerifyText";
+import { formatDate, TEXTS } from "./texts";
 
-type Tab = "perguntar" | "verificar";
+type Tab = "ask" | "verify";
 
 export function App() {
-  const [base, setBase] = useState<RespostaBase | null>(null);
+  const [base, setBase] = useState<BaseResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("verificar");
+  const [tab, setTab] = useState<Tab>("verify");
 
   useEffect(() => {
-    obterBase()
+    fetchBase()
       .then((b) => {
         setBase(b);
-        if (b.perguntar_disponivel) setTab("perguntar");
+        if (b.perguntar_disponivel) setTab("ask");
       })
       .catch((e: Error) => setError(e.message));
   }, []);
@@ -23,37 +23,37 @@ export function App() {
   const askEnabled = base?.perguntar_disponivel ?? false;
 
   return (
-    <div className="pagina">
-      <header className="topo">
+    <div className="page">
+      <header className="top">
         <h1>
-          {TEXTOS.titulo} <small>{TEXTOS.lema}</small>
+          {TEXTS.title} <small>{TEXTS.motto}</small>
         </h1>
         {/* RN-603: the base date is always visible. */}
-        <p className="data-base" data-testid="data-base">
-          {TEXTOS.dataBase}: <strong>{formatarData(base?.data_base ?? null)}</strong>
+        <p className="base-date" data-testid="base-date">
+          {TEXTS.baseDate}: <strong>{formatDate(base?.data_base ?? null)}</strong>
         </p>
       </header>
-      <nav className="abas" role="tablist">
+      <nav className="tabs" role="tablist">
         <button
           type="button"
           role="tab"
-          aria-selected={tab === "perguntar"}
+          aria-selected={tab === "ask"}
           disabled={!askEnabled}
-          onClick={() => setTab("perguntar")}
+          onClick={() => setTab("ask")}
         >
-          {TEXTOS.abaPerguntar}
-          {base && !askEnabled && <small> ({TEXTOS.indisponivel})</small>}
+          {TEXTS.askTab}
+          {base && !askEnabled && <small> ({TEXTS.unavailable})</small>}
         </button>
-        <button type="button" role="tab" aria-selected={tab === "verificar"} onClick={() => setTab("verificar")}>
-          {TEXTOS.abaVerificar}
+        <button type="button" role="tab" aria-selected={tab === "verify"} onClick={() => setTab("verify")}>
+          {TEXTS.verifyTab}
         </button>
       </nav>
       {/* RN-706: with the cap reached, the message explains what keeps working. */}
-      {base?.aviso_llm && <p className="aviso-llm" role="note">{base.aviso_llm}</p>}
+      {base?.aviso_llm && <p className="llm-notice" role="note">{base.aviso_llm}</p>}
       <main role="tabpanel">
-        {error && <p role="alert" className="erro">{error}</p>}
-        {base && tab === "perguntar" && <Perguntar base={base} />}
-        {base && tab === "verificar" && <VerificarTexto base={base} />}
+        {error && <p role="alert" className="error">{error}</p>}
+        {base && tab === "ask" && <Ask base={base} />}
+        {base && tab === "verify" && <VerifyText base={base} />}
       </main>
     </div>
   );
