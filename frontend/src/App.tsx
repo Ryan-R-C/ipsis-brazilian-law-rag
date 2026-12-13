@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { obterBase, type RespostaBase } from "./api";
-import { Perguntar } from "./componentes/Perguntar";
-import { VerificarTexto } from "./componentes/VerificarTexto";
-import { formatarData, TEXTOS } from "./textos";
+import { Perguntar } from "./components/Ask";
+import { VerificarTexto } from "./components/VerifyText";
+import { formatarData, TEXTOS } from "./texts";
 
 type Tab = "perguntar" | "verificar";
 

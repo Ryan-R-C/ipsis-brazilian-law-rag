@@ -3,8 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { lerSse, type RespostaVerificar } from "../api";
-import { TEXTOS } from "../textos";
-import { BASE, RESULTADO } from "./dados";
+import { TEXTOS } from "../texts";
+import { BASE, RESULTADO } from "./fixtures";
 
 // Respostas sintéticas (sem texto de lei, RN-806).
 const V1 = "Pelo art. 9 do XX, vale a regra.";

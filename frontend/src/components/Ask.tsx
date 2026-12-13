@@ -1,12 +1,12 @@
 import { useCallback, useReducer, type FormEvent } from "react";
 import type { RespostaBase } from "../api";
-import { apagarHistorico, guardarNoHistorico, lerHistorico, type ItemHistorico } from "../historico";
+import { apagarHistorico, guardarNoHistorico, lerHistorico, type ItemHistorico } from "../history";
 import { useAskStream, type FinishedAnswer } from "../hooks/useAskStream";
-import { contarCaracteres } from "../marcas";
-import { TEXTOS } from "../textos";
-import { PainelResultado } from "./PainelResultado";
-import { Selo } from "./Selo";
-import { TextoConferindo } from "./TextoConferindo";
+import { contarCaracteres } from "../marks";
+import { TEXTOS } from "../texts";
+import { PainelResultado } from "./ResultPanel";
+import { Selo } from "./Badge";
+import { TextoConferindo } from "./CheckingText";
 
 // The form and the browser history (RN-705); the stream itself lives in `useAskStream`.
 interface FormState {

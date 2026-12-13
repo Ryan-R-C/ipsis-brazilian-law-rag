@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { Citacao } from "../api";
-import { VISUAL } from "../estados";
-import { estadoDoGrupo, marcas, paraUtf16 } from "../marcas";
-import { TEXTOS } from "../textos";
+import { VISUAL } from "../states";
+import { estadoDoGrupo, marcas, paraUtf16 } from "../marks";
+import { TEXTOS } from "../texts";
 
 interface Props {
   text: string;

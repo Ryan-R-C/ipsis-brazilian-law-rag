@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Citacao } from "../api";
-import { contarCaracteres, paraUtf16 } from "../marcas";
+import { contarCaracteres, paraUtf16 } from "../marks";
 
 // Achado da revisão da etapa 6: posições em code points (backend) contra UTF-16 (JS).
 describe("posições da API", () => {

@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { verificar, type RespostaBase, type RespostaVerificar } from "../api";
-import { contarCaracteres } from "../marcas";
-import { TEXTOS } from "../textos";
-import { PainelResultado } from "./PainelResultado";
-import { Selo } from "./Selo";
+import { contarCaracteres } from "../marks";
+import { TEXTOS } from "../texts";
+import { PainelResultado } from "./ResultPanel";
+import { Selo } from "./Badge";
 
 // RN-505: no regeneration; the text only changes in the marked corrections. The user's text stays
 // only in the page's memory, out of the history (RN-701, RN-705).

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { VISUAL } from "../estados";
-import { TEXTOS } from "../textos";
+import { VISUAL } from "../states";
+import { TEXTOS } from "../texts";
 
 // RN-606: while the answer streams in, the citations already recognized show as "Conferindo…".
 // Positions come in code points (Python); here they become UTF-16 units.

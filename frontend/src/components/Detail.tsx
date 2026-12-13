@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { reportar, type Acao, type Citacao, type DispositivoDetalhe } from "../api";
-import { formatarData, TEXTOS } from "../textos";
-import { Selo } from "./Selo";
-import { Troca } from "./TextoMarcado";
+import { formatarData, TEXTOS } from "../texts";
+import { Selo } from "./Badge";
+import { Troca } from "./MarkedText";
 
 function OfficialText({ d }: { d: DispositivoDetalhe }) {
   return (

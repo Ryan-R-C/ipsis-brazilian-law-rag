@@ -1,5 +1,5 @@
 import type { Estado } from "../api";
-import { VISUAL } from "../estados";
+import { VISUAL } from "../states";
 
 // RN-601: icon and label always next to the color.
 export function Selo({ estado }: { estado: Estado | "CONFERINDO" }) {

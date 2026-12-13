@@ -1,6 +1,6 @@
 import { useCallback, useReducer } from "react";
 import { perguntar, type EventoPerguntar, type RespostaVerificar } from "../api";
-import { TEXTOS } from "../textos";
+import { TEXTOS } from "../texts";
 
 /** One version of the answer as it streams in (RN-504: the server may regenerate it). */
 export interface AnswerVersion {

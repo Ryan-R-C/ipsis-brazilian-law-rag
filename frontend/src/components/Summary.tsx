@@ -1,7 +1,7 @@
 import type { RespostaVerificar } from "../api";
-import { ORDEM } from "../estados";
-import { TEXTOS } from "../textos";
-import { Selo } from "./Selo";
+import { ORDEM } from "../states";
+import { TEXTOS } from "../texts";
+import { Selo } from "./Badge";
 
 // RN-607: count of citations by state, at the top of the result.
 export function Resumo({ resumo }: { resumo: RespostaVerificar["resumo"] }) {

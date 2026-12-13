@@ -1,10 +1,10 @@
 import { useState } from "react";
 import type { RespostaBase, RespostaVerificar } from "../api";
-import { TEXTOS } from "../textos";
-import { Detalhe } from "./Detalhe";
-import { Resumo } from "./Resumo";
-import { Selo } from "./Selo";
-import { TextoMarcado } from "./TextoMarcado";
+import { TEXTOS } from "../texts";
+import { Detalhe } from "./Detail";
+import { Resumo } from "./Summary";
+import { Selo } from "./Badge";
+import { TextoMarcado } from "./MarkedText";
 
 interface Props {
   base: RespostaBase;

@@ -2,9 +2,9 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { TEXTOS } from "../textos";
-import { VISUAL } from "../estados";
-import { AVISO_RESULTADOS, BASE, RESULTADO, TEXTO } from "./dados";
+import { TEXTOS } from "../texts";
+import { VISUAL } from "../states";
+import { AVISO_RESULTADOS, BASE, RESULTADO, TEXTO } from "./fixtures";
 
 const PROIBIDOS = ["garantido", "100%", "validado juridicamente", "sem erros"];
 

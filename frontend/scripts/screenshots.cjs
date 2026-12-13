@@ -2,7 +2,7 @@
 // port 8000 (see docs/memoria/etapa-9.md). The sample text comes from the evaluation set, which
 // is generated from the base, so no law text is typed here (RN-806).
 //
-//   node scripts/capturas.cjs [output dir]
+//   node scripts/screenshots.cjs [output dir]
 const fs = require("fs");
 const path = require("path");
 const { chromium } = require("playwright");
