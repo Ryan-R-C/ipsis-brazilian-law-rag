@@ -2,7 +2,7 @@
 // port 8000 (see docs/memoria/etapa-9.md). The sample text comes from the evaluation set, which
 // is generated from the base, so no law text is typed here (RN-806).
 //
-//   node scripts/capturas.cjs [output dir]
+//   node scripts/screenshots.cjs [output dir]
 const fs = require("fs");
 const path = require("path");
 const { chromium } = require("playwright");
@@ -25,10 +25,10 @@ function sampleText() {
 }
 
 async function detail(page, index, file) {
-  await page.locator("ol.lista-citacoes button").nth(index).click();
-  await page.waitForSelector("article.detalhe");
+  await page.locator("ol.citation-list button").nth(index).click();
+  await page.waitForSelector("article.detail");
   await page.waitForTimeout(300);
-  await page.locator("article.detalhe").screenshot({ path: file });
+  await page.locator("article.detail").screenshot({ path: file });
 }
 
 (async () => {
@@ -42,9 +42,9 @@ async function detail(page, index, file) {
   await page.goto(URL);
   await page.fill("textarea", sampleText());
   await page.click("button[type=submit]");
-  await page.waitForSelector("section.resultado ol.lista-citacoes");
+  await page.waitForSelector("section.result ol.citation-list");
   await page.waitForTimeout(500);
-  await page.locator("section.resultado").screenshot({ path: path.join(out, "verificar-resultado.png") });
+  await page.locator("section.result").screenshot({ path: path.join(out, "verificar-resultado.png") });
   await detail(page, 1, path.join(out, "verificar-corrigida.png"));
   await detail(page, 2, path.join(out, "verificar-divergente.png"));
   await page.evaluate(() => window.scrollTo(0, 0));

@@ -1,20 +1,20 @@
 import { useState } from "react";
-import type { RespostaBase, RespostaVerificar } from "../api";
-import { TEXTOS } from "../textos";
-import { Detalhe } from "./Detalhe";
-import { Resumo } from "./Resumo";
-import { Selo } from "./Selo";
-import { TextoMarcado } from "./TextoMarcado";
+import type { BaseResponse, VerifyResponse } from "../api";
+import { TEXTS } from "../texts";
+import { Badge } from "./Badge";
+import { Detail } from "./Detail";
+import { MarkedText } from "./MarkedText";
+import { Summary } from "./Summary";
 
 interface Props {
-  base: RespostaBase;
+  base: BaseResponse;
   text: string; // the text the citation positions refer to
-  result: RespostaVerificar;
+  result: VerifyResponse;
 }
 
 // Validation result, the same in both tabs: summary (RN-607), notice (RN-604), marked text
 // (RN-601, RN-502), list of citations and detail (RN-602).
-export function PainelResultado({ base, text, result }: Props) {
+export function ResultPanel({ base, text, result }: Props) {
   const [selected, setSelected] = useState<number | null>(() =>
     result.citacoes.findIndex((c) => c.estado !== "REFERENCIA_GENERICA"),
   );
@@ -28,18 +28,18 @@ export function PainelResultado({ base, text, result }: Props) {
   };
 
   return (
-    <section className="resultado">
-      <Resumo resumo={result.resumo} />
-      <p className="aviso-resultados">{base.aviso_resultados}</p>
+    <section className="result">
+      <Summary summary={result.resumo} />
+      <p className="results-notice">{base.aviso_resultados}</p>
       {result.citacoes.length === 0 ? (
         <>
-          <div className="texto-marcado">{text}</div>
-          <p>{TEXTOS.semCitacoes}</p>
+          <div className="marked-text">{text}</div>
+          <p>{TEXTS.noCitations}</p>
         </>
       ) : (
-        <div className="colunas">
+        <div className="columns">
           <div>
-            <TextoMarcado
+            <MarkedText
               text={text}
               citations={result.citacoes}
               selected={selected}
@@ -48,23 +48,23 @@ export function PainelResultado({ base, text, result }: Props) {
             {hasCorrection && (
               <p>
                 <button type="button" onClick={copy}>
-                  {TEXTOS.copiar}
+                  {TEXTS.copy}
                 </button>{" "}
-                {copied && <span role="status">{TEXTOS.copiado}</span>}
+                {copied && <span role="status">{TEXTS.copied}</span>}
               </p>
             )}
-            <h2>{TEXTOS.listaCitacoes}</h2>
-            <ol className="lista-citacoes" aria-label={TEXTOS.listaCitacoes}>
+            <h2>{TEXTS.citationList}</h2>
+            <ol className="citation-list" aria-label={TEXTS.citationList}>
               {result.citacoes.map((x, i) => (
                 <li key={i}>
                   <button type="button" onClick={() => setSelected(i)} aria-pressed={i === selected}>
-                    <Selo estado={x.estado} /> {x.trecho}
+                    <Badge state={x.estado} /> {x.trecho}
                   </button>
                 </li>
               ))}
             </ol>
           </div>
-          <aside>{c ? <Detalhe c={c} dataBase={result.data_base} /> : <p>{TEXTOS.escolha}</p>}</aside>
+          <aside>{c ? <Detail c={c} baseDate={result.data_base} /> : <p>{TEXTS.choose}</p>}</aside>
         </div>
       )}
     </section>

@@ -1,19 +1,19 @@
 import { useCallback, useReducer } from "react";
-import { perguntar, type EventoPerguntar, type RespostaVerificar } from "../api";
-import { TEXTOS } from "../textos";
+import { streamAnswer, type AskEvent, type VerifyResponse } from "../api";
+import { TEXTS } from "../texts";
 
 /** One version of the answer as it streams in (RN-504: the server may regenerate it). */
 export interface AnswerVersion {
   text: string;
   spans: [number, number][]; // citations still being checked (RN-606)
-  result: RespostaVerificar | null;
+  result: VerifyResponse | null;
 }
 
 /** An answer whose validation finished, ready to be shown. */
 export interface FinishedAnswer {
   question: string;
   text: string;
-  response: RespostaVerificar;
+  response: VerifyResponse;
   version: number; // the version the server kept
   last: number; // the last version generated
   // Was the regenerated version validated? If not, the regeneration failed (RN-504).
@@ -71,7 +71,7 @@ const EMPTY_VERSION: AnswerVersion = { text: "", spans: [], result: null };
 /** The versions after one SSE event that changes them; `null` for events that do not. */
 function updateVersions(
   versions: Record<number, AnswerVersion>,
-  e: EventoPerguntar,
+  e: AskEvent,
 ): Record<number, AnswerVersion> | null {
   if (e.tipo !== "texto" && e.tipo !== "conferindo" && e.tipo !== "resultado") return null;
   const previous = versions[e.versao] ?? EMPTY_VERSION;
@@ -85,7 +85,7 @@ function updateVersions(
 }
 
 /**
- * Perguntar mode stream. RN-606: text streams in and citations show as "Conferindo…" until the
+ * Ask mode stream. RN-606: text streams in and citations show as "Conferindo…" until the
  * result arrives; the answer only counts as finished after validation and any regeneration
  * (RN-504). `onFinished` runs once per finished answer (the caller stores it in the history).
  */
@@ -99,7 +99,7 @@ export function useAskStream(onFinished: (answer: FinishedAnswer) => void) {
       let versions: Record<number, AnswerVersion> = {};
       let last = 1;
       let ended = false;
-      const onEvent = (e: EventoPerguntar) => {
+      const onEvent = (e: AskEvent) => {
         const updated = updateVersions(versions, e);
         if (updated) {
           versions = updated;
@@ -135,9 +135,9 @@ export function useAskStream(onFinished: (answer: FinishedAnswer) => void) {
         }
       };
       try {
-        await perguntar(question, onEvent);
+        await streamAnswer(question, onEvent);
         // The stream ended with neither "final" nor "erro" (connection cut): nothing was checked.
-        if (!ended) dispatch({ type: "failed", error: TEXTOS.fluxoInterrompido });
+        if (!ended) dispatch({ type: "failed", error: TEXTS.streamInterrupted });
       } catch (e) {
         dispatch({ type: "failed", error: (e as Error).message });
       } finally {
