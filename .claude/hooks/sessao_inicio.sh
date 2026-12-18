@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Início de sessão: mostra o estado do projeto e o que mudou desde a última vez.
-# Fica curto de propósito (alguns KB), para caber no contexto de qualquer modelo.
+# Session start: shows the project state and what changed since last time.
+# Kept short on purpose (a few KB) so it fits in any model's context.
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
-echo "== Estado (docs/ESTADO.md) =="
+echo "== State (docs/ESTADO.md) =="
 head -n 40 docs/ESTADO.md 2>/dev/null | sed '/^$/d; s/^/  /'
 echo
 echo "== Git =="
