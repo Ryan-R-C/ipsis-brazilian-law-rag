@@ -26,4 +26,4 @@ pytest, ruff and mypy in `backend/`; `npm run typecheck` and `npm test` (vitest)
 
 ## Known gaps
 
-The "identical base" tests depend on local data and cache and do not run in CI (audit of Dec 18).
+The "identical base" tests depend on local data and cache and do not run in CI (audit of Dec 18). The versioned base has stale metadata (collection date of 4 statutes from normas.leg.br and new report fields; the provisions are the same), tracked in `docs/ESTADO.md`.
