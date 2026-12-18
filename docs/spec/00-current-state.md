@@ -1,29 +1,29 @@
-# Estado atual (adoção)
+# Current state (adoption)
 
-Mapa do Ipsis na adoção da Trama (18/12/2026), sem mudar código do app (RN-802 e RN-804). O estado do dia a dia continua em `docs/ESTADO.md`.
+Map of Ipsis when it adopted Trama (2026-12-18), with no change to app code, as Trama's adoption mode requires. The day-to-day state stays in `docs/ESTADO.md`.
 
 ## Stack
 
-Python 3.12 com uv, FastAPI, SQLite, busca BM25 com índice vetorial local; frontend React + Vite + TypeScript.
+Python 3.12 with uv, FastAPI, SQLite, BM25 search with a local vector index; React + Vite + TypeScript frontend.
 
-## Checagem
+## Check
 
-`cd backend && uv run pytest && uv run ruff check . && uv run ruff format --check . && uv run mypy`
+`cd backend && uv run pytest && uv run ruff check . && uv run ruff format --check . && uv run mypy && cd ../frontend && npm run typecheck && npm test`
 
-## Testes
+## Tests
 
-pytest, ruff e mypy em `backend/`. Os testes de "base idêntica" dependem de dados e cache locais e não rodam no CI (auditoria de 18/12).
+pytest, ruff and mypy in `backend/`; `npm run typecheck` and `npm test` (vitest) in `frontend/`.
 
-## Fontes da verdade
+## Sources of truth
 
-- `docs/regras-de-negocio.md`: regras de negócio (RN-xxx)
-- `docs/questoes-de-produto.md`: decisões de produto
-- Plano: a seção "Ordem de implementação" do `CLAUDE.md`, com o estado em `docs/ESTADO.md`.
+- `docs/regras-de-negocio.md`: business rules (RN-xxx)
+- `docs/questoes-de-produto.md`: product decisions
+- Plan: the "Ordem de implementação" section of `CLAUDE.md`, with the state in `docs/ESTADO.md`.
 
-## Skills e hooks do projeto
+## Project skills and hooks
 
-`proxima-etapa`, `implementar-rn`; subagente `revisor-rn`; hooks de início e de formatação em `.claude/hooks/`.
+`proxima-etapa`, `implementar-rn`; subagent `revisor-rn`; session-start and formatting hooks in `.claude/hooks/`.
 
-## Lacunas conhecidas
+## Known gaps
 
-O PR de contexto #42 conflita com o #39 no estado atual.
+The "identical base" tests depend on local data and cache and do not run in CI (audit of Dec 18).
