@@ -9,6 +9,7 @@ import re
 import shutil
 from dataclasses import replace
 from datetime import date
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -20,12 +21,14 @@ from ipsis.ingestion.catalog import CATALOG, Adapter, CatalogEntry
 from ipsis.ingestion.collection import InvalidLocalSource, read_local_source
 from ipsis.ingestion.common import DivergentMetadata, SourceMetadata
 from ipsis.ingestion.planalto_html import (
+    UNLABELED,
     convert_planalto,
     decode,
     normas_metadata,
     page_lines,
     read_label,
 )
+from ipsis.ingestion.planalto_html.tables import CHECKED_OUT
 
 from .conftest import BASE_DIR, ROOT
 
@@ -662,6 +665,121 @@ def test_rn105_planalto_continuation_paragraphs_in_the_base() -> None:
     # Art. 690, § 1º, is also in the table, but the old wording (with the line) is replaced.
     for i in ("CPC_1973:art13", "CPC_1973:art99.parunico"):
         assert cpc[i].text.endswith(":") and f"{i}.inc1" in cpc, i
+
+
+class _Paragraphs(HTMLParser):
+    """The text of each <p> of a page, whitespace collapsed. Independent of the adapter: it only
+    splits the page, so the tests below check the adapter against the page itself."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.paragraphs: list[str] = []
+        self._current: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "p":
+            self._current = []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "p" and self._current is not None:
+            text = re.sub(r"\s+", " ", "".join(self._current)).strip()
+            if text:
+                self.paragraphs.append(text)
+            self._current = None
+
+    def handle_data(self, data: str) -> None:
+        if self._current is not None:
+            self._current.append(data)
+
+
+def _page_paragraphs(statute_id: str) -> list[str]:
+    manifest = json.loads((SOURCES_DIR / "manifesto.json").read_text(encoding="utf-8"))
+    page = SOURCES_DIR / manifest["diplomas"][statute_id]["arquivo"]
+    parser = _Paragraphs()
+    parser.feed(page.read_text(encoding="cp1252"))
+    return parser.paragraphs
+
+
+# A labeled line (article, paragraph, clause, subclause) or a hierarchy heading ends the run of
+# unlabeled lines after an article. Headings are written in capitals on these pages.
+_PAGE_LABEL = re.compile(r"(Art\.+\s*\d|§|Parágrafo único|[IVXLC]+\s*[-–.]|[a-z]\))")
+_PAGE_HEADING = re.compile(r"(PARTE|LIVRO|TÍTULO|CAPÍTULO|SEÇÃO|SUBSEÇÃO)\b")
+
+
+def _article_on_page(paragraphs: list[str], number: str) -> tuple[list[str], str | None]:
+    """The unlabeled lines right after "Art. <number>." on the page, and the first line after
+    them (None at the end of the page)."""
+    # The page writes the thousands with or without the dot ("1.586" and "1586").
+    pattern = re.escape(number).replace(r"\.", r"\.?")
+    start = re.compile(r"Art\.+\s*" + pattern + r"\.")
+    i = next(k for k, p in enumerate(paragraphs) if start.match(p))
+    lines: list[str] = []
+    for p in paragraphs[i + 1 :]:
+        if _PAGE_LABEL.match(p) or _PAGE_HEADING.match(p) or p.isupper():
+            return lines, p
+        lines.append(p)
+    return lines, None
+
+
+def _page_number(article_id: str) -> str:
+    """'CC_1916:art1230' → '1.230', as the page writes it."""
+    n = int(article_id.split(":art")[1])
+    return f"{n:,}".replace(",", ".")
+
+
+# Issue #1 (revisor-rn, RN-105): the continuation of two lines, and the stop before a heading.
+_CONTINUATION_STOPS_AT_HEADING = ("art412", "art848", "art927", "art994", "art1720", "art1779")
+
+
+@pytest.mark.parametrize("statute_id", ["CC_1916", "CPC_1973"])
+def test_rn105_planalto_continuation_lines_of_the_page_are_in_the_text(statute_id: str) -> None:
+    """Every article in the `UNLABELED` table as "continuacao": each unlabeled line after it on
+    the page is in the provision's text in the base, and the line that ends the run (a label or
+    a heading) is not. The lines come from the versioned page, never typed (RN-806)."""
+    paragraphs = _page_paragraphs(statute_id)
+    base = {d.id: d for d in read_provisions(BASE_DIR, statute_id)}
+    articles = [
+        i
+        for i, treatment in UNLABELED[statute_id].items()
+        if treatment == "continuacao" and re.fullmatch(r"[A-Z_0-9]+:art\d+", i)
+    ]
+    assert articles
+    for article_id in articles:
+        lines, after = _article_on_page(paragraphs, _page_number(article_id))
+        text = base[article_id].text
+        assert lines, article_id
+        for line in lines:
+            assert line in text, article_id
+        if after is not None and not _PAGE_LABEL.match(after):
+            assert after not in text, article_id
+
+
+def test_rn105_planalto_two_line_continuation_and_stop_before_heading() -> None:
+    """CC/1916, art. 1.230: two unlabeled lines continue the article. The six articles whose
+    continuation is followed by a heading stop before it, and the heading stays out."""
+    paragraphs = _page_paragraphs("CC_1916")
+    base = {d.id: d for d in read_provisions(BASE_DIR, "CC_1916")}
+    lines, _ = _article_on_page(paragraphs, "1.230")
+    assert len(lines) == 2 and all(line in base["CC_1916:art1230"].text for line in lines)
+    for article in _CONTINUATION_STOPS_AT_HEADING:
+        article_id = f"CC_1916:{article}"
+        lines, after = _article_on_page(paragraphs, _page_number(article_id))
+        assert len(lines) == 1, article_id
+        assert after is not None and _PAGE_HEADING.match(after), article_id
+        assert after not in base[article_id].text, article_id
+        assert base[article_id].text.endswith(lines[0]), article_id
+
+
+@pytest.mark.parametrize("statute_id", ["CC_1916", "CPC_1973"])
+def test_rn105_planalto_report_counts_follow_the_unlabeled_table(statute_id: str) -> None:
+    """The lines the `UNLABELED` table keeps out are counted in the report, one per entry, under
+    the counter of their treatment; a statute without such entries has no such counter."""
+    report = json.loads((BASE_DIR / "relatorio_ingestao.json").read_text(encoding="utf-8"))
+    outside = report[statute_id]["linhas_fora_de_dispositivo"]
+    treatments = list(UNLABELED[statute_id].values())
+    for treatment, counter in CHECKED_OUT.items():
+        assert outside.get(counter, 0) == treatments.count(treatment), counter
+    assert outside["sem_rotulo"] > 0
 
 
 def test_rn106_planalto_renumbered_sole_paragraph_stays_only_in_par1() -> None:
