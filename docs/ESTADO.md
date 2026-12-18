@@ -22,3 +22,7 @@ No dependency:
 
 - issue #1 (more continuation cases in the base tests);
 - stale metadata in the versioned base (collection date of the 4 statutes from normas.leg.br and new report fields; the provisions are unchanged), found in phase 1 of the refactoring. Needs its own PR.
+
+## Trama
+
+- Adopted on 2026-12-18 (the `trama-agent` plugin PR). After trama PRs #29 and #30 merge, the owner approves the spec with `/trama-agent:approve spec docs/spec/02-rules.md`.
