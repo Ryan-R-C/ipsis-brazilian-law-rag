@@ -1,0 +1,16 @@
+[trama]
+version = "0.1.0-dev.0"
+mode = "ADOPTION"
+docs_language = "pt-BR"
+
+[app]
+path = "."
+check_command = "cd backend && uv run pytest && uv run ruff check . && uv run ruff format --check . && uv run mypy"
+code_paths = ["backend/**", "frontend/**"]
+
+[tools]
+enabled = ["claude-code"]
+
+[ci]
+mode = "WARN"
+warn_since = "2026-12-18"

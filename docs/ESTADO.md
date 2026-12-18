@@ -23,3 +23,7 @@ A ordem de implementação acabou. O que falta depende de outros:
 - conferência humana da base por amostragem e casos em aberto da revisão da v1.7.
 
 Sem dependência: issue #1, já em andamento no PR #41.
+
+## Trama
+
+- Adotada em 18/12 (PR do plugin `trama-agent`). Depois do merge dos PRs #29 e #30 do trama, o dono aprova a spec com `/trama-agent:approve spec docs/spec/02-rules.md`.

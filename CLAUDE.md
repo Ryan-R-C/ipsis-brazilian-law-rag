@@ -282,3 +282,14 @@ O estado do projeto fica em `docs/ESTADO.md` (até 30 linhas), que o hook de in�
 ## Fora de escopo agora
 
 Jurisprudência e súmulas, legislação estadual e municipal, texto na data dos fatos, login, relatório exportável e T8 visível ao usuário.
+
+## Trama (plugin trama-agent)
+
+Este repositório adotou a Trama em modo `ADOPTION` (`.trama/config.toml`). Com o plugin `trama-agent`, a skill de entrada `using-trama` entra no início de cada sessão, lê o estado e chama a skill da etapa.
+
+- **Instalar:** ao confiar na pasta, o Claude Code oferece o plugin declarado em `.claude/settings.json`. À mão: `/plugin marketplace add Ryan-R-C/trama` e `/plugin install trama-agent@trama`. As skills chamam `uv run trama`, então o CLI precisa estar no PATH: `uv tool install "git+https://github.com/Ryan-R-C/trama#subdirectory=tools/trama"`. Só funciona depois do merge dos PRs #29 e #30 do trama.
+- **Portões:** só o dono digita `/trama-agent:approve spec docs/spec/02-rules.md` e `/trama-agent:approve plan <plano>`. Nenhuma sessão roda `trama approve` nem edita `.trama/approvals/`.
+- **Fontes:** regras em `docs/regras-de-negocio.md`, `docs/questoes-de-produto.md`, indexadas com hash em `docs/spec/02-rules.md`. Plano: a seção "Ordem de implementação" do `CLAUDE.md`, com o estado em `docs/ESTADO.md`. Mudou uma regra? Atualize o hash no mesmo commit; isso reabre o portão da spec.
+- **Plano:** quando a Trama chamar `trama-agent:plan`, converta só o próximo pedaço do plano do projeto em tarefas de `docs/plans/`. Não replaneje o projeto.
+- **Implementar:** `/proxima-etapa` para a próxima etapa, ou `/implementar-rn RN-xxx` quando o pedido citar uma RN. Não use `trama-agent:implement`, que gera esqueletos em Python no formato do scaffold da Trama.
+- **Revisar:** o subagente `revisor-rn` antes de concluir qualquer mudança em base, citações ou validador; depois, `trama-agent:review <ID>` grava `docs/reviews/<ID>.md`.
