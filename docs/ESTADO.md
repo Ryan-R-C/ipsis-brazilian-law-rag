@@ -1,28 +1,28 @@
-# Estado do Ipsis
+# Ipsis state
 
-Atualizado em 18/12/2026. Até 30 linhas; o histórico fica em `docs/memoria/`.
+Updated on 2026-12-18. At most 30 lines; the history lives in `docs/memoria/`.
 
-## Na main
+## On main
 
-- As 9 etapas da "Ordem de implementação" estão concluídas, uma por PR (#3 a #13).
-- A refatoração está concluída (fases 1 a 8i, até 13/12/2026): o código todo está em inglês.
-- Avaliação: 440/440, 75 correções e 0 indevidas.
+- All 9 steps of the "Ordem de implementação" are done, one PR each (#3 to #13).
+- The refactoring is done (phases 1 to 8i, through 2026-12-13): all the code is in English.
+- Evaluation: 440/440, 75 corrections and 0 wrongful corrections.
 
-Os PRs abertos e o número de testes não ficam aqui, porque mudam a cada merge: veja no GitHub e rode os testes.
+Open PRs and the test count are not kept here, because they change with every merge: check GitHub and run the tests.
 
-## Próximo passo
+## Next step
 
-A ordem de implementação acabou. O que falta depende de outros:
+The implementation order is finished. What is left depends on others:
 
-- rodada real das linhas de base e do T8 (chave do provedor e rotulagem da amostra);
-- RN-802 (respostas reais rotuladas) e a decisão RN-701 × RN-802 nas RN;
-- conferência humana da base por amostragem e casos em aberto da revisão da v1.7.
+- the real run of the baselines and of T8 (provider key and labeling of the sample);
+- RN-802 (real labeled answers) and the RN-701 × RN-802 decision in the RN;
+- human review of the base by sampling, and the open cases from the v1.7 review.
 
-Sem dependência:
+No dependency:
 
-- issue #1 (mais casos de continuação nos testes da base);
-- metadados defasados da base versionada (data de coleta dos 4 diplomas do normas.leg.br e campos novos do relatório; os dispositivos estão iguais), achado na fase 1 da refatoração. Pede um PR próprio.
+- issue #1 (more continuation cases in the base tests);
+- stale metadata in the versioned base (collection date of the 4 statutes from normas.leg.br and new report fields; the provisions are unchanged), found in phase 1 of the refactoring. Needs its own PR.
 
 ## Trama
 
-- Adotada em 18/12 (PR do plugin `trama-agent`). Depois do merge dos PRs #29 e #30 do trama, o dono aprova a spec com `/trama-agent:approve spec docs/spec/02-rules.md`.
+- Adopted on 2026-12-18 (the `trama-agent` plugin PR). After trama PRs #29 and #30 merge, the owner approves the spec with `/trama-agent:approve spec docs/spec/02-rules.md`.

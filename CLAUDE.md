@@ -269,7 +269,7 @@ Fora do plano: reescrever o `BaseIndex` (antes `IndiceBase`), tirar as tabelas f
 
 ## Onde estamos
 
-O estado do projeto fica em `docs/ESTADO.md` (até 30 linhas), que o hook de início de sessão mostra. Leia antes de qualquer tarefa e atualize no mesmo PR que muda o estado. O histórico que ficava aqui está em `docs/memoria/historico-estado.md`, e o detalhe de cada etapa e fase em `docs/memoria/`.
+O estado do projeto fica em `docs/ESTADO.md` (até 30 linhas, em inglês como os documentos novos), que o hook de início de sessão mostra. Leia antes de qualquer tarefa e atualize no mesmo PR que muda o estado. O histórico que ficava aqui está em `docs/memoria/historico-estado.md`, e o detalhe de cada etapa e fase em `docs/memoria/`.
 
 ## Não faça
 
