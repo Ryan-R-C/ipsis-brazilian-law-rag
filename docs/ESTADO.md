@@ -2,17 +2,13 @@
 
 Atualizado em 18/12/2026. Até 30 linhas; o histórico fica em `docs/memoria/`.
 
-## Na main (`99c9269`)
+## Na main
 
 - As 9 etapas da "Ordem de implementação" estão concluídas, uma por PR (#3 a #13).
 - A refatoração está concluída (fases 1 a 8i, até 13/12/2026): o código todo está em inglês.
-- Testes: 857 no backend (32 pulados sem `dados/cache/`) e 24 no frontend. Avaliação: 440/440, 75 correções e 0 indevidas.
+- Avaliação: 440/440, 75 correções e 0 indevidas.
 
-## PRs abertos
-
-- #39 (`claude/handoff-docs`): `docs/handoff.md` para trabalhar no Claude Code local e ajustes no CLAUDE.md. Conflita com a troca do "Estado atual" por este arquivo; quem fizer o merge por último leva a entrada de 17/12 para cá.
-- #40: atualiza as duas capturas desatualizadas do README.
-- #41: testes das linhas de continuação do CC/1916 e do CPC/1973 (issue #1).
+Os PRs abertos e o número de testes não ficam aqui, porque mudam a cada merge: veja no GitHub e rode os testes.
 
 ## Próximo passo
 
@@ -22,7 +18,10 @@ A ordem de implementação acabou. O que falta depende de outros:
 - RN-802 (respostas reais rotuladas) e a decisão RN-701 × RN-802 nas RN;
 - conferência humana da base por amostragem e casos em aberto da revisão da v1.7.
 
-Sem dependência: issue #1, já em andamento no PR #41.
+Sem dependência:
+
+- issue #1 (mais casos de continuação nos testes da base);
+- metadados defasados da base versionada (data de coleta dos 4 diplomas do normas.leg.br e campos novos do relatório; os dispositivos estão iguais), achado na fase 1 da refatoração. Pede um PR próprio.
 
 ## Trama
 

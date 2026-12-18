@@ -3,7 +3,7 @@
 # Fica curto de propósito (alguns KB), para caber no contexto de qualquer modelo.
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 echo "== Estado (docs/ESTADO.md) =="
-head -c 3000 docs/ESTADO.md 2>/dev/null | sed '/^$/d; s/^/  /'
+head -n 40 docs/ESTADO.md 2>/dev/null | sed '/^$/d; s/^/  /'
 echo
 echo "== Git =="
 echo "  branch: $(git branch --show-current 2>/dev/null)"
