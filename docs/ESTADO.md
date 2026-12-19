@@ -20,5 +20,4 @@ The implementation order is finished. What is left depends on others:
 
 No dependency:
 
-- issue #1 (more continuation cases in the base tests);
-- stale metadata in the versioned base (collection date of the 4 statutes from normas.leg.br and new report fields; the provisions are unchanged), found in phase 1 of the refactoring. Needs its own PR.
+- issue #1 (more continuation cases in the base tests).
