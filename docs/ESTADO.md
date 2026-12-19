@@ -20,4 +20,4 @@ The implementation order is finished. What is left depends on others:
 
 No dependency:
 
-- issue #1 (more continuation cases in the base tests);
+- issue #1 (more continuation cases in the base tests).
