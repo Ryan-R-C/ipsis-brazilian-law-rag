@@ -92,7 +92,7 @@ uv run python -m evaluation.readme              # depois de evaluation.run: regr
 uv run python -m ipsis.rag                      # pré-calcula os embeddings do RAG em dados/cache/ (senão, a API calcula na primeira subida, ~1,5 min)
 uv run python -m evaluation.baselines --teto-usd 2 --limite 5   # RN-807: as três versões nas perguntas; chama o provedor (fora do CI), exige preços e teto; grava a amostra do T8 para rotular
 IPSIS_T8_EXPERIMENTAL=1 uv run python -m evaluation.t8   # RN-408: mede o juiz em evaluation/dados/t8_rotulos.jsonl (rotulado à mão, fora do git)
-IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn --factory ipsis.api.main:create_default_app --reload --no-access-log   # API na porta 8000 (RN-702: não sobe sem o provedor; RN-706: Perguntar e extração por LLM só com IPSIS_TETO_CUSTO_MENSAL_USD, preços e a chave do provedor: ANTHROPIC_API_KEY, OPENAI_API_KEY ou MOONSHOT_API_KEY; variáveis em .env.example)
+uv run --env-file ../.env uvicorn --factory ipsis.api.main:create_default_app --reload --no-access-log   # API na porta 8000; o backend não lê o .env sozinho. Sem .env, tire o --env-file (o uv para com "No environment file found") e rode IPSIS_LLM_PROVEDOR=<nome> uv run uvicorn … (RN-702: não sobe sem o provedor; RN-706: Perguntar e extração por LLM só com IPSIS_TETO_CUSTO_MENSAL_USD, preços e a chave do provedor: ANTHROPIC_API_KEY, OPENAI_API_KEY ou MOONSHOT_API_KEY; variáveis em .env.example)
 
 cd ../frontend && npm install && npm run dev    # Vite, com /api apontando para a porta 8000
 npm run typecheck && npm test && npm run build  # o build em frontend/dist é servido pela API em /
@@ -101,7 +101,7 @@ npm run gen:api                                 # regenera openapi.json e src/ap
 
 ## Convenções
 
-- **Código em inglês** (decisão do usuário em 04/12/2026): identificadores, docstrings e comentários (`Provision`, `validate_citation()`, `CitationState.CONFERIDA`). O código em português é traduzido aos poucos, módulo a módulo, na fase da refatoração que o toca; até lá, o português que sobrar segue valendo. Use o glossário abaixo para o vocabulário jurídico.
+- **Código em inglês** (decisão do usuário em 04/12/2026): identificadores, docstrings e comentários (`Provision`, `validate_citation()`, `CitationState.CONFERIDA`). A tradução terminou em 13/12/2026 (fases 8a a 8i): código novo já nasce em inglês. Use o glossário abaixo para o vocabulário jurídico.
 - **Nomes iguais aos das RN, sem tradução.** Os estados (`CONFERIDA`, `CORRIGIDA`, `DIVERGENTE`, `FORA_DA_BASE`, `REFERENCIA_GENERICA`), os tipos de erro (`T1` a `T9`), os avisos (`VERIFICACAO_INCOMPLETA`, `ALTERACAO_RECENTE`…) e os IDs `RN-xxx` usam exatamente os nomes da especificação, que continua em português.
 - **O que não muda com a tradução**, porque é contrato ou dado e a rede de proteção da refatoração exige igualdade:
   - os textos mostrados ao usuário, que continuam em português;
@@ -237,12 +237,12 @@ Os valores dos enums (`ESPECIFICA`, `REGRA`, `VIGENTE`…) não mudam; os membro
 Antes da onda de fases em paralelo, um PR só com a renomeação dos pacotes (`dominio` → `domain`, `ingestao` → `ingestion`, `citacoes` → `citations`, `validador` → `validator`; concluído em 04/12/2026). Os módulos dentro deles e o pacote `avaliacao` (hoje `evaluation`) mudam de nome na fase que os traduz.
 
 1. **Camadas e montagem** *(concluída em 04/12/2026)*: `ipsis/assembly.py`; data no fuso do Brasil fora da ingestão; tipos comuns da ingestão em `ingestion/common.py` (então `ingestao/common.py`); cache do LexML em `base/lexml.py`; uma só contagem por estado; a ordem da RN-101 vem de `base/diplomas_rn.py`.
-2. **API em módulos:** middlewares, serialização e rotas (`APIRouter`) em arquivos próprios; o detalhe de cada dispositivo montado uma vez por requisição.
-3. **Validador:** helpers para FORA_DA_BASE incompleto e para o rebaixamento de CORRIGIDA a DIVERGENTE; a ordem dos passos não muda.
+2. **API em módulos** *(concluída em 04/12/2026)*: middlewares, serialização e rotas (`APIRouter`) em arquivos próprios; o detalhe de cada dispositivo montado uma vez por requisição.
+3. **Validador** *(concluída em 04/12/2026)*: helpers para FORA_DA_BASE incompleto e para o rebaixamento de CORRIGIDA a DIVERGENTE; a ordem dos passos não muda.
 4. **Adaptador do Planalto em pacote** *(concluída em 04/12/2026)*: `ingestion/planalto_html/` com `page`, `labels`, `annotations`, `metadata`, `tables`, `converter` e `provisions`; quebra de `_sem_rotulo`, `_linha` e `_dispositivo`.
-5. **Extração:** os passos de `_extrair_paragrafo` viram métodos.
+5. **Extração** *(concluída em 04/12/2026)*: os passos de `_extrair_paragrafo` viram métodos.
 6. **Testes e lint** *(concluída em 04/12/2026)*: índice de sessão; uma só `ConsultaFalsa`; helper de log da RN-701 com teste; C901 com máximo de 15.
-7. **Frontend:** tipos gerados do OpenAPI; `Perguntar` com `useReducer` e um hook para o SSE.
+7. **Frontend** *(concluída em 04/12/2026)*: tipos gerados do OpenAPI; `Perguntar` com `useReducer` e um hook para o SSE.
 8. **Tradução do que sobrar:** a avaliação *(concluída em 11/12/2026, fase 8g)*, os testes *(concluída em 12/12/2026, fase 8h)* e o código do frontend *(concluída em 13/12/2026, fase 8i)*.
 
 Fora do plano: reescrever o `BaseIndex` (antes `IndiceBase`), tirar as tabelas fechadas do código e adotar um framework de LLM.
@@ -260,6 +260,7 @@ Fora do plano: reescrever o `BaseIndex` (antes `IndiceBase`), tirar as tabelas f
 
 ## Claude Code neste repositório
 
+- **Handoff:** `docs/handoff.md` (17/12/2026) explica como instalar e configurar a máquina local, como o dono trabalha e as técnicas da rede de proteção da refatoração. O estado do projeto não fica nele.
 - **`/proxima-etapa`** retoma a próxima etapa da "Ordem de implementação" a partir de `docs/ESTADO.md`.
 - **`/implementar-rn RN-xxx`** implementa uma regra com teste primeiro.
 - **Subagente `revisor-rn`**: use-o antes de dar por concluída qualquer mudança em `base/`, `citations/` ou `validator/`. Ele revisa o diff contra as RN sem ter escrito o código.
