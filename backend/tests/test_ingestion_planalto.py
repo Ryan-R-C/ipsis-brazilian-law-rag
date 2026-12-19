@@ -701,23 +701,31 @@ def _page_paragraphs(statute_id: str) -> list[str]:
 
 
 # A labeled line (article, paragraph, clause, subclause) or a hierarchy heading ends the run of
-# unlabeled lines after an article. Headings are written in capitals on these pages.
+# unlabeled lines after an article. Headings are written in capitals on these pages. Known limit:
+# a continuation line that began with a Roman numeral followed by "-", "–" or "." would end the
+# run early without failing the test; none of the checked articles has one.
 _PAGE_LABEL = re.compile(r"(Art\.+\s*\d|§|Parágrafo único|[IVXLC]+\s*[-–.]|[a-z]\))")
 _PAGE_HEADING = re.compile(r"(PARTE|LIVRO|TÍTULO|CAPÍTULO|SEÇÃO|SUBSEÇÃO)\b")
+# The page's annotations ("(Redação dada pela …)"), which the base keeps out of the text (RN-106).
+_PAGE_ANNOTATION = re.compile(
+    r"\s*\((?:Redação|Incluíd|Acrescentad|Renumerad|Revogad|Vetad|Vide)[^()]*\)", re.IGNORECASE
+)
 
 
 def _article_on_page(paragraphs: list[str], number: str) -> tuple[list[str], str | None]:
     """The unlabeled lines right after "Art. <number>." on the page, and the first line after
-    them (None at the end of the page)."""
+    them (None at the end of the page). Like the adapter, the last occurrence of the label wins:
+    an older wording struck through before the one in force is skipped."""
     # The page writes the thousands with or without the dot ("1.586" and "1586").
     pattern = re.escape(number).replace(r"\.", r"\.?")
     start = re.compile(r"Art\.+\s*" + pattern + r"\.")
-    i = next(k for k, p in enumerate(paragraphs) if start.match(p))
+    i = next((k for k in reversed(range(len(paragraphs))) if start.match(paragraphs[k])), None)
+    assert i is not None, f"Art. {number} is not on the page"
     lines: list[str] = []
     for p in paragraphs[i + 1 :]:
         if _PAGE_LABEL.match(p) or _PAGE_HEADING.match(p) or p.isupper():
             return lines, p
-        lines.append(p)
+        lines.append(_PAGE_ANNOTATION.sub("", p).strip())
     return lines, None
 
 
