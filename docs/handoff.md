@@ -91,7 +91,7 @@ These preferences came up in the sessions. Keep following them unless the owner 
 - **Language.** Talk to the owner in Portuguese. Code, commit messages, PR bodies and new documents are in English. Existing Portuguese documents stay in Portuguese.
 - **One PR per stage, phase or standalone change**, from a `claude/<topic>` branch off `main`. The PR body has the summary, the RN covered, the evaluation numbers and the decisions taken.
 - **The owner merges on GitHub** (merge commit). Never merge yourself. When a phase depends on the previous one, wait for the merge before starting it.
-- **Commits do not need permission** ("pode commitar, não me pergunte mais"). Pushing a branch and opening its PR is the normal end of a task.
+- **Commits do not need permission** ("pode commitar, não me pergunte mais"). Pushing a branch and opening its PR is the normal end of a task. The owner confirmed this rule on 19/12/2026; the `/proxima-etapa` skill follows it.
 - **Ask before deciding contracts or rules**: any RN ambiguity, API JSON fields, `dados/` keys, user-facing texts. Translations of code never changed those.
 - **Never commit a rebuilt base** that changed by accident (for example, only the collection date). Base changes come only from an intended ingestion.
 - **Do not commit the dated evaluation report** (`relatorios/<date>.md`) produced by a check run. Use `--sem-gravar`, or delete the file.
