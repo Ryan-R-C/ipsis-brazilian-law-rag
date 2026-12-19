@@ -43,6 +43,8 @@ Rebuilding the base from the cache changes `diplomas.json` and `relatorio_ingest
 
 The fix is to regenerate the base and commit it in its own PR. The PR has to touch `dados/base/`, which needs confirmation. Until then, phases compare against a rebuild made with `main`.
 
+- Decision (19/12/2026, owner): no rebuild. The provisions and the source hashes are the same; a rebuild would only add empty report keys and move the collection date of the 4 statutes to 03/12/2026, and with it the base date shown to users (RN-109), from 30/11/2026. The base date stays 30/11/2026.
+
 ### Left for later phases
 
 - A third "demote a correction to DIVERGENTE" helper exists, `_sem_correcao` in `validador/aplicacao.py`. Phase 3 should unify it with the two in `validador.py`.
