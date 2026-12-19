@@ -1,12 +1,14 @@
 # Handoff: from the cloud sessions to a local Claude Code
 
-Written on 17/12/2026, when the project moved from Claude Code cloud sessions to Claude Code on the owner's machine. Read this together with `CLAUDE.md`, which stays the source of truth for rules, conventions and commands. This file adds what a new session needs and does not find there: how to set up the machine, how the owner likes to work, where the project stands, and the techniques used to prove "no behavior change".
+Written on 17/12/2026, when the project moved from Claude Code cloud sessions to Claude Code on the owner's machine. Read this together with `CLAUDE.md`, which stays the source of truth for rules, conventions and commands. This file adds what a new session needs and does not find there: how to set up the machine, how the owner likes to work, and the techniques used to prove "no behavior change". It does not track the project status: that lives in `docs/ESTADO.md`.
 
 ## 1. Where to look
 
 | Need | File |
 | --- | --- |
-| Rules, conventions, layers, glossary, commands, project status | `CLAUDE.md` |
+| Rules, conventions, layers, glossary, commands | `CLAUDE.md` |
+| Project status, pending items and next step | `docs/ESTADO.md` |
+| History of the project status (the old "Estado atual" of `CLAUDE.md`) | `docs/memoria/historico-estado.md` |
 | Specification (RN-xxx); change only on the owner's request | `docs/regras-de-negocio.md` |
 | Product decisions and their reasons | `docs/questoes-de-produto.md` |
 | Per-stage memory: decisions, traps, source quirks | `docs/memoria/etapa-*.md` |
@@ -15,7 +17,7 @@ Written on 17/12/2026, when the project moved from Claude Code cloud sessions to
 | Environment variables | `.env.example` |
 | Claude Code setup: permissions, formatting hook, `revisor-rn` agent, `/proxima-etapa` and `/implementar-rn` skills | `.claude/` |
 
-The RN and the product decisions are complete for what is built. Every user decision taken in the sessions is recorded either in the RN (v1.0 to v1.7), in `CLAUDE.md` ("Estado atual"), or in the memory files. Nothing decided in chat is missing from them.
+The RN and the product decisions are complete for what is built. Every user decision taken in the sessions is recorded either in the RN (v1.0 to v1.7), in `docs/memoria/historico-estado.md`, or in the memory files. Nothing decided in chat is missing from them.
 
 ## 2. Machine setup
 
@@ -41,11 +43,11 @@ npm install
 npm run typecheck && npm test && npm run build
 ```
 
-Expected on a fresh clone (main at `99c9269`, after PR #38):
+Expected on a fresh clone:
 
-- backend: 857 passed, 32 skipped. The skipped ones are the `source` tests, which need `dados/cache/` (outside git; it appears after a networked ingestion of the normas.leg.br statutes).
-- evaluation: 440/440 states equal to the gold label, 75 corrections, 0 wrongful corrections.
-- frontend: 24 tests.
+- backend: every test passes. The `source` tests are skipped: they need `dados/cache/` (outside git; it appears after a networked ingestion of the normas.leg.br statutes).
+- evaluation: every state equal to the gold label and 0 wrongful corrections; the other numbers are in `backend/evaluation/relatorios/resumo.json`.
+- frontend: every test passes.
 
 ### Environment variables
 
@@ -58,6 +60,13 @@ Fill `.env` at the repository root. The backend does **not** load `.env` by itse
 ```bash
 cd backend
 uv run --env-file ../.env uvicorn --factory ipsis.api.main:create_default_app --reload --no-access-log
+```
+
+Without a `.env`, drop `--env-file` (uv stops with "No environment file found") and pass the provider in the environment:
+
+```bash
+cd backend
+IPSIS_LLM_PROVEDOR=Anthropic uv run uvicorn --factory ipsis.api.main:create_default_app --reload --no-access-log
 ```
 
 - `IPSIS_LLM_PROVEDOR` is required (RN-702): the API does not start without it.
@@ -91,25 +100,7 @@ These preferences came up in the sessions. Keep following them unless the owner 
 
 ## 4. Where the project stands
 
-### Done
-
-- The 9 implementation stages, including 2b/2c (the 8 Planalto statutes). The base has 12 statutes with 0 ingestion errors.
-- The refactoring plan: phases 1 to 7 and the translation phases 8a to 8i. The whole codebase is in English (backend, evaluation, tests, frontend). Contracts and data kept their Portuguese keys through explicit mappings. Last PRs: #36 (evaluation), #37 (tests), #38 (frontend), all merged.
-
-### Pending, waiting on the owner or on a key
-
-1. **Real baseline run (RN-807) and T8 experiment (RN-408).** Needs a provider key, a cap and prices; then a person labels the T8 sample. Command in `CLAUDE.md`. Then put the numbers in the README (`evaluation.readme` only rewrites the validator block; the baselines section is written by hand).
-2. **RN-802:** real LLM answers and documents, labeled by a person, to measure extraction recall and the validator outside the generated set. Today's numbers measure consistency with the RN on injected errors only, and the README says so.
-3. **RN-701 × RN-802:** the T8 sample stores sentences generated by the LLM. They are kept out of git, but the RN still have no explicit evaluation exception. This is a product decision.
-4. **Human spot check of the base**, by sampling (stage 2b).
-5. **Open cases from the v1.7 review** (product decision; see `docs/memoria/etapa-2b.md`).
-
-### Pending, no dependency
-
-1. Issue #1: more continuation-paragraph cases in the base tests (CC/1916, CPC/1973).
-2. The versioned base has stale metadata (collection date of the 4 normas.leg.br statutes, newer report fields), found in refactoring phase 1. The provisions are identical. Fix it in its own PR, with a deliberate rebuild.
-3. Two README screenshots (`docs/imagens/verificar-divergente.png`, `visao-geral.png`) no longer match what `main` renders; the other two match pixel for pixel. Regenerate them with `frontend/scripts/screenshots.cjs`.
-4. Known limits, listed in the memory files: the per-IP limit and the cost cap are per process; search quality is not measured; LexML lookup for LC and DL; Planalto lines without labels (tables, formulas) stay out and are counted; CPP arts. 194 and 611 are missing from the source.
+See `docs/ESTADO.md`: what is done, what is pending (waiting on the owner or on a key, or with no dependency) and the next step. This file does not repeat it, so there is only one source of status.
 
 ## 5. Techniques for "no behavior change"
 
@@ -125,7 +116,6 @@ The refactoring proved each phase with a safety net. The helper scripts lived in
 
 ## 6. Repository facts that are easy to miss
 
-- `.claude/settings.json` pre-approves `npm run lint`, a script that does not exist, and `npm run test *`, which does not match `npm test`. Suggested fix, for the owner to approve because it touches permissions: replace `Bash(npm run lint)` with `Bash(npm test)` and `Bash(npm run typecheck)`.
 - `.claude/worktrees/` may hold old worktrees from cloud subagents (not in git). They can be deleted.
 - `tests/test_readme.py` fails when the README numbers block is out of date with `resumo.json`. After an evaluation change, run `uv run python -m evaluation.readme`.
 - `npm run gen:api` regenerates `frontend/openapi.json` and `src/api.gen.ts` and needs the backend environment (`uv`). The CI runs `check:api`.
