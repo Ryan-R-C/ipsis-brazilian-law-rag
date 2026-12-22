@@ -17,7 +17,7 @@ Written on 17/12/2026, when the project moved from Claude Code cloud sessions to
 | Environment variables | `.env.example` |
 | Claude Code setup: permissions, formatting hook, `revisor-rn` agent, `/proxima-etapa` and `/implementar-rn` skills | `.claude/` |
 
-The RN and the product decisions are complete for what is built. Every user decision taken in the sessions is recorded either in the RN (v1.0 to v1.7), in `docs/memoria/historico-estado.md`, or in the memory files. Nothing decided in chat is missing from them.
+The RN and the product decisions are complete for what is built. The user decisions taken in the sessions are recorded in the RN (v1.0 to v1.7), in `docs/memoria/historico-estado.md` and in the memory files; the commit rule of 19/12/2026 is recorded only in this file (its line in section 3) and in the `/proxima-etapa` skill.
 
 ## 2. Machine setup
 
