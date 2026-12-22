@@ -1,6 +1,6 @@
 # Ipsis state
 
-Updated on 2026-12-18. At most 30 lines; the history lives in `docs/memoria/`.
+Updated on 2026-12-22. At most 30 lines; the history lives in `docs/memoria/`.
 
 ## On main
 
@@ -17,7 +17,3 @@ The implementation order is finished. What is left depends on others:
 - the real run of the baselines and of T8 (provider key and labeling of the sample);
 - RN-802 (real labeled answers) and the RN-701 × RN-802 decision in the RN;
 - human review of the base by sampling, and the open cases from the v1.7 review.
-
-No dependency:
-
-- issue #1 (more continuation cases in the base tests).
