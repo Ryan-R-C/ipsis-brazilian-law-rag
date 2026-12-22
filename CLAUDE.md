@@ -253,28 +253,28 @@ Fora do plano: reescrever o `BaseIndex` (antes `IndiceBase`), tirar as tabelas f
 - Escreva o teste primeiro, citando a RN.
 - Antes de dar uma tarefa por concluída, rode `pytest` e o lint. Se mexeu em `base/`, `citations/` ou `validator/`, rode também `evaluation.run`: a contagem de correções indevidas não pode subir.
 - Se precisar de um exemplo de texto legal, consulte a base ou rode a ingestão. Não digite.
-- Ao concluir uma etapa da ordem acima, atualize `docs/ESTADO.md` e escreva o detalhe em `docs/memoria/`.
+- Ao concluir uma etapa da ordem acima, atualize `docs/STATUS.md` e escreva o detalhe em `docs/memoria/`.
 - **Cada etapa vira um PR** para `main` (pedido do usuário em 04/12/2026), com o resumo da etapa, as RN cobertas, os números da avaliação e as decisões tomadas. Vale também para cada fase da refatoração e para mudanças avulsas, como os provedores de LLM.
   - Branch `claude/<assunto>` a partir da `main`.
   - Merge com commit de merge, só quando o usuário pedir.
 
 ## Claude Code neste repositório
 
-- **`/proxima-etapa`** retoma a próxima etapa da "Ordem de implementação" a partir de `docs/ESTADO.md`.
+- **`/proxima-etapa`** retoma a próxima etapa da "Ordem de implementação" a partir de `docs/STATUS.md`.
 - **`/implementar-rn RN-xxx`** implementa uma regra com teste primeiro.
 - **Subagente `revisor-rn`**: use-o antes de dar por concluída qualquer mudança em `base/`, `citations/` ou `validator/`. Ele revisa o diff contra as RN sem ter escrito o código.
 - **Permissões** (`.claude/settings.json`): editar `docs/regras-de-negocio.md`, `dados/base/` ou `backend/evaluation/dados/` sempre pede confirmação, porque a especificação muda só por decisão de produto, a base só pela ingestão e os rótulos-ouro só pela mão de uma pessoa. Ler `.env` é bloqueado.
-- **Hook de início de sessão**: mostra `docs/ESTADO.md` e o estado do git.
+- **Hook de início de sessão**: mostra `docs/STATUS.md` e o estado do git.
 - **Hook de formatação**: depois de cada edição em `.py` dentro de `backend/`, roda `ruff format` e `ruff check --fix` no arquivo e devolve os erros que sobrarem. Não faz nada enquanto `backend/pyproject.toml` não existir.
 
 ## Onde estamos
 
-O estado do projeto fica em `docs/ESTADO.md` (até 30 linhas, em inglês como os documentos novos), que o hook de início de sessão mostra. Leia antes de qualquer tarefa e atualize no mesmo PR que muda o estado. O histórico que ficava aqui está em `docs/memoria/historico-estado.md`, e o detalhe de cada etapa e fase em `docs/memoria/`.
+O estado do projeto fica em `docs/STATUS.md` (até 30 linhas, em inglês como os documentos novos), que o hook de início de sessão mostra. Leia antes de qualquer tarefa e atualize no mesmo PR que muda o estado. O histórico que ficava aqui está em `docs/memoria/historico-estado.md`, e o detalhe de cada etapa e fase em `docs/memoria/`.
 
 ## Não faça
 
 - Não dê uma etapa ou fase por concluída antes do merge do PR na `main` com o CI verde.
-- Não escreva diário neste arquivo: data, números da avaliação e decisões de uma etapa vão para `docs/memoria/<etapa>.md`, e `docs/ESTADO.md` guarda só o estado de hoje.
+- Não escreva diário neste arquivo: data, números da avaliação e decisões de uma etapa vão para `docs/memoria/<etapa>.md`, e `docs/STATUS.md` guarda só o estado de hoje.
 - Não mude a avaliação, os rótulos-ouro (`backend/evaluation/dados/`) ou a base (`dados/base/`) para um teste passar.
 - Não junte duas etapas, duas fases ou uma mudança avulsa no mesmo PR.
 - Não chame um provedor de LLM real nem rode linhas de base e T8 sem pedido: custam dinheiro e dependem do teto de custo.
