@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from ipsis.config import ENV_PREFIX, RN_NAMES, Config, load_config
+from ipsis.environment import load_environment
 
 
 def test_rn12_initial_values_from_the_specification() -> None:
@@ -42,6 +43,26 @@ def test_rn12_environment_variable_overrides() -> None:
 def test_rn12_invalid_value_fails_loudly() -> None:
     with pytest.raises(ValueError):
         load_config({"IPSIS_MAX_CANDIDATOS": "três"})
+
+
+def test_rn706_empty_variable_counts_as_unset() -> None:
+    """`.env.example` ships `IPSIS_TETO_CUSTO_MENSAL_USD=` empty: no ceiling yet ("a definir"),
+    so the Perguntar mode stays off. An empty value is the variable left unset, not an error."""
+    assert load_config({"IPSIS_TETO_CUSTO_MENSAL_USD": ""}).monthly_cost_cap_usd is None
+    assert load_config({"IPSIS_MAX_CANDIDATOS": "  "}).max_candidates == 3
+
+
+def test_rn12_env_example_loads_as_is() -> None:
+    """Copying `.env.example` to `.env` and exporting it must give a configuration that loads."""
+    example = Path(__file__).parents[2] / ".env.example"
+    env = dict(
+        line.split("=", 1)
+        for line in example.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    )
+    assert "IPSIS_TETO_CUSTO_MENSAL_USD" in env
+    assert load_config(env).monthly_cost_cap_usd is None
+    assert load_environment(env).llm_provider == env["IPSIS_LLM_PROVEDOR"]
 
 
 def test_rn12_immutable_config() -> None:

@@ -68,15 +68,15 @@ _CONVERTERS: dict[object, Callable[[str], Any]] = {
 
 
 def load_config(environment: Mapping[str, str] | None = None) -> Config:
-    """Builds the configuration from the environment (RN section 12). An invalid value raises
-    ValueError."""
+    """Builds the configuration from the environment (RN section 12). An empty variable keeps
+    the default; an invalid value raises ValueError."""
     env = os.environ if environment is None else environment
     values: dict[str, Any] = {}
     for f in fields(Config):
         name = ENV_PREFIX + RN_NAMES[f.name]
         raw = env.get(name)
-        if raw is None:
-            continue
+        if raw is None or not raw.strip():
+            continue  # empty, as in `.env.example`: the variable is left unset
         converter = _CONVERTERS[f.type]
         try:
             values[f.name] = converter(raw)
