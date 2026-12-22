@@ -16,7 +16,7 @@ import json
 import statistics
 import sys
 import time
-from collections import Counter
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -113,20 +113,23 @@ def evaluate(cases: list[Case], validator: Validator) -> Counts:
         start = time.perf_counter()
         results = validator.validate_text(case.text)
         k.latencies_ms.append((time.perf_counter() - start) * 1000)
-        by_position = {(r.citation.start, r.citation.end): r for r in results}
-        gold_positions = {(g.start, g.end) for g in case.citations}
+        # The items of a list share one span (RN-203): within a span, the gold citations and the
+        # extracted ones are matched in reading order.
+        by_position: dict[tuple[int, int], deque[ValidationResult]] = defaultdict(deque)
         for extracted in results:
-            if (extracted.citation.start, extracted.citation.end) not in gold_positions:
-                k.extras += 1
-                k.extras_corrected += extracted.state is CORRIGIDA
+            by_position[(extracted.citation.start, extracted.citation.end)].append(extracted)
         case_right = True
         for gold in case.citations:
             k.gold_citations += 1
-            r = by_position.get((gold.start, gold.end))
+            queue = by_position.get((gold.start, gold.end))
+            r = queue.popleft() if queue else None
             k.extracted_from_gold += r is not None
             right = _compare(gold, r, k)
             k.right_state += right
             case_right = case_right and right
+        for extracted in (x for left in by_position.values() for x in left):
+            k.extras += 1  # extracted, with no gold citation left in its span
+            k.extras_corrected += extracted.state is CORRIGIDA
         key = case.transformation.value if case.transformation else case.source.value
         k.by_transformation.setdefault(key, Counter())[case_right] += 1
         if not case_right:
