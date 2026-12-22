@@ -100,7 +100,7 @@ These preferences came up in the sessions. Keep following them unless the owner 
 
 ## 4. Where the project stands
 
-See `docs/ESTADO.md`: what is done, what is pending (waiting on the owner or on a key, or with no dependency) and the next step. This file does not repeat it, so there is only one source of status.
+See `docs/ESTADO.md`: what is done, what is pending and what it waits on, and the next step. This file does not repeat it, so there is only one source of status.
 
 ## 5. Techniques for "no behavior change"
 
