@@ -1,5 +1,5 @@
 # Ipsis
-![Ipsis "check text" screen: a legal text where each statute citation is labeled verified, corrected, divergent or out of scope, with the details of a divergent citation on the side](docs/assets/cover.png)
+![Ipsis pipeline: an LLM answer or pasted text goes through rule-based extraction and validation against the official law snapshot, and each citation is labeled verified, corrected, divergent or out of scope](docs/assets/cover.png)
 
 **Toda citação, ipsis litteris.** · *Every citation, ipsis litteris.*
 
