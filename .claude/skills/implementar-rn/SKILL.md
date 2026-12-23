@@ -1,15 +1,15 @@
 ---
 name: implementar-rn
-description: Implementa uma ou mais regras de negócio do Ipsis (IDs RN-xxx de docs/regras-de-negocio.md) com teste primeiro e rastreabilidade.
+description: Implements one or more Ipsis business rules (IDs RN-xxx in docs/regras-de-negocio.md) test-first and with traceability.
 argument-hint: "RN-xxx [RN-yyy ...]"
 disable-model-invocation: true
 ---
 
-Implemente: $ARGUMENTS
+Implement: $ARGUMENTS
 
-1. **Leia a regra inteira** em `docs/regras-de-negocio.md`, mais as regras e parâmetros (seção 12) que ela cita. Repita para mim, em uma ou duas frases, o comportamento que vai implementar.
-2. **Procure lacunas.** Se a regra estiver ambígua, incompleta ou em conflito com outra RN ou com o código existente, pare e pergunte. Não edite `docs/regras-de-negocio.md` sem pedido: a regra muda primeiro no documento, por decisão minha.
-3. **Testes primeiro.** Um teste por comportamento da regra, nomeado `test_rnXXX_<passo>_<descricao>` (ex.: `test_rn402_3b_texto_citado_em_outro_artigo_corrige`). Cubra também o caminho de dúvida: exceção, empate ou dado faltante devem dar DIVERGENTE (RN-503), nunca CORRIGIDA ou CONFERIDA. Texto de lei vem da base por script (RN-806), nunca digitado. O validador usa versões falsas de `BaseRepository` e `NormLookup`.
-4. **Implemente o mínimo** para os testes passarem, com docstring citando a RN e o passo. Nada de LLM decidindo estado (RN-401); nada de texto do usuário em disco ou log (RN-701); parâmetros só via `config.py`.
-5. **Confira** com `uv run pytest`, `uv run ruff check .` e `uv run mypy src` em `backend/`. Se tocou `base/`, `citations/` ou `validator/`, rode a avaliação (quando existir) e peça uma revisão ao subagente `revisor-rn`.
-6. **Resuma** o que foi implementado, quais testes cobrem cada passo da regra e o que ficou de fora.
+1. **Read the whole rule** in `docs/regras-de-negocio.md`, plus the rules and parameters (section 12) it cites. Repeat to me, in one or two sentences, the behavior you will implement.
+2. **Look for gaps.** If the rule is ambiguous, incomplete or in conflict with another RN or with the existing code, stop and ask. Do not edit `docs/regras-de-negocio.md` unless asked: the rule changes in the document first, by my decision.
+3. **Tests first.** One test per behavior of the rule, named `test_rnXXX_<step>_<description>` (e.g. `test_rn402_3b_quoted_text_in_another_article_corrects`). Also cover the doubt path: an exception, a tie or missing data must give DIVERGENTE (RN-503), never CORRIGIDA or CONFERIDA. Law text comes from the base by script (RN-806), never typed. The validator uses fake versions of `BaseRepository` and `NormLookup`.
+4. **Implement the minimum** for the tests to pass, with a docstring citing the RN and the step. No LLM deciding a state (RN-401); no user text on disk or in logs (RN-701); parameters only through `config.py`.
+5. **Check** with `uv run pytest`, `uv run ruff check .` and `uv run mypy` in `backend/`. If you touched `base/`, `citations/` or `validator/`, run the evaluation (`uv run python -m evaluation.run`) and ask the `revisor-rn` subagent for a review.
+6. **Summarize** what was implemented, which tests cover each step of the rule and what was left out.

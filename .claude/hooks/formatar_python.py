@@ -1,8 +1,8 @@
-"""Hook PostToolUse do Claude Code: formata e confere com ruff o .py editado em backend/.
+"""Claude Code PostToolUse hook: formats and lints with ruff the .py edited in backend/.
 
-Não faz nada se o arquivo não for .py dentro de backend/, se backend/pyproject.toml
-ainda não existir ou se o uv não estiver instalado. Quando sobram erros de lint,
-sai com código 2 para que o Claude Code mostre a saída ao Claude e ele corrija.
+Does nothing if the file is not a .py inside backend/, if backend/pyproject.toml
+does not exist yet or if uv is not installed. When lint errors remain, it exits
+with code 2 so that Claude Code shows the output to Claude, which fixes them.
 """
 
 import json
@@ -45,9 +45,9 @@ def main() -> int:
     lint = ruff("check", "--fix")
     ruff("format")
     if lint.returncode != 0:
-        lint = ruff("check")  # posições atualizadas depois da formatação
+        lint = ruff("check")  # positions updated after formatting
     if lint.returncode != 0:
-        print(f"ruff encontrou problemas em {arquivo.relative_to(raiz)}:", file=sys.stderr)
+        print(f"ruff found problems in {arquivo.relative_to(raiz)}:", file=sys.stderr)
         print((lint.stdout + lint.stderr).strip(), file=sys.stderr)
         return 2
     return 0

@@ -1,6 +1,6 @@
 # Current state (adoption)
 
-Map of Ipsis when it adopted Trama (2026-12-18), with no change to app code, as Trama's adoption mode requires. The day-to-day state stays in `docs/ESTADO.md`.
+Map of Ipsis when it adopted Trama (2026-12-18), with no change to app code, as Trama's adoption mode requires. The day-to-day state stays in `docs/STATUS.md`.
 
 ## Stack
 
@@ -18,7 +18,7 @@ pytest, ruff and mypy in `backend/`; `npm run typecheck` and `npm test` (vitest)
 
 - `docs/regras-de-negocio.md`: business rules (RN-xxx)
 - `docs/questoes-de-produto.md`: product decisions
-- Plan: the "Implementation order" section of `CLAUDE.md`, with the state in `docs/ESTADO.md`.
+- Plan: the "Implementation order" section of `CLAUDE.md`, with the state in `docs/STATUS.md`.
 
 ## Project skills and hooks
 
@@ -26,4 +26,4 @@ pytest, ruff and mypy in `backend/`; `npm run typecheck` and `npm test` (vitest)
 
 ## Known gaps
 
-The "identical base" tests depend on local data and cache and do not run in CI (audit of Dec 18). The versioned base has stale metadata (collection date of 4 statutes from normas.leg.br and new report fields; the provisions are the same), tracked in `docs/ESTADO.md`.
+The "identical base" tests depend on local data and cache and do not run in CI (audit of Dec 18).

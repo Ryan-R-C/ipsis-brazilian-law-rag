@@ -1,6 +1,6 @@
 # Histórico do "Estado atual" do CLAUDE.md
 
-Movido do `CLAUDE.md` em 18/12/2026, sem mudar o texto, para o CLAUDE.md caber no contexto de qualquer modelo. O estado de hoje fica em `docs/ESTADO.md`; o detalhe de cada etapa, nos outros arquivos desta pasta.
+Movido do `CLAUDE.md` em 18/12/2026, sem mudar o texto, para o CLAUDE.md caber no contexto de qualquer modelo. O estado de hoje fica em `docs/STATUS.md`; o detalhe de cada etapa, nos outros arquivos desta pasta.
 
 - 30/11/2026: decisões de produto e regras de negócio (v1.0) fechadas; stack confirmada; repositório criado com a documentação e a configuração do Claude Code.
 - 01/12/2026: RN v1.1 e v1.2. **Etapa 1 concluída** (domínio e ingestão do CC). Detalhes, decisões e armadilhas em `docs/memoria/etapa-1.md`.
