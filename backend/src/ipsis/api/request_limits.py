@@ -24,6 +24,10 @@ def client_ip(request: Request, trust_proxy: bool) -> str:
         address = ipaddress.ip_address(ip)
     except ValueError:
         return ip
+    if address.version == 6 and address.ipv4_mapped is not None:
+        # A dual-stack socket reports IPv4 clients as ::ffff:a.b.c.d, and all of them share one
+        # /64: count them by their IPv4 address.
+        return str(address.ipv4_mapped)
     if address.version == 6:  # a /64 usually belongs to a single client
         return str(ipaddress.ip_network(f"{address}/64", strict=False))
     return str(address)

@@ -320,6 +320,22 @@ def test_rn704_ipv6_counts_per_64_block(tmp_path: Path, clock: Clock) -> None:
     assert post("2001:db8:1:3::1") == 200
 
 
+def test_rn704_ipv4_mapped_ipv6_counts_per_ipv4_address(tmp_path: Path, clock: Clock) -> None:
+    """A dual-stack socket reports IPv4 clients as ::ffff:a.b.c.d; all of them sit in one /64,
+    so they must count by their IPv4 address, not as a single IPv6 block."""
+    ctx = _context(tmp_path, clock, max_requests_per_ip_per_day=1)
+    ctx.environment = Environment(PROVIDER, trust_proxy=True, frontend_dir=tmp_path / "sem")
+    client = TestClient(create_app(ctx))
+
+    def post(ip: str) -> int:
+        h = {"X-Forwarded-For": ip}
+        return client.post("/api/verificar", json={"texto": "a"}, headers=h).status_code
+
+    assert post("::ffff:1.1.1.1") == 200
+    assert post("::ffff:2.2.2.2") == 200  # another client, not the same /64
+    assert post("1.1.1.1") == 429  # the same client, written as plain IPv4
+
+
 def test_rn703_reports_have_a_per_ip_limit(tmp_path: Path, clock: Clock) -> None:
     ctx = _context(tmp_path, clock)
     ctx.report_limit = PerIPLimit(1, clock)
