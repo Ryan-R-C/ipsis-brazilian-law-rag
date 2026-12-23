@@ -443,6 +443,29 @@ def test_rn203_statute_after_a_list_applies_to_every_item(text: str, expected: l
     assert ids(text) == expected
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Veja o art. 5º, inciso I, e o § 1º, inciso II, da CF.",
+        "Veja o art. 5º, caput, e o § 1º, inciso II, da CF.",
+        "Veja o art. 5º, § 1º, inciso I, e o § 2º, alínea a, da CF.",
+        "Veja o art. 5º, § 1º, e o inciso II da CF.",
+    ],
+)
+def test_rn203_items_of_one_article_never_invent_a_provision(text: str) -> None:
+    """An item with more than one level, or deeper than the chain, is not read as a sibling:
+    taking its upper levels from the chain would cite a provision the text never cites."""
+    invented = {"CF:art5.inc2", "CF:art5.par1.inc1.alia", "CF:art5.cpt.inc2", "CF:art5.par2"}
+    assert not invented & set(ids(text)) - {None}
+
+
+def test_rn203_statute_before_the_next_item_is_not_the_list_statute() -> None:
+    """Only a statute written after the list is shared (RN-203); one written before the next
+    item belongs to that item, and the first item keeps its own (RN-204 inheritance)."""
+    text = "O CC foi violado. O art. 186 e a Lei 8.078/90, art. 6º, foram citados."
+    assert ids(text) == [None, "CC:art186", "CDC:art6"]  # None: the generic reference to the CC
+
+
 def test_rn203_plural_articles_with_subdivision_and_loose_number() -> None:
     """Mixed list: "arts." in the plural with a single article read, then a subdivision and loose
     numbers before the statute. The loose numbers are more articles of the list (stage 6

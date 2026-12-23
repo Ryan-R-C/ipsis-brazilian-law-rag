@@ -272,11 +272,16 @@ class ProvisionReader:
         if chain.units[0].level is not Level.ARTICLE or len(chain.units) < 2:
             return []
         items: list[Chain] = []
+        deepest = _DEPTH[chain.units[-1].level]
         p = chain.end
         while (s := joint.match(self.f, p, limit)) and s.end() > p:
             u = self._labeled_unit(s.end(), limit, article=False)
             if u is None:
                 break
+            if _DEPTH[u.level] > deepest or (
+                items and _DEPTH[u.level] > _DEPTH[items[-1].units[-1].level]
+            ):
+                return []  # a deeper item: whose level it hangs from is not written
             above = [x for x in chain.units if _DEPTH[x.level] < _DEPTH[u.level]]
             items.append(Chain([*above, u], u.start, u.end))
             p = u.end

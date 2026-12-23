@@ -271,7 +271,8 @@ class _ParagraphExtractor:
         art. 187 do CC")."""
         for i in range(len(self.findings) - 1, 0, -1):
             a, b = self.findings[i - 1], self.findings[i]
-            if a.statute is None and not a.anaphora and b.statute is not None:
+            after_b = b.statute is not None and b.statute.start >= b.chain.end
+            if a.statute is None and not a.anaphora and after_b:
                 joint = _LIST_SHARE_JOINT.fullmatch(self.folded, a.chain.end, b.start)
                 if joint:
                     b.group = b.group if b.group >= 0 else i
