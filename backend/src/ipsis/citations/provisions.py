@@ -136,7 +136,10 @@ _RANGE = re.compile(r"\s+(?:a|ate)\s+")
 _DESCENDS = re.compile(r"\s+d[oa]s?\s+")  # "inciso II do art. 1º"
 _SUFFIX_SEPARATOR = re.compile(r"\s*,\s*|\s+")
 _LOOSE_ROMAN = re.compile(_ROM + _SUF)
-_LOOSE_SUBCLAUSE = re.compile(r"(?P<letter>[a-z])(?=\s*[,;:)]|\s*\.(?:\s|$)|\s*$)")
+# The letter may be written in quotes ("a", “a”, 'a'): then it is the subclause, not quoted text.
+_LOOSE_SUBCLAUSE = re.compile(
+    r"(?P<open>[\"“'‘])?(?P<letter>[a-z])(?(open)[\"”'’])(?=\s*[,;:)]|\s*\.(?:\s|$)|\s*$)"
+)
 
 # Possible start of a chain (the first label).
 CHAIN_START = re.compile(
@@ -295,7 +298,7 @@ class ProvisionReader:
                 u = self._values(Level.CLAUSE, q, limit, plural=False, start=q, loose_value=True)
                 if u is None and units[-1].level is Level.CLAUSE:
                     a = _LOOSE_SUBCLAUSE.match(self.f, q, limit)
-                    if a and self.o[a.start()].islower():
+                    if a and self.o[a.start("letter")].islower():
                         u = ChainUnit(
                             Level.SUBCLAUSE, [Value(a["letter"], letter=a["letter"])], q, a.end()
                         )
