@@ -49,6 +49,9 @@ _ANAPHORA = re.compile(
     r")(?![a-z])"
 )
 _LIST_JOINT = re.compile(r"\s*(?:,\s*(?:(?:e|ou)\s+)?|(?:e|ou)\s+)")
+# A list joint that may carry an article before the next item ("art. 186 e o art. 187 do CC");
+# the statute after the list is every item's (RN-203, user decision 2026-12-23).
+_LIST_SHARE_JOINT = re.compile(r"\s*(?:,\s*(?:(?:e|ou)\s+)?|(?:e|ou)\s+)(?:(?:o|a|os|as)\s+)?")
 _STATUTE_FIRST = re.compile(r"\s*,?\s*")
 # Article without a label ("6º", "1.015 do", "6º-A"); not "6 meses" nor a year ("1988 da").
 _LOOSE_ARTICLE_VALUE = re.compile(
@@ -166,6 +169,8 @@ class _ParagraphExtractor:
         chain, mention = self._chain_with_statute_after(p, chain)
         if mention is None:
             mixed_end = self._mixed_list(chain)
+            if mixed_end is None:
+                mixed_end = self._sibling_list(chain)
             if mixed_end is not None:
                 return mixed_end
         finding = _Finding(chain, chain.start, chain.end)
@@ -201,6 +206,24 @@ class _ParagraphExtractor:
         for s in loose[:-1]:
             self.findings.append(_Finding(s, s.start, s.end, group=group, loose=True))
         last = loose[-1]
+        self.findings.append(
+            _Finding(last, last.start, mention.end, mention, group=group, loose=True)
+        )
+        return mention.end
+
+    def _sibling_list(self, chain: Chain) -> int | None:
+        """Step 1 (RN-203, user decision 2026-12-23): "art. 5º, caput e § 1º, da CF", items of
+        one article joined as a list and followed by the statute, which is every item's. Grouped
+        like `_mixed_list`, so that no item takes the quotes (RN-206)."""
+        items = self.reader.siblings(chain, _LIST_SHARE_JOINT, self.end)
+        mention = self._statute_after(items[-1]) if items else None
+        if mention is None:
+            return None
+        group = _MIXED_LIST_GROUP + len(self.findings)
+        self.findings.append(_Finding(chain, chain.start, chain.end, group=group))
+        for s in items[:-1]:
+            self.findings.append(_Finding(s, s.start, s.end, group=group, loose=True))
+        last = items[-1]
         self.findings.append(
             _Finding(last, last.start, mention.end, mention, group=group, loose=True)
         )
@@ -249,7 +272,7 @@ class _ParagraphExtractor:
         for i in range(len(self.findings) - 1, 0, -1):
             a, b = self.findings[i - 1], self.findings[i]
             if a.statute is None and not a.anaphora and b.statute is not None:
-                joint = _LIST_JOINT.fullmatch(self.folded, a.chain.end, b.start)
+                joint = _LIST_SHARE_JOINT.fullmatch(self.folded, a.chain.end, b.start)
                 if joint:
                     b.group = b.group if b.group >= 0 else i
                     a.group = b.group

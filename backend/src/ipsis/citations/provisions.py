@@ -265,6 +265,23 @@ class ProvisionReader:
                 end = end_of(m2)
         return ChainUnit(level, values, start, end)
 
+    def siblings(self, chain: Chain, joint: re.Pattern[str], limit: int) -> list[Chain]:
+        """RN-203 (user decision, 2026-12-23): more items of the same article after the chain,
+        joined as a list ("art. 5º, caput e § 1º", "art. 5º, inciso I, e o inciso II"). Each
+        item keeps the levels of the chain above its own and becomes a chain of its own."""
+        if chain.units[0].level is not Level.ARTICLE or len(chain.units) < 2:
+            return []
+        items: list[Chain] = []
+        p = chain.end
+        while (s := joint.match(self.f, p, limit)) and s.end() > p:
+            u = self._labeled_unit(s.end(), limit, article=False)
+            if u is None:
+                break
+            above = [x for x in chain.units if _DEPTH[x.level] < _DEPTH[u.level]]
+            items.append(Chain([*above, u], u.start, u.end))
+            p = u.end
+        return items
+
     def chain(self, p: int, limit: int, *, singular_list: bool = False) -> Chain | None:
         """RN-202: lower levels before the article ("inciso II do art. 1º"), the article and the
         levels after it ("art. 5º, LXXVIII", "art. 927, parágrafo único")."""

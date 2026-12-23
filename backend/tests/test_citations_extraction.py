@@ -108,7 +108,8 @@ def test_rn202_rn203_list_becomes_one_citation_per_provision() -> None:
     assert ids("Veja os arts. 186, 187 e 188 do CC.") == ["CC:art186", "CC:art187", "CC:art188"]
     assert ids("Veja o art. 5º, incisos I e II, da CF.") == ["CF:art5.inc1", "CF:art5.inc2"]
     assert ids("Veja os §§ 1º e 2º do art. 5º da CF.") == ["CF:art5.par1", "CF:art5.par2"]
-    assert ids("Veja o art. 186 e o art. 187 do CC.") == [None, "CC:art187"]
+    # The statute after a list applies to every item (user decision, 2026-12-23).
+    assert ids("Veja o art. 186 e o art. 187 do CC.") == ["CC:art186", "CC:art187"]
     assert ids("Veja o art. 186 e art. 187 do CC.") == ["CC:art186", "CC:art187"]
 
 
@@ -119,6 +120,21 @@ def test_rn202_rn203_range() -> None:
         "CF:art5.inc2",
         "CF:art5.inc3",
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Veja o art. 5º, § único, e o art. 6º do CC.", ["CC:art5.parunico", "CC:art6"]),
+        ("Veja o art. 5º, caput e § 1º, da CF.", ["CF:art5.cpt", "CF:art5.par1"]),
+        ("Veja o art. 5º, inciso I, e o inciso II da CF.", ["CF:art5.inc1", "CF:art5.inc2"]),
+    ],
+)
+def test_rn203_statute_after_a_list_applies_to_every_item(text: str, expected: list[str]) -> None:
+    """RN-203 (user decision, 2026-12-23): in a list, also with "o" before the next item or
+    with items of different levels of one article, the statute after the list is every
+    item's statute."""
+    assert ids(text) == expected
 
 
 def test_rn203_range_above_maximum_only_ends() -> None:
