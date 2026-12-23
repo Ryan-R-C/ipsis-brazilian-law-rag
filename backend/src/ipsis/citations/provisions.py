@@ -49,13 +49,15 @@ class Value:
 
 @dataclass(slots=True)
 class ChainUnit:
-    """One written level, with one or more values (list) or two ends (range)."""
+    """One written level, with one or more values: a list whose items are single values or
+    ranges ("I a III e V")."""
 
     level: Level
     values: list[Value]
     start: int
     end: int
-    is_range: bool = False
+    # Indices `i` where `values[i]` and `values[i + 1]` are the two ends of a range.
+    ranges: list[int] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -68,7 +70,7 @@ class Chain:
 
     @property
     def multiple(self) -> bool:
-        return any(len(u.values) > 1 or u.is_range for u in self.units)
+        return any(len(u.values) > 1 for u in self.units)
 
     def paths(self, max_range: int) -> list[list[tuple[Level, Value]]]:
         """RN-203: one path per provision (product of the expanded lists and ranges)."""
@@ -157,14 +159,25 @@ def _value(m: re.Match[str], level: Level, original: str, end: int) -> Value:
 
 
 def _expand(u: ChainUnit, max_range: int) -> list[Value]:
+    """RN-203: each item of the list stays; each range in it is expanded (`_expand_range`)."""
+    out: list[Value] = []
+    i = 0
+    while i < len(u.values):
+        if i in u.ranges:
+            out += _expand_range(u.level, u.values[i], u.values[i + 1], max_range)
+            i += 2
+        else:
+            out.append(u.values[i])
+            i += 1
+    return out
+
+
+def _expand_range(level: Level, a: Value, b: Value, max_range: int) -> list[Value]:
     """RN-203: a range with up to `max_range` provisions becomes all of them; above that,
     only the ends."""
-    if not u.is_range:
-        return u.values
-    a, b = u.values
     if a.suffix or b.suffix:
         return [a, b]
-    if u.level is Level.SUBCLAUSE and a.letter and b.letter:
+    if level is Level.SUBCLAUSE and a.letter and b.letter:
         begin, end = ord(a.letter), ord(b.letter)
         make: Callable[[int], Value] = lambda n: Value(chr(n), letter=chr(n))  # noqa: E731
     elif a.roman and b.roman:
@@ -251,19 +264,22 @@ class ProvisionReader:
             return None
         values = [value(m)]
         end = end_of(m)
-        if plural or loose_value:
+        ranges: list[int] = []
+        while plural or loose_value:
             i = _RANGE.match(self.f, end, limit)
             m2 = read(i.end()) if i else None
-            if m2 is not None:
-                return ChainUnit(level, [values[0], value(m2)], start, end_of(m2), is_range=True)
-            while True:
-                s = _LIST.match(self.f, end, limit)
-                m2 = read(s.end()) if s else None
-                if m2 is None or (loose_value and self._names_statute(m2.start(), limit)):
-                    break
+            if m2 is not None and (not ranges or ranges[-1] != len(values) - 2):
+                ranges.append(len(values) - 1)  # RN-203: a range as an item of the list
                 values.append(value(m2))
                 end = end_of(m2)
-        return ChainUnit(level, values, start, end)
+                continue
+            s = _LIST.match(self.f, end, limit)
+            m2 = read(s.end()) if s else None
+            if m2 is None or (loose_value and self._names_statute(m2.start(), limit)):
+                break
+            values.append(value(m2))
+            end = end_of(m2)
+        return ChainUnit(level, values, start, end, ranges)
 
     def chain(self, p: int, limit: int, *, singular_list: bool = False) -> Chain | None:
         """RN-202: lower levels before the article ("inciso II do art. 1º"), the article and the

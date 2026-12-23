@@ -121,6 +121,33 @@ def test_rn202_rn203_range() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Veja os arts. 186 a 188 e 190 do CC.",
+            ["CC:art186", "CC:art187", "CC:art188", "CC:art190"],
+        ),
+        (
+            "Veja os arts. 186, 187 a 189 do CC.",
+            ["CC:art186", "CC:art187", "CC:art188", "CC:art189"],
+        ),
+        (
+            "Veja o art. 5º, I a III e V, da CF.",
+            ["CF:art5.inc1", "CF:art5.inc2", "CF:art5.inc3", "CF:art5.inc5"],
+        ),
+        (
+            "Veja os §§ 1º a 2º e 4º do art. 5º da CF.",
+            ["CF:art5.par1", "CF:art5.par2", "CF:art5.par4"],
+        ),
+    ],
+)
+def test_rn203_list_with_a_range_expands_every_item(text: str, expected: list[str]) -> None:
+    """RN-203: a list whose items include a range is still one citation per provision, and the
+    statute after it is not lost (before, the chain stopped at the range and got T9)."""
+    assert ids(text) == expected
+
+
 def test_rn203_range_above_maximum_only_ends() -> None:
     assert ids("Veja os arts. 1º a 30 do CC.", max_range=20) == ["CC:art1", "CC:art30"]
     assert len(ids("Veja os arts. 1º a 20 do CC.", max_range=20)) == 20
