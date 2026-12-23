@@ -1,7 +1,8 @@
 """LexML lookups: T1 and FORA_DA_BASE in the generator (RN-803) and in the validator (RN-402,
 step 1).
 
-Uses the URN resolver (`/urn/urn:lex:br:federal:lei:{year};{number}`): LexML's SRU search falls
+Uses the URN resolver (`/urn/urn:lex:br:federal:<type>:{year};{number}`, with `lei`,
+`lei.complementar` or `decreto.lei`): LexML's SRU search falls
 into the anti-robot check from the cloud, but the resolver answers (finding of 01/12/2026). The
 answers are stored so the test set can be regenerated without network (RN-806).
 """
@@ -12,7 +13,7 @@ import time
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 import httpx
 
@@ -50,20 +51,51 @@ class LexmlLookup(Protocol):
     def query_law(self, number: int, year: int) -> LexmlAnswer: ...
 
 
+@runtime_checkable
+class NormResolver(Protocol):
+    """A lookup of any type of norm that `STATUTE_URNS` knows (RN-402, step 1)."""
+
+    def query_norm(self, type_: StatuteType, number: int, year: int) -> LexmlAnswer: ...
+
+
+# RN-402, step 1: the types a citation can name by type + number + year, with the LexML URN type
+# and the start of the resolver's title. The URN types of complementary laws and decree-laws were
+# confirmed by the resolver's answers stored for RN-107 (`dados/fontes/lexml/datas_normas.json`).
+STATUTE_URNS: dict[StatuteType, tuple[str, str]] = {
+    StatuteType.LAW: ("lei", r"Lei"),
+    StatuteType.COMPLEMENTARY_LAW: ("lei.complementar", r"Lei\s+Complementar"),
+    StatuteType.DECREE_LAW: ("decreto.lei", r"Decreto[-\s]?Lei"),
+}
+
+
+def statute_urn(type_: StatuteType, number: int, year: int) -> str:
+    """E.g. urn:lex:br:federal:lei.complementar:1975;24. KeyError for a type without a URN."""
+    return f"urn:lex:br:federal:{STATUTE_URNS[type_][0]}:{year};{number}"
+
+
 def law_urn(number: int, year: int) -> str:
-    return f"urn:lex:br:federal:lei:{year};{number}"
+    return statute_urn(StatuteType.LAW, number, year)
 
 
-def interpret(urn: str, number: int, year: int, html: str, today: date) -> LexmlAnswer:
+def interpret(
+    urn: str,
+    number: int,
+    year: int,
+    html: str,
+    today: date,
+    type_: StatuteType = StatuteType.LAW,
+) -> LexmlAnswer:
     """Reads the title of the resolver's page. Only "urn não encontrada" proves the norm does not
-    exist; existence requires the number and the year in the title."""
+    exist; existence requires the type, the number and the year in the title."""
     m = _TITLE.search(html)
     title = " ".join(m[1].split()) if m else ""
     thousands = f"{number:,}".replace(",", ".")
+    name = STATUTE_URNS[type_][1]
     exists: bool | None
     if NOT_FOUND in title.casefold():
         exists = False
-    elif re.match(rf"Lei n[ºo°] {re.escape(thousands)}\b", title) and re.search(
+    # (?![\d.]): "nº 2" must not match "nº 2.024" (a prefix followed by the thousands dot).
+    elif re.match(rf"{name} n[ºo°] {re.escape(thousands)}(?![\d.])", title) and re.search(
         rf"\b{year}\b", title
     ):
         exists = True
@@ -109,12 +141,15 @@ class LexmlResolver:
         return None
 
     def query_law(self, number: int, year: int) -> LexmlAnswer:
-        urn = law_urn(number, year)
+        return self.query_norm(StatuteType.LAW, number, year)
+
+    def query_norm(self, type_: StatuteType, number: int, year: int) -> LexmlAnswer:
+        urn = statute_urn(type_, number, year)
         url = RESOLVER_URL + urn
         require_official_source(url)
         response = self._client.get(url)
         response.raise_for_status()
-        return interpret(urn, number, year, response.text, today_in_brazil())
+        return interpret(urn, number, year, response.text, today_in_brazil(), type_)
 
 
 class MissingLookup(RuntimeError):
@@ -124,8 +159,11 @@ class MissingLookup(RuntimeError):
 class StoredLookup:
     """Answers stored in JSON; queries the network (if any) only for what is missing."""
 
-    def __init__(self, path: Path, network: LexmlLookup | None = None) -> None:
+    def __init__(self, path: Path, network: LexmlLookup | NormResolver | None = None) -> None:
         self._path = path
+        # A law is asked with `query_law`; the other types need a network with `query_norm`
+        # (RN-402, step 1). Without one, a missing answer raises `MissingLookup`, which the
+        # validator's lookup turns into step 1c.
         self._network = network
         self._data: dict[str, dict[str, Any]] = (
             json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
@@ -133,11 +171,19 @@ class StoredLookup:
         self.new = 0
 
     def query_law(self, number: int, year: int) -> LexmlAnswer:
-        urn = law_urn(number, year)
+        return self.query_norm(StatuteType.LAW, number, year)
+
+    def query_norm(self, type_: StatuteType, number: int, year: int) -> LexmlAnswer:
+        urn = statute_urn(type_, number, year)
         if urn not in self._data:
             if self._network is None:
                 raise MissingLookup(urn)
-            r = self._network.query_law(number, year)
+            if isinstance(self._network, NormResolver):
+                r = self._network.query_norm(type_, number, year)
+            elif type_ is StatuteType.LAW:
+                r = self._network.query_law(number, year)
+            else:
+                raise MissingLookup(urn)
             self._data[urn] = {
                 "existe": r.exists,
                 "titulo": r.title,
@@ -270,21 +316,21 @@ class StoredDates:
 
 
 class LexmlNormLookup:
-    """The validator's `NormLookup` (RN-402, step 1) over a `LexmlLookup`.
+    """The validator's `NormLookup` (RN-402, step 1) over a `NormResolver`.
 
-    Only laws can be looked up for now; another type, a norm without a year, an inconclusive
-    answer or a failed lookup return None, which the validator treats as LexML unavailable
-    (step 1c). `exists` follows the validator's protocol.
+    Laws, complementary laws and decree-laws are looked up (`STATUTE_URNS`); another type, an
+    inconclusive answer or a failed lookup return None, which the validator treats as LexML
+    unavailable (step 1c). `exists` follows the validator's protocol.
     """
 
-    def __init__(self, lookup: LexmlLookup) -> None:
+    def __init__(self, lookup: NormResolver) -> None:
         self._lookup = lookup
 
     def exists(self, type: StatuteType, number: int, year: int) -> bool | None:
-        if type is not StatuteType.LAW:
+        if type not in STATUTE_URNS:
             return None
         try:
-            return self._lookup.query_law(number, year).exists
+            return self._lookup.query_norm(type, number, year).exists
         except Exception:  # RN-503: a failed lookup decides nothing
             return None
 

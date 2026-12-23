@@ -94,7 +94,7 @@ Todos os ajustes têm teste, e os testes falham com o defeito de volta (conferid
 ## Pendências
 
 - **Extração (etapa 4):** em "arts. 5º, § LXXVIII e 6º da CF", o "6º da CF" vira REFERENCIA_GENERICA. Foi achado pela revisão e não está corrigido.
-- **`ConsultaNormasLexml`:** lei complementar e decreto-lei ainda caem no 1c, porque a URN do LexML para esses tipos não foi confirmada.
+- **`ConsultaNormasLexml`:** lei complementar e decreto-lei ainda caem no 1c, porque a URN do LexML para esses tipos não foi confirmada. *(Resolvido em 23/12/2026: `LexmlNormLookup` consulta também `lei.complementar` e `decreto.lei`; as URNs foram confirmadas pelas respostas do resolvedor guardadas para a RN-107 em `dados/fontes/lexml/datas_normas.json`.)*
 - **Etapa 6:** aplicar as correções ao texto (RN-505), usando a posição do texto citado para o T5. A `Citacao` só guarda a posição do trecho.
 - **Etapa 7:** regeneração (RN-504) e busca lexical e semântica nos candidatos (RN-405).
 - **Etapa 2b:** os diplomas da RN-101 que faltam hoje dão FORA_DA_BASE com VERIFICACAO_INCOMPLETA. Depois da 2b, regenerar o conjunto e rodar a avaliação.
