@@ -141,6 +141,16 @@ _LOOSE_SUBCLAUSE = re.compile(
     r"(?P<open>[\"“'‘])?(?P<letter>[a-z])(?(open)[\"”'’])(?=\s*[,;:)]|\s*\.(?:\s|$)|\s*$)"
 )
 
+_QUOTE_PAIRS = {'"': '"', "“": "”", "'": "'", "‘": "’"}
+
+
+def _paired(m: re.Match[str], original: str) -> bool:
+    """A subclause letter in quotes needs the closing quote that matches the opening one."""
+    if m["open"] is None:
+        return True
+    return original[m.end() - 1] == _QUOTE_PAIRS[original[m.start("open")]]
+
+
 # Possible start of a chain (the first label).
 CHAIN_START = re.compile(
     r"(?<![a-z0-9])(?:arts?(?![a-z])|artigos?(?![a-z])|§|paragrafos?(?![a-z])|par\.|incisos?(?![a-z])"
@@ -298,7 +308,7 @@ class ProvisionReader:
                 u = self._values(Level.CLAUSE, q, limit, plural=False, start=q, loose_value=True)
                 if u is None and units[-1].level is Level.CLAUSE:
                     a = _LOOSE_SUBCLAUSE.match(self.f, q, limit)
-                    if a and self.o[a.start("letter")].islower():
+                    if a and self.o[a.start("letter")].islower() and _paired(a, self.o):
                         u = ChainUnit(
                             Level.SUBCLAUSE, [Value(a["letter"], letter=a["letter"])], q, a.end()
                         )

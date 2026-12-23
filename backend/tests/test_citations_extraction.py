@@ -77,6 +77,24 @@ def test_rn202_subclause_letter_in_quotes(text: str) -> None:
     assert c.quoted_text is None
 
 
+def test_rn206_quotes_around_a_subclause_letter_go_to_no_citation() -> None:
+    """The quotes the subclause consumed are not quoted text of the next citation, and do not
+    count as other quotes in between (RN-206)."""
+    cits = extract_by_rule("Veja o art. 5º, XXVIII, “a”, da CF e o art. 186 do CC.")
+    assert [c.quoted_text for c in cits] == [None, None]
+    cits = extract_by_rule('Veja o art. 5º, XXVIII, "a", e o art. 5º, XXXIV, "b", da CF.')
+    assert [c.quoted_text for c in cits] == [None, None]
+    cits = extract_by_rule(
+        "Veja o art. 5º, XXVIII, “a”, da CF, e também o art. 186 do CC: “frase qualquer”."
+    )
+    assert [c.quoted_text for c in cits] == [None, "frase qualquer"]
+
+
+def test_rn202_subclause_letter_in_mismatched_quotes_is_not_read() -> None:
+    ids_read = ids('Veja o art. 5º, XXVIII, "a’, da CF.')
+    assert "CF:art5.inc28.alia" not in ids_read
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
