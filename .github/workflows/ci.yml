@@ -10,9 +10,15 @@ on:
 permissions:
   contents: read
 
+# A new push to the same PR cancels the run that is still going; pushes to main all run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   testes-e-avaliacao:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: backend
@@ -24,9 +30,12 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
 
       - name: Dependências
-        run: uv sync
+        # --locked: fails if uv.lock is out of date with pyproject.toml instead of rewriting it.
+        run: uv sync --locked
 
       - name: Lint e tipos
         run: |
@@ -64,6 +73,7 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
