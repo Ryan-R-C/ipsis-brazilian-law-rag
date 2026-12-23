@@ -1,11 +1,11 @@
 ---
 name: proxima-etapa
-description: Resumes the Ipsis implementation at the next step of the "Ordem de implementação" in CLAUDE.md, starting from `docs/STATUS.md`.
+description: Resumes the Ipsis implementation at the next step of the "Implementation order" in CLAUDE.md, starting from `docs/STATUS.md`.
 argument-hint: "[step number, optional]"
 disable-model-invocation: true
 ---
 
-Work on step $ARGUMENTS of the "Ordem de implementação" in CLAUDE.md. If no number was given, use the step that `docs/STATUS.md` names as next.
+Work on step $ARGUMENTS of the "Implementation order" in CLAUDE.md. If no number was given, use the step that `docs/STATUS.md` names as next.
 
 1. **Get your bearings.** Read `docs/STATUS.md` and the memory files of the previous steps in `docs/memoria/`, run `git log --oneline -15` and `git status`, and check what already exists in the code. If the written status does not match the code, say so before going on.
 2. **Read the step's rules.** Open in `docs/regras-de-negocio.md` every RN the step cites and the ones they reference (for example, RN-402 depends on RN-305, RN-404, RN-405 and RN-406). If you need context on why a rule exists, see `docs/questoes-de-produto.md`.
