@@ -17,3 +17,7 @@ The implementation order is finished. What is left depends on others:
 - the real run of the baselines and of T8 (provider key and labeling of the sample);
 - RN-802 (real labeled answers) and the RN-701 × RN-802 decision in the RN;
 - human review of the base by sampling, and the open cases from the v1.7 review.
+
+## Trama
+
+- Adopted on 2026-12-18 (PR #44, `trama-agent` plugin). Once the tag `trama-agent-v0.1.0` exists in trama, the owner approves the spec with `/trama-agent:approve spec docs/spec/02-rules.md`.
