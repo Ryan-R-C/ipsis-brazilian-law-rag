@@ -4,7 +4,7 @@ Updated on 2026-12-18. At most 30 lines; the history lives in `docs/memoria/`.
 
 ## On main
 
-- All 9 steps of the "Ordem de implementação" are done, one PR each (#3 to #13).
+- All 9 steps of the "Implementation order" in CLAUDE.md are done, one PR each (#3 to #13).
 - The refactoring is done (phases 1 to 8i, through 2026-12-13): all the code is in English.
 - Evaluation: 440/440, 75 corrections and 0 wrongful corrections.
 
@@ -25,4 +25,4 @@ No dependency:
 
 ## Trama
 
-- Adopted on 2026-12-18 (the `trama-agent` plugin PR). After trama PRs #29 and #30 merge, the owner approves the spec with `/trama-agent:approve spec docs/spec/02-rules.md`.
+- Adopted on 2026-12-18 (the `trama-agent` plugin PR). Once the tag `trama-agent-v0.1.0` exists in trama, the owner approves the spec with `/trama-agent:approve spec docs/spec/02-rules.md`.

@@ -18,7 +18,7 @@ pytest, ruff and mypy in `backend/`; `npm run typecheck` and `npm test` (vitest)
 
 - `docs/regras-de-negocio.md`: business rules (RN-xxx)
 - `docs/questoes-de-produto.md`: product decisions
-- Plan: the "Ordem de implementação" section of `CLAUDE.md`, with the state in `docs/ESTADO.md`.
+- Plan: the "Implementation order" section of `CLAUDE.md`, with the state in `docs/ESTADO.md`.
 
 ## Project skills and hooks
 
