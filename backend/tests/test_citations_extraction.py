@@ -121,6 +121,53 @@ def test_rn202_rn203_range() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Veja os arts. 186 a 188 e 190 do CC.",
+            ["CC:art186", "CC:art187", "CC:art188", "CC:art190"],
+        ),
+        (
+            "Veja os arts. 186, 187 a 189 do CC.",
+            ["CC:art186", "CC:art187", "CC:art188", "CC:art189"],
+        ),
+        (
+            "Veja o art. 5º, I a III e V, da CF.",
+            ["CF:art5.inc1", "CF:art5.inc2", "CF:art5.inc3", "CF:art5.inc5"],
+        ),
+        (
+            "Veja os §§ 1º a 2º e 4º do art. 5º da CF.",
+            ["CF:art5.par1", "CF:art5.par2", "CF:art5.par4"],
+        ),
+    ],
+)
+def test_rn203_list_with_a_range_expands_every_item(text: str, expected: list[str]) -> None:
+    """RN-203: a list whose items include a range is still one citation per provision, and the
+    statute after it is not lost (before, the chain stopped at the range and got T9)."""
+    assert ids(text) == expected
+
+
+def test_rn203_list_with_ranges_above_maximum_and_two_ranges() -> None:
+    assert ids("Veja os arts. 1º a 30 e 40 do CC.", max_range=20) == [
+        "CC:art1",
+        "CC:art30",
+        "CC:art40",
+    ]
+    assert ids("Veja os arts. 186 a 187 e 189 a 190 do CC.") == [
+        "CC:art186",
+        "CC:art187",
+        "CC:art189",
+        "CC:art190",
+    ]
+
+
+def test_rn203_statute_after_a_list_is_not_read_as_a_range_end() -> None:
+    """A Roman-looking statute name after "a" is not the end of a range of clauses."""
+    spans = [c.span for c in extract_by_rule("Veja o art. 5º, I e III a CDC.")]
+    assert spans[0] == "art. 5º, I e III"
+
+
 def test_rn203_range_above_maximum_only_ends() -> None:
     assert ids("Veja os arts. 1º a 30 do CC.", max_range=20) == ["CC:art1", "CC:art30"]
     assert len(ids("Veja os arts. 1º a 20 do CC.", max_range=20)) == 20
