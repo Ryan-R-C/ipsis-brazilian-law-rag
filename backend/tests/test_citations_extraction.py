@@ -148,6 +148,26 @@ def test_rn203_list_with_a_range_expands_every_item(text: str, expected: list[st
     assert ids(text) == expected
 
 
+def test_rn203_list_with_ranges_above_maximum_and_two_ranges() -> None:
+    assert ids("Veja os arts. 1º a 30 e 40 do CC.", max_range=20) == [
+        "CC:art1",
+        "CC:art30",
+        "CC:art40",
+    ]
+    assert ids("Veja os arts. 186 a 187 e 189 a 190 do CC.") == [
+        "CC:art186",
+        "CC:art187",
+        "CC:art189",
+        "CC:art190",
+    ]
+
+
+def test_rn203_statute_after_a_list_is_not_read_as_a_range_end() -> None:
+    """A Roman-looking statute name after "a" is not the end of a range of clauses."""
+    spans = [c.span for c in extract_by_rule("Veja o art. 5º, I e III a CDC.")]
+    assert spans[0] == "art. 5º, I e III"
+
+
 def test_rn203_range_above_maximum_only_ends() -> None:
     assert ids("Veja os arts. 1º a 30 do CC.", max_range=20) == ["CC:art1", "CC:art30"]
     assert len(ids("Veja os arts. 1º a 20 do CC.", max_range=20)) == 20

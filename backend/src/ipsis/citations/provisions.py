@@ -268,6 +268,8 @@ class ProvisionReader:
         while plural or loose_value:
             i = _RANGE.match(self.f, end, limit)
             m2 = read(i.end()) if i else None
+            if loose_value and m2 is not None and self._names_statute(m2.start(), limit):
+                m2 = None  # a statute name after "a" is not the end of a range
             if m2 is not None and (not ranges or ranges[-1] != len(values) - 2):
                 ranges.append(len(values) - 1)  # RN-203: a range as an item of the list
                 values.append(value(m2))
