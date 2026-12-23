@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from evaluation.model import Case, read_cases
-from evaluation.run import CASES, evaluate, main, make_validator, summary
+from evaluation.run import CASES, REPORTS_DIR, evaluate, main, make_validator, summary
 from ipsis.base.ids import canonical_id
 from ipsis.citations.extraction import extract_by_rule
 from ipsis.citations.normalization import normalize_citation
@@ -66,6 +66,17 @@ def test_rn805_no_wrongful_correction(validator: Validator, cases: list[Case]) -
     assert r["correcoes_indevidas"]["contagem"] == 0
     assert r["correcoes_indevidas"]["taxa"] <= Config().wrongful_correction_limit
     assert r["corrigida_onde_ouro_e_divergente"] == 0
+
+
+def test_rn804_versioned_summary_matches_a_fresh_run(
+    validator: Validator, cases: list[Case]
+) -> None:
+    """The versioned `resumo.json` is the RN-808 reference that CI compares the next PRs with, and
+    the source of the README numbers. A change that moves the metrics without rerunning
+    `evaluation.run` would leave both stale."""
+    fresh = json.loads(json.dumps(summary(evaluate(cases, validator), Config())))
+    versioned = json.loads((REPORTS_DIR / "resumo.json").read_text(encoding="utf-8"))
+    assert fresh == versioned, "run `uv run python -m evaluation.run` and commit resumo.json"
 
 
 def test_rn808_fails_if_wrongful_corrections_rise(tmp_path: Path) -> None:
