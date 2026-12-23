@@ -2,8 +2,8 @@
 # Session start: shows the project state and what changed since last time.
 # Kept short on purpose (a few KB) so it fits in any model's context.
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
-echo "== State (docs/ESTADO.md) =="
-head -n 40 docs/ESTADO.md 2>/dev/null | sed '/^$/d; s/^/  /'
+echo "== State (docs/STATUS.md) =="
+head -n 40 docs/STATUS.md 2>/dev/null | sed '/^$/d; s/^/  /'
 echo
 echo "== Git =="
 echo "  branch: $(git branch --show-current 2>/dev/null)"
