@@ -122,21 +122,6 @@ def test_rn202_rn203_range() -> None:
     ]
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("Veja o art. 5º, § único, e o art. 6º do CC.", ["CC:art5.parunico", "CC:art6"]),
-        ("Veja o art. 5º, caput e § 1º, da CF.", ["CF:art5.cpt", "CF:art5.par1"]),
-        ("Veja o art. 5º, inciso I, e o inciso II da CF.", ["CF:art5.inc1", "CF:art5.inc2"]),
-    ],
-)
-def test_rn203_statute_after_a_list_applies_to_every_item(text: str, expected: list[str]) -> None:
-    """RN-203 (user decision, 2026-12-23): in a list, also with "o" before the next item or
-    with items of different levels of one article, the statute after the list is every
-    item's statute."""
-    assert ids(text) == expected
-
-
 def test_rn203_range_above_maximum_only_ends() -> None:
     assert ids("Veja os arts. 1º a 30 do CC.", max_range=20) == ["CC:art1", "CC:art30"]
     assert len(ids("Veja os arts. 1º a 20 do CC.", max_range=20)) == 20
@@ -441,6 +426,21 @@ def test_rn701_llm_failure_does_not_go_to_the_log_with_text(
 
     extract_citations(text, llm_extractor=Leaker())
     assert caplog.records and all("quinto" not in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Veja o art. 5º, § único, e o art. 6º do CC.", ["CC:art5.parunico", "CC:art6"]),
+        ("Veja o art. 5º, caput e § 1º, da CF.", ["CF:art5.cpt", "CF:art5.par1"]),
+        ("Veja o art. 5º, inciso I, e o inciso II da CF.", ["CF:art5.inc1", "CF:art5.inc2"]),
+    ],
+)
+def test_rn203_statute_after_a_list_applies_to_every_item(text: str, expected: list[str]) -> None:
+    """RN-203 (user decision, 2026-12-23): in a list, also with "o" before the next item or
+    with items of different levels of one article, the statute after the list is every
+    item's statute."""
+    assert ids(text) == expected
 
 
 def test_rn203_plural_articles_with_subdivision_and_loose_number() -> None:
