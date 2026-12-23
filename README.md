@@ -56,7 +56,7 @@ O mesmo vale para o experimento T8 (RN-408), em que um LLM julga se o artigo con
 
 ![Detalhe de uma citação divergente: o dispositivo não existe no diploma, e o validador mostra candidatos sem corrigir](docs/imagens/verificar-divergente.png)
 
-O texto do exemplo vem do conjunto de teste (casos `inj-correta-001`, `inj-t4-001`, `inj-t2-001` e `inj-fora_da_base-001`), que é gerado a partir da base. As capturas saem de `frontend/scripts/screenshots.cjs`, com a API rodando só com regras.
+O texto do exemplo vem do conjunto de teste (casos `inj-correta-001`, `inj-t4-001`, `inj-t2-001` e `inj-fora_da_base-001`), que é gerado a partir da base. As capturas saem de `frontend/scripts/screenshots.cjs`, com a API rodando só com regras (sem chave do provedor) e com os embeddings da busca ligados, que é o padrão; sem eles, os candidatos da citação divergente mudam.
 
 ### Como funciona
 
