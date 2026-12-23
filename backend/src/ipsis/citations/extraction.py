@@ -135,7 +135,10 @@ class _ParagraphExtractor:
     def _quoted_text(self) -> list[_Unit]:
         """Step 5 (RN-206): group the findings into units and give each its quoted text."""
         units = _units(self.findings, self.loose_mentions)
-        _assign_quotes(self.text, units, self.quotes)
+        # Quotes a chain read as part of a provision ("art. 5º, I, “a”") are not quoted text.
+        consumed = [(x.chain.start, x.chain.end) for x in self.findings]
+        quotes = [q for q in self.quotes if not any(a <= q[0] and q[1] <= b for a, b in consumed)]
+        _assign_quotes(self.text, units, quotes)
         return units
 
     def _is_statute(self, p: int, limit: int) -> bool:

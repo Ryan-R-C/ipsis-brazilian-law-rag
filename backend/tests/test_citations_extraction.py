@@ -62,6 +62,40 @@ def test_rn202_roman_clause_without_the_word() -> None:
 
 
 @pytest.mark.parametrize(
+    "text",
+    [
+        'Veja o art. 5º, XXVIII, "a", da CF.',
+        "Veja o art. 5º, XXVIII, “a”, da CF.",
+        "Veja o art. 5º, XXVIII, 'a', da CF.",
+    ],
+)
+def test_rn202_subclause_letter_in_quotes(text: str) -> None:
+    """A subclause letter written in quotes is the subclause, not quoted text (RN-206), and the
+    statute after it is kept (before, the chain stopped at the quote and got T9)."""
+    (c,) = extract_by_rule(text)
+    assert normalize_citation(c, today=TODAY).provision_id == "CF:art5.inc28.alia"
+    assert c.quoted_text is None
+
+
+def test_rn206_quotes_around_a_subclause_letter_go_to_no_citation() -> None:
+    """The quotes the subclause consumed are not quoted text of the next citation, and do not
+    count as other quotes in between (RN-206)."""
+    cits = extract_by_rule("Veja o art. 5º, XXVIII, “a”, da CF e o art. 186 do CC.")
+    assert [c.quoted_text for c in cits] == [None, None]
+    cits = extract_by_rule('Veja o art. 5º, XXVIII, "a", e o art. 5º, XXXIV, "b", da CF.')
+    assert [c.quoted_text for c in cits] == [None, None]
+    cits = extract_by_rule(
+        "Veja o art. 5º, XXVIII, “a”, da CF, e também o art. 186 do CC: “frase qualquer”."
+    )
+    assert [c.quoted_text for c in cits] == [None, "frase qualquer"]
+
+
+def test_rn202_subclause_letter_in_mismatched_quotes_is_not_read() -> None:
+    ids_read = ids('Veja o art. 5º, XXVIII, "a’, da CF.')
+    assert "CF:art5.inc28.alia" not in ids_read
+
+
+@pytest.mark.parametrize(
     ("text", "expected"),
     [
         ("Veja o inciso II do art. 1º do CC.", "CC:art1.inc2"),
