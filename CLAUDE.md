@@ -97,7 +97,7 @@ uv run python -m evaluation.readme              # after evaluation.run: rewrites
 uv run python -m ipsis.rag                      # precomputes the RAG embeddings in dados/cache/ (otherwise the API computes them on first start, ~1.5 min)
 uv run python -m evaluation.baselines --teto-usd 2 --limite 5   # RN-807: the three versions on the questions; calls the provider (outside CI), needs prices and a cap; writes the T8 sample to label
 IPSIS_T8_EXPERIMENTAL=1 uv run python -m evaluation.t8   # RN-408: measures the judge on evaluation/dados/t8_rotulos.jsonl (labeled by hand, outside git)
-IPSIS_LLM_PROVEDOR=<name> uv run uvicorn --factory ipsis.api.main:create_default_app --reload --no-access-log   # API on port 8000 (RN-702: does not start without the provider; RN-706: Perguntar and LLM extraction only with IPSIS_TETO_CUSTO_MENSAL_USD, prices and the provider key: ANTHROPIC_API_KEY, OPENAI_API_KEY or MOONSHOT_API_KEY; variables in .env.example)
+uv run --env-file ../.env uvicorn --factory ipsis.api.main:create_default_app --reload --no-access-log   # API on port 8000; the backend does not read .env by itself. Without .env, drop --env-file (uv stops with "No environment file found") and run IPSIS_LLM_PROVEDOR=<name> uv run uvicorn … (RN-702: does not start without the provider; RN-706: Perguntar and LLM extraction only with IPSIS_TETO_CUSTO_MENSAL_USD, prices and the provider key: ANTHROPIC_API_KEY, OPENAI_API_KEY or MOONSHOT_API_KEY; variables in .env.example)
 
 cd ../frontend && npm install && npm run dev    # Vite, with /api pointing to port 8000
 npm run typecheck && npm test && npm run build  # the build in frontend/dist is served by the API at /
@@ -106,7 +106,7 @@ npm run gen:api                                 # regenerates openapi.json and s
 
 ## Conventions
 
-- **Code in English** (user's decision on 2026-12-04): identifiers, docstrings and comments (`Provision`, `validate_citation()`, `CitationState.CONFERIDA`). Portuguese code is translated little by little, module by module, in the refactoring phase that touches it; until then, the Portuguese that is left stays valid. Use the glossary below for the legal vocabulary.
+- **Code in English** (user's decision on 2026-12-04): identifiers, docstrings and comments (`Provision`, `validate_citation()`, `CitationState.CONFERIDA`). The translation finished on 2026-12-13 (phases 8a to 8i): new code is born in English. Use the glossary below for the legal vocabulary.
 - **Names exactly as in the RN, untranslated.** The states (`CONFERIDA`, `CORRIGIDA`, `DIVERGENTE`, `FORA_DA_BASE`, `REFERENCIA_GENERICA`), the error types (`T1` to `T9`), the warnings (`VERIFICACAO_INCOMPLETA`, `ALTERACAO_RECENTE`…) and the `RN-xxx` IDs use exactly the names of the specification, which stays in Portuguese.
 - **What does not change with the translation**, because it is a contract or data and the refactoring safety net requires equality:
   - the texts shown to the user, which stay in Portuguese;
@@ -242,12 +242,12 @@ Enum values (`ESPECIFICA`, `REGRA`, `VIGENTE`…) do not change; the members fol
 Before the wave of parallel phases, one PR with only the package renames (`dominio` → `domain`, `ingestao` → `ingestion`, `citacoes` → `citations`, `validador` → `validator`; done on 2026-12-04). The modules inside them and the `avaliacao` package (now `evaluation`) are renamed in the phase that translates them.
 
 1. **Layers and assembly** *(done on 2026-12-04)*: `ipsis/assembly.py`; date in Brazil's time zone outside the ingestion; common ingestion types in `ingestion/common.py` (then `ingestao/common.py`); LexML cache in `base/lexml.py`; a single count per state; the RN-101 order comes from `base/diplomas_rn.py`.
-2. **API in modules:** middlewares, serialization and routes (`APIRouter`) in their own files; the detail of each provision built once per request.
-3. **Validator:** helpers for incomplete FORA_DA_BASE and for demoting CORRIGIDA to DIVERGENTE; the order of the steps does not change.
+2. **API in modules** *(done on 2026-12-04)*: middlewares, serialization and routes (`APIRouter`) in their own files; the detail of each provision built once per request.
+3. **Validator** *(done on 2026-12-04)*: helpers for incomplete FORA_DA_BASE and for demoting CORRIGIDA to DIVERGENTE; the order of the steps does not change.
 4. **Planalto adapter as a package** *(done on 2026-12-04)*: `ingestion/planalto_html/` with `page`, `labels`, `annotations`, `metadata`, `tables`, `converter` and `provisions`; split of `_sem_rotulo`, `_linha` and `_dispositivo`.
-5. **Extraction:** the steps of `_extrair_paragrafo` become methods.
+5. **Extraction** *(done on 2026-12-04)*: the steps of `_extrair_paragrafo` become methods.
 6. **Tests and lint** *(done on 2026-12-04)*: session index; a single `ConsultaFalsa`; RN-701 log helper with a test; C901 with a maximum of 15.
-7. **Frontend:** types generated from OpenAPI; `Perguntar` with `useReducer` and a hook for the SSE.
+7. **Frontend** *(done on 2026-12-04)*: types generated from OpenAPI; `Perguntar` with `useReducer` and a hook for the SSE.
 8. **Translation of what is left:** the evaluation *(done on 2026-12-11, phase 8g)*, the tests *(done on 2026-12-12, phase 8h)* and the frontend code *(done on 2026-12-13, phase 8i)*.
 
 Outside the plan: rewriting `BaseIndex` (formerly `IndiceBase`), taking the closed tables out of the code and adopting an LLM framework.
@@ -265,6 +265,7 @@ Outside the plan: rewriting `BaseIndex` (formerly `IndiceBase`), taking the clos
 
 ## Claude Code in this repository
 
+- **Handoff:** `docs/handoff.md` (2026-12-17) explains how to install and configure the local machine, how the owner works and the techniques of the refactoring safety net. The project status does not live there.
 - **`/proxima-etapa`** resumes the next step of the "Ordem de implementação" from `docs/STATUS.md`.
 - **`/implementar-rn RN-xxx`** implements a rule test-first.
 - **`revisor-rn` subagent**: use it before calling any change in `base/`, `citations/` or `validator/` done. It reviews the diff against the RN without having written the code.
