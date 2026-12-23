@@ -1,4 +1,5 @@
 # Ipsis
+![Ipsis "check text" screen: a legal text where each statute citation is labeled verified, corrected, divergent or out of scope, with the details of a divergent citation on the side](docs/assets/cover.png)
 
 **Toda citação, ipsis litteris.** · *Every citation, ipsis litteris.*
 
