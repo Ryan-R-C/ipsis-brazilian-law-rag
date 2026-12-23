@@ -1,4 +1,5 @@
 # Ipsis
+![Ipsis pipeline: an LLM answer or pasted text goes through rule-based extraction and validation against the official law snapshot, and each citation is labeled verified, corrected, divergent or out of scope](docs/assets/cover.png)
 
 *Every citation, ipsis litteris.* · **Toda citação, ipsis litteris.**
 
