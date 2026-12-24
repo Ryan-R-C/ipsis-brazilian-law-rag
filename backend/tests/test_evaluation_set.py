@@ -254,6 +254,8 @@ def test_rn801_valid_labels_report_nothing(provision_id: str) -> None:
 
 
 def test_rn801_case_without_citation_is_reported() -> None:
+    """A convention of the test-set format (`evaluation/model.py`), not a rule written in RN-801
+    or RN-802: every case carries at least one citation."""
     assert label_problems(_case()) == ["zorbo-1: no citation"]
 
 
@@ -282,6 +284,9 @@ def test_rn801_rn407_fora_da_base_with_an_error_is_reported() -> None:
 
 @pytest.mark.parametrize("target", ["from the base", NONEXISTENT])
 def test_rn801_fora_da_base_with_a_provision_is_reported(target: str, provision_id: str) -> None:
+    """The error half follows RN-407 and RN-402 (FORA_DA_BASE never carries an error type). The
+    provision half is a convention of `evaluation/model.py` (FORA_DA_BASE has no correct
+    provision), not a rule written in RN-801."""
     provision = provision_id if target == "from the base" else target
     case = _case(_gold(provision, state=CitationState.FORA_DA_BASE))
     assert label_problems(case) == ["zorbo-1: FORA_DA_BASE with an error or a provision"]
@@ -293,7 +298,7 @@ def test_rn801_missing_correct_provision_is_reported(missing: str | None) -> Non
 
 
 def test_rn801_corrigida_to_a_nonexistent_provision_is_reported() -> None:
-    case = _case(_gold(NONEXISTENT, state=CitationState.CORRIGIDA, errors=(ErrorType.T2,)))
+    case = _case(_gold(NONEXISTENT, state=CitationState.CORRIGIDA, errors=(ErrorType.T3,)))
     assert label_problems(case) == ["zorbo-1: CORRIGIDA to a nonexistent provision"]
 
 
