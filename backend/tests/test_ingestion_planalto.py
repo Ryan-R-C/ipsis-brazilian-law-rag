@@ -473,9 +473,14 @@ def test_rn104_planalto_different_sha_refuses(tmp_path: Path) -> None:
 def test_rn109_planalto_base_rebuilt_from_the_files_is_identical(
     statute_id: str, tmp_path: Path
 ) -> None:
-    # The pipeline replaces one statute's entry in these two files and keeps the others.
-    for name in (STATUTES_FILE, REPORT_FILE):
-        shutil.copyfile(BASE_DIR / name, tmp_path / name)
+    # The pipeline replaces one statute's entry in these two files and keeps the others. The seed
+    # leaves this statute's entry out, so the comparison fails if the pipeline does not write it.
+    statutes = json.loads((BASE_DIR / STATUTES_FILE).read_text(encoding="utf-8"))
+    statutes["diplomas"] = [d for d in statutes["diplomas"] if d["id"] != statute_id]
+    (tmp_path / STATUTES_FILE).write_text(json.dumps(statutes), encoding="utf-8")
+    report = json.loads((BASE_DIR / REPORT_FILE).read_text(encoding="utf-8"))
+    assert report.pop(statute_id, None) is not None, f"{statute_id} missing from the report"
+    (tmp_path / REPORT_FILE).write_text(json.dumps(report), encoding="utf-8")
 
     ingest(
         CATALOG[statute_id],
