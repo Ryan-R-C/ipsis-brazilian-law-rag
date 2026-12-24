@@ -26,4 +26,4 @@ pytest, ruff and mypy in `backend/`; `npm run typecheck` and `npm test` (vitest)
 
 ## Known gaps
 
-The "identical base" tests depend on local data and cache and do not run in CI (audit of Dec 18).
+Only the 4 normas.leg.br statutes (CC, CF, CPC, LGPD) stay unchecked in CI, because their raw sources live in `dados/cache/`, outside git; the 8 Planalto statutes are rebuilt and compared byte for byte in CI.

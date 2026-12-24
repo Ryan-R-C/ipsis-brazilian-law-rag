@@ -14,12 +14,18 @@ from pathlib import Path
 
 import pytest
 
-from ipsis.base.files import read_amendment_blocks, read_provisions, read_statutes
+from ipsis.base.files import (
+    REPORT_FILE,
+    STATUTES_FILE,
+    read_provisions,
+    read_statutes,
+)
 from ipsis.base.lexml import StoredDates
 from ipsis.domain import ProvisionLevel, ProvisionStatus, StatuteType
 from ipsis.ingestion.catalog import CATALOG, Adapter, CatalogEntry
 from ipsis.ingestion.collection import InvalidLocalSource, read_local_source
 from ipsis.ingestion.common import DivergentMetadata, SourceMetadata
+from ipsis.ingestion.pipeline import ingest
 from ipsis.ingestion.planalto_html import (
     UNLABELED,
     convert_planalto,
@@ -464,17 +470,28 @@ def test_rn104_planalto_different_sha_refuses(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("statute_id", PLANALTO)
-def test_rn109_planalto_base_rebuilt_from_the_files_is_identical(statute_id: str) -> None:
-    e = CATALOG[statute_id]
-    source = read_local_source(SOURCES_DIR, statute_id, e.url)
-    meta = normas_metadata(json.loads(source.metadata.content))
-    r = convert_planalto(source.text.content, e, meta, StoredDates(LEXML_DATES, None))
-    assert not r.report.errors
-    assert r.provisions == read_provisions(BASE_DIR, statute_id)
-    assert r.blocks == read_amendment_blocks(BASE_DIR, statute_id)
-    (statute,) = [d for d in read_statutes(BASE_DIR) if d.id == statute_id]
-    assert statute.source_hash == source.text.hash_sha256 and statute.urn == meta.urn
-    assert statute.repealed == e.repealed
+def test_rn109_planalto_base_rebuilt_from_the_files_is_identical(
+    statute_id: str, tmp_path: Path
+) -> None:
+    # The pipeline replaces one statute's entry in these two files and keeps the others.
+    for name in (STATUTES_FILE, REPORT_FILE):
+        shutil.copyfile(BASE_DIR / name, tmp_path / name)
+
+    ingest(
+        CATALOG[statute_id],
+        tmp_path,
+        tmp_path / "cache",
+        sources_dir=SOURCES_DIR,
+        lexml_dates=StoredDates(LEXML_DATES, None),
+    )
+
+    for name in (f"{statute_id}.jsonl", STATUTES_FILE, REPORT_FILE):
+        assert (tmp_path / name).read_bytes() == (BASE_DIR / name).read_bytes(), f"{name} differs"
+    blocks = f"{statute_id}.blocos.jsonl"
+    rebuilt, stored = tmp_path / blocks, BASE_DIR / blocks
+    assert rebuilt.exists() == stored.exists(), f"{blocks} exists on one side only"
+    if stored.exists():
+        assert rebuilt.read_bytes() == stored.read_bytes(), f"{blocks} differs"
 
 
 def test_rn102_planalto_diagnostic_statutes_repealed() -> None:
