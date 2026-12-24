@@ -26,4 +26,4 @@ pytest, ruff and mypy in `backend/`; `npm run typecheck` and `npm test` (vitest)
 
 ## Known gaps
 
-The "identical base" tests depend on local data and cache and do not run in CI (audit of Dec 18).
+Updated on 2026-12-24: the rebuild and source-comparison tests (`source` marker) of CC, CF, CPC and LGPD skip in CI, because their raw sources live in `dados/cache/`, outside git; even locally, that rebuild compares only the provisions. CI still checks those 4 statutes through the base-consistency tests and the evaluation. The 8 Planalto statutes are rebuilt in CI from the versioned sources and compared byte for byte, `diplomas.json` and the ingestion report included.
