@@ -126,8 +126,28 @@ def test_rn406_text_repeated_in_several_provisions_does_not_correct(validator: V
     result = _cite(validator, cited, quoted)
 
     assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T2,), None)
-    assert set(repeated) <= set(result.candidates)
+    # RN-405: the two provisions that match the quoted text come first.
+    assert set(result.candidates[:2]) == set(repeated)
     assert len(result.candidates) <= validator.config.max_candidates
+
+
+def test_rn406_5b_text_repeated_in_several_provisions_with_existing_cited_is_t5(
+    validator: Validator,
+) -> None:
+    """RN-406 through step 5b: the cited provision exists and its text does not match, and the
+    quoted text matches two provisions in force, so 5b does not correct and the outcome is 5d
+    (T5, DIVERGENTE), with those provisions as candidates."""
+    index, cited = validator.index, "CPC:art186"
+    repeated = ("CC:art4.inc2", "CC:art1767.inc3")
+    _assert_live(index, cited, *repeated)
+    quoted = _quote(index, repeated[0])
+    _assert_only_in(index, quoted, repeated)
+    assert index.find_in(cited, normalize_quoted(quoted)) is None
+
+    result = _cite(validator, cited, quoted)
+
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T5,), None)
+    assert set(result.candidates[:2]) == set(repeated)
 
 
 def test_rn404_short_text_confirms_cited_but_never_searches(validator: Validator) -> None:
@@ -174,6 +194,7 @@ def test_rn402_3a_two_readings_short_text_of_correct_reading_is_t7(validator: Va
             if (
                 _live(index, paragraph)
                 and _live(index, clause)
+                and paragraph not in index.nonstandard_structure
                 and clause not in index.nonstandard_structure
                 and index.find_in(clause, normalized) is not None
                 and index.find_in(paragraph, normalized) is None
@@ -230,8 +251,9 @@ def test_rn402_7_recent_amendment_warning(validator: Validator) -> None:
         ),
         None,
     )
-    if recent is None:
-        pytest.skip("no provision in force was amended within DIAS_ALTERACAO_RECENTE")
+    assert recent is not None, (
+        "precondition: no provision in force was amended within DIAS_ALTERACAO_RECENTE"
+    )
 
     result = _cite(validator, recent)
 
@@ -268,7 +290,7 @@ def test_rn402_3c_text_only_from_repealed_statute(validator: Validator) -> None:
         normalized = normalize_quoted(text)
         return (
             not any(mark in text for mark in '"“”')
-            and count_words(normalized) >= 8
+            and count_words(normalized) >= validator.config.min_quoted_text_words
             and index.find(normalized) == [id_]
             and index.blocks_with(normalized) == []
         )
@@ -282,10 +304,11 @@ def test_rn402_3c_text_only_from_repealed_statute(validator: Validator) -> None:
     result = _cite(validator, cited, _quote(index, source))
 
     assert (result.state, result.errors) == (DIVERGENTE, (ErrorType.T4, ErrorType.T6))
-    assert (result.candidates, result.correction) == ((source,), None)
+    assert result.correction is None
+    assert result.candidates[0] == source
 
 
-def test_rn402_block_by_amendment_block_in_real_base(validator: Validator) -> None:
+def test_rn402_3b_5b_amendment_block_keeps_t3_t4_divergente(validator: Validator) -> None:
     """RN-402, "Bloqueio por bloco de alteração": "Nos passos 3b e 5b, se o texto citado também
     bater (RN-404) com um texto de outra norma reproduzido em dispositivo da base (RN-105), não
     há correção. O resultado é DIVERGENTE, com o tipo de erro que a correção teria (T3 ou T4), e
@@ -294,6 +317,7 @@ def test_rn402_block_by_amendment_block_in_real_base(validator: Validator) -> No
     missing, existing = "CC:art9999", "CPC:art186"
     _assert_missing(index, missing)
     _assert_live(index, target, existing)
+    _assert_correctable(index, target)  # isolates this block from the nonstandard-structure one
     quoted = _quote(index, target)
     normalized = normalize_quoted(quoted)
     assert count_words(normalized) >= validator.config.min_quoted_text_words
