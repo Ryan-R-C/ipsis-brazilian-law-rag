@@ -1,0 +1,330 @@
+"""Harder paths of RN-402 to RN-406 on the real base (`dados/base/`).
+
+No law text is typed here (RN-806): every quoted text is read from the base. Each test first
+asserts its preconditions, so that a base update fails with a clear message instead of leaving
+a wrong expectation behind.
+"""
+
+import json
+from collections.abc import Iterable
+
+import pytest
+
+from ipsis.assembly import build_validator
+from ipsis.citations.writing import write_id
+from ipsis.config import load_config
+from ipsis.domain import CitationState, ErrorType, ValidationResult, ValidationWarning
+from ipsis.validator.comparison import count_words, normalize_quoted
+from ipsis.validator.index import BaseIndex
+from ipsis.validator.validation import Validator
+from tests.conftest import BASE_DIR, FakeLookup
+
+DIVERGENTE = CitationState.DIVERGENTE
+
+
+@pytest.fixture(scope="module")
+def validator(base_index: BaseIndex) -> Validator:
+    return build_validator(base_index, FakeLookup(True), load_config())
+
+
+# --- Helpers -----------------------------------------------------------------------------------
+
+
+def _cite(validator: Validator, provision: str, quoted: str | None = None) -> ValidationResult:
+    """Validates one citation of `provision` (written by the system), with the quoted text."""
+    written = write_id(provision)
+    text = f"Vale o {written}." if quoted is None else f"Segundo o {written}, “{quoted}”."
+    (result,) = validator.validate_text(text)
+    assert result.citation.quoted_text == quoted, f"RN-206 did not attach the quote: {text}"
+    return result
+
+
+def _quote(index: BaseIndex, provision_id: str, words: int | None = None) -> str:
+    """The provision's own text, read from the base; `words` keeps only the first ones."""
+    parts = index.provisions[provision_id].text.split()
+    return " ".join(parts[:words]).rstrip(".;:,")
+
+
+def _live(index: BaseIndex, provision_id: str) -> bool:
+    return index.in_force_along_line(provision_id) and not index.statute_repealed(provision_id)
+
+
+def _assert_live(index: BaseIndex, *ids: str) -> None:
+    for id_ in ids:
+        assert id_ in index.provisions, f"precondition: {id_} left the base"
+        assert _live(index, id_), f"precondition: {id_} is no longer in force"
+
+
+def _assert_missing(index: BaseIndex, provision_id: str) -> None:
+    assert provision_id not in index.provisions, f"precondition: {provision_id} now exists"
+
+
+def _assert_only_in(index: BaseIndex, quoted: str, ids: Iterable[str]) -> None:
+    """The quoted text is long enough to search (RN-404), is found exactly in `ids` and matches
+    no amendment block."""
+    normalized = normalize_quoted(quoted)
+    minimum = load_config().min_quoted_text_words
+    assert count_words(normalized) >= minimum, f"precondition: quote too short: {quoted}"
+    assert sorted(index.find(normalized)) == sorted(ids), "precondition: matches changed"
+    assert index.blocks_with(normalized) == [], "precondition: quote is now in an amendment block"
+
+
+def _assert_correctable(index: BaseIndex, provision_id: str) -> None:
+    """Not under the nonstandard-structure lock (RN-402)."""
+    assert provision_id not in index.nonstandard_structure, "precondition: nonstandard structure"
+    assert provision_id not in index.structure_ancestors, "precondition: nonstandard descendant"
+
+
+def _assert_corrects(result: ValidationResult, error: ErrorType, target: str) -> None:
+    assert (result.state, result.errors) == (CitationState.CORRIGIDA, (error,))
+    assert result.provision_id == target
+    assert result.correction is not None
+    assert (result.correction.provision_id, result.correction.reason) == (target, error)
+    assert result.correction.new == write_id(target)
+
+
+# --- Tests -------------------------------------------------------------------------------------
+
+
+def test_rn402_3b_missing_article_with_text_of_another_is_t3(validator: Validator) -> None:
+    """RN-402, 3b: "O texto citado bate (RN-404) com exatamente um dispositivo vigente da base →
+    CORRIGIDA para ele: T3 se for do mesmo diploma, T4 se for de outro." """
+    index, cited, target = validator.index, "CC:art186Z", "CC:art186"
+    _assert_missing(index, cited)
+    _assert_live(index, target)
+    quoted = _quote(index, target)
+    _assert_only_in(index, quoted, [target])
+    _assert_correctable(index, target)
+
+    _assert_corrects(_cite(validator, cited, quoted), ErrorType.T3, target)
+
+
+def test_rn402_5b_text_of_another_statute_is_t4(validator: Validator) -> None:
+    """RN-402, 5b (the cited provision exists, so step 3b is not reached): "O texto citado bate
+    com exatamente um outro dispositivo vigente, que não seja descendente do citado →
+    CORRIGIDA: T3 se for do mesmo diploma, T4 se for de outro." """
+    index, cited, target = validator.index, "CPC:art186", "CC:art186"
+    _assert_live(index, cited, target)
+    quoted = _quote(index, target)
+    _assert_only_in(index, quoted, [target])
+    _assert_correctable(index, target)
+    assert index.find_in(cited, normalize_quoted(quoted)) is None
+
+    _assert_corrects(_cite(validator, cited, quoted), ErrorType.T4, target)
+
+
+def test_rn406_text_repeated_in_several_provisions_does_not_correct(validator: Validator) -> None:
+    """RN-406: "Se dois ou mais atenderem, o resultado é DIVERGENTE, com esses dispositivos como
+    candidatos." The cited article does not exist, so the outcome is RN-402, 3d (T2)."""
+    index, cited = validator.index, "CC:art9999"
+    repeated = ("CC:art4.inc2", "CC:art1767.inc3")
+    _assert_missing(index, cited)
+    _assert_live(index, *repeated)
+    quoted = _quote(index, repeated[0])
+    _assert_only_in(index, quoted, repeated)
+
+    result = _cite(validator, cited, quoted)
+
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T2,), None)
+    # RN-405: the two provisions that match the quoted text come first.
+    assert set(result.candidates[:2]) == set(repeated)
+    assert len(result.candidates) <= validator.config.max_candidates
+
+
+def test_rn406_5b_text_repeated_in_several_provisions_with_existing_cited_is_t5(
+    validator: Validator,
+) -> None:
+    """RN-406 through step 5b: the cited provision exists and its text does not match, and the
+    quoted text matches two provisions in force, so 5b does not correct and the outcome is 5d
+    (T5, DIVERGENTE), with those provisions as candidates."""
+    index, cited = validator.index, "CPC:art186"
+    repeated = ("CC:art4.inc2", "CC:art1767.inc3")
+    _assert_live(index, cited, *repeated)
+    quoted = _quote(index, repeated[0])
+    _assert_only_in(index, quoted, repeated)
+    assert index.find_in(cited, normalize_quoted(quoted)) is None
+
+    result = _cite(validator, cited, quoted)
+
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T5,), None)
+    assert set(result.candidates[:2]) == set(repeated)
+
+
+def test_rn404_short_text_confirms_cited_but_never_searches(validator: Validator) -> None:
+    """RN-404: "Um texto citado mais curto pode confirmar o próprio dispositivo citado (passo
+    5a), mas NÃO DEVE ser usado para procurar outro dispositivo (passos 3b e 5b)." """
+    index, source, other, missing = validator.index, "CC:art186", "CC:art1", "CC:art9999"
+    _assert_live(index, source, other)
+    _assert_missing(index, missing)
+    quoted = _quote(index, source, words=validator.config.min_quoted_text_words - 1)
+    normalized = normalize_quoted(quoted)
+    assert count_words(normalized) < validator.config.min_quoted_text_words
+    # One provision in force (RN-406): a search, if it happened, would have exactly one target.
+    live = [i for i in index.find(normalized) if _live(index, i)]
+    assert live == [source], "precondition: short quote is no longer unique in force"
+    assert index.find_in(other, normalized) is None
+
+    confirmed = _cite(validator, source, quoted)
+    assert (confirmed.state, confirmed.errors) == (CitationState.CONFERIDA, ())
+    assert confirmed.provision_id == source
+
+    elsewhere = _cite(validator, other, quoted)  # 5d
+    assert (elsewhere.state, elsewhere.errors) == (DIVERGENTE, (ErrorType.T5,))
+    assert elsewhere.correction is None
+
+    absent = _cite(validator, missing, quoted)  # 3d
+    assert (absent.state, absent.errors) == (DIVERGENTE, (ErrorType.T2,))
+    assert absent.correction is None
+
+
+def test_rn402_3a_two_readings_short_text_of_correct_reading_is_t7(validator: Validator) -> None:
+    """RN-402, "Hierarquia impossível com as duas leituras": "sem texto citado → T7, DIVERGENTE,
+    com as duas leituras como candidatas; com texto citado que bate (RN-404, mesmo curto) só com
+    a leitura no nível correto → como no passo 3a"."""
+    index = validator.index
+    minimum = validator.config.min_quoted_text_words
+
+    def short_quote_of_clause_only() -> tuple[str, str]:
+        for article in index.articles["CC"]:
+            paragraph, clause = f"{article}.par2", f"{article}.inc2"
+            if paragraph not in index.provisions or clause not in index.provisions:
+                continue
+            quoted = _quote(index, clause, words=minimum - 1)
+            normalized = normalize_quoted(quoted)
+            if (
+                _live(index, paragraph)
+                and _live(index, clause)
+                and paragraph not in index.nonstandard_structure
+                and clause not in index.nonstandard_structure
+                and index.find_in(clause, normalized) is not None
+                and index.find_in(paragraph, normalized) is None
+            ):
+                return article, quoted
+        pytest.fail("precondition: no CC article with both paragraph 2 and clause II")
+
+    article, quoted = short_quote_of_clause_only()
+    paragraph, clause = f"{article}.par2", f"{article}.inc2"
+    number = article.split(":art")[1]
+    written = f"§ II do art. {number} do CC"
+
+    (bare,) = validator.validate_text(f"Vale o {written}.")
+    assert (bare.state, bare.errors, bare.correction) == (DIVERGENTE, (ErrorType.T7,), None)
+    assert set(bare.candidates) == {paragraph, clause}
+
+    (with_text,) = validator.validate_text(f"Segundo o {written}, “{quoted}”.")
+    assert with_text.citation.quoted_text == quoted
+    _assert_corrects(with_text, ErrorType.T7, clause)
+
+
+def test_rn402_4_repealed_article_wins_over_matching_text(validator: Validator) -> None:
+    """RN-402: "a primeira condição atendida decide o resultado"; step 4: "O dispositivo existe,
+    mas está REVOGADO ou VETADO → T6, DIVERGENTE." The text of another provision is not
+    searched."""
+    index, cited, other = validator.index, "CC:art194", "CC:art186"
+    assert index.provisions[cited].status.name == "REPEALED", f"precondition: {cited} status"
+    _assert_live(index, other)
+    quoted = _quote(index, other)
+    _assert_only_in(index, quoted, [other])
+
+    result = _cite(validator, cited, quoted)
+
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T6,), None)
+    assert result.provision_id == cited
+
+
+def test_rn402_7_recent_amendment_warning(validator: Validator) -> None:
+    """RN-402, 7: "uma citação CONFERIDA ou CORRIGIDA cujo dispositivo tem
+    `data_ultima_alteracao` nos últimos `DIAS_ALTERACAO_RECENTE` dias recebe o aviso
+    ALTERACAO_RECENTE." Counted from the base date (RN-401)."""
+    index = validator.index
+    assert index.base_date is not None
+    recent = next(
+        (
+            id_
+            for id_, d in index.provisions.items()
+            if d.last_amended_on is not None
+            and 0
+            <= (index.base_date - d.last_amended_on).days
+            <= validator.config.recent_amendment_days
+            and _live(index, id_)
+            and id_ not in index.nonstandard_structure
+        ),
+        None,
+    )
+    assert recent is not None, (
+        "precondition: no provision in force was amended within DIAS_ALTERACAO_RECENTE"
+    )
+
+    result = _cite(validator, recent)
+
+    assert (result.state, result.provision_id) == (CitationState.CONFERIDA, recent)
+    assert result.warnings == (ValidationWarning.ALTERACAO_RECENTE,)
+
+
+def test_rn402_nonstandard_structure_citation_in_real_base(validator: Validator) -> None:
+    """RN-402, "Citação de estrutura fora do padrão": "se o dispositivo citado é um dos listados
+    como de estrutura fora do padrão (RN-105) [...] o resultado é FORA_DA_BASE com aviso
+    VERIFICACAO_INCOMPLETA, com ou sem texto citado." """
+    index = validator.index
+    reports = json.loads((BASE_DIR / "relatorio_ingestao.json").read_text(encoding="utf-8"))
+    listed = [i for r in reports.values() for i in r.get("estrutura_fora_do_padrao", {})]
+    assert listed, "precondition: the ingestion report lists no nonstandard structure"
+    cited = listed[0]
+    assert cited in index.provisions and cited in index.nonstandard_structure
+
+    for quoted in (None, _quote(index, cited)):
+        result = _cite(validator, cited, quoted)
+        assert (result.state, result.errors) == (CitationState.FORA_DA_BASE, ())
+        assert result.warnings == (ValidationWarning.VERIFICACAO_INCOMPLETA,)
+        assert result.correction is None
+
+
+def test_rn402_3c_text_only_from_repealed_statute(validator: Validator) -> None:
+    """RN-402, 3c: "O texto citado bate só com dispositivo de diploma revogado → T4 + T6,
+    DIVERGENTE"."""
+    index, cited = validator.index, "CC:art9999"
+    _assert_missing(index, cited)
+
+    def only_in_cc_1916(id_: str) -> bool:
+        text = index.provisions[id_].text
+        normalized = normalize_quoted(text)
+        return (
+            not any(mark in text for mark in '"“”')
+            and count_words(normalized) >= validator.config.min_quoted_text_words
+            and index.find(normalized) == [id_]
+            and index.blocks_with(normalized) == []
+        )
+
+    source = next(
+        (i for i in index.provisions if i.startswith("CC_1916:") and only_in_cc_1916(i)), None
+    )
+    assert source is not None, "precondition: no text found only in one CC_1916 provision"
+    assert index.statute_repealed(source)
+
+    result = _cite(validator, cited, _quote(index, source))
+
+    assert (result.state, result.errors) == (DIVERGENTE, (ErrorType.T4, ErrorType.T6))
+    assert result.correction is None
+    assert result.candidates[0] == source
+
+
+def test_rn402_3b_5b_amendment_block_keeps_t3_t4_divergente(validator: Validator) -> None:
+    """RN-402, "Bloqueio por bloco de alteração": "Nos passos 3b e 5b, se o texto citado também
+    bater (RN-404) com um texto de outra norma reproduzido em dispositivo da base (RN-105), não
+    há correção. O resultado é DIVERGENTE, com o tipo de erro que a correção teria (T3 ou T4), e
+    os candidatos incluem o dispositivo achado e o dispositivo que reproduz o texto." """
+    index, target, reproducer = validator.index, "CC:art274", "CPC:art1068"
+    missing, existing = "CC:art9999", "CPC:art186"
+    _assert_missing(index, missing)
+    _assert_live(index, target, existing)
+    _assert_correctable(index, target)  # isolates this block from the nonstandard-structure one
+    quoted = _quote(index, target)
+    normalized = normalize_quoted(quoted)
+    assert count_words(normalized) >= validator.config.min_quoted_text_words
+    assert index.find(normalized) == [target], "precondition: matches changed"
+    assert [b.provision_id for b in index.blocks_with(normalized)] == [reproducer]
+
+    for cited, error in ((missing, ErrorType.T3), (existing, ErrorType.T4)):  # 3b and 5b
+        result = _cite(validator, cited, quoted)
+        assert (result.state, result.errors, result.correction) == (DIVERGENTE, (error,), None)
+        assert {target, reproducer} <= set(result.candidates)
