@@ -7,6 +7,7 @@ The behavior cases use synthetic HTML with generic text ("Texto A"), never law t
 import json
 import re
 import shutil
+import socket
 from dataclasses import replace
 from datetime import date
 from html.parser import HTMLParser
@@ -22,6 +23,7 @@ from ipsis.base.files import (
 )
 from ipsis.base.lexml import StoredDates
 from ipsis.domain import ProvisionLevel, ProvisionStatus, StatuteType
+from ipsis.ingestion import __main__ as ingestion_cli
 from ipsis.ingestion.catalog import CATALOG, Adapter, CatalogEntry
 from ipsis.ingestion.collection import InvalidLocalSource, read_local_source
 from ipsis.ingestion.common import DivergentMetadata, SourceMetadata
@@ -497,6 +499,38 @@ def test_rn109_planalto_base_rebuilt_from_the_files_is_identical(
     assert rebuilt.exists() == stored.exists(), f"{blocks} exists on one side only"
     if stored.exists():
         assert rebuilt.read_bytes() == stored.read_bytes(), f"{blocks} differs"
+
+
+def test_rn109_single_command_rebuilds_a_planalto_statute(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # ECA: fast, has amendment blocks, and one of its amending-norm dates is not in the stored
+    # LexML answers, so the command would reach for the network without --sem-rede-lexml.
+    statute_id = "ECA"
+    base = tmp_path / "base"
+    base.mkdir()
+    statutes = json.loads((BASE_DIR / STATUTES_FILE).read_text(encoding="utf-8"))
+    statutes["diplomas"] = [d for d in statutes["diplomas"] if d["id"] != statute_id]
+    (base / STATUTES_FILE).write_text(json.dumps(statutes), encoding="utf-8")
+    report = json.loads((BASE_DIR / REPORT_FILE).read_text(encoding="utf-8"))
+    assert report.pop(statute_id, None) is not None, f"{statute_id} missing from the report"
+    (base / REPORT_FILE).write_text(json.dumps(report), encoding="utf-8")
+    monkeypatch.setattr(ingestion_cli, "BASE_DIR", base)
+    monkeypatch.setattr(ingestion_cli, "CACHE_DIR", tmp_path / "cache")
+
+    # Not an OSError: the resolver would take that for an unanswered lookup, retry and carry on.
+    def no_network(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the command tried to use the network")
+
+    monkeypatch.setattr(socket, "getaddrinfo", no_network)
+    monkeypatch.setattr(socket.socket, "connect", no_network)
+    dates_before = LEXML_DATES.read_bytes()
+
+    assert ingestion_cli.main(["--diploma", statute_id, "--sem-rede-lexml"]) == 0
+
+    for name in (f"{statute_id}.jsonl", f"{statute_id}.blocos.jsonl", STATUTES_FILE, REPORT_FILE):
+        assert (base / name).read_bytes() == (BASE_DIR / name).read_bytes(), f"{name} differs"
+    assert LEXML_DATES.read_bytes() == dates_before
 
 
 def test_rn102_planalto_diagnostic_statutes_repealed() -> None:
