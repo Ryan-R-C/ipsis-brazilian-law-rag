@@ -471,18 +471,24 @@ def test_rn104_planalto_different_sha_refuses(tmp_path: Path) -> None:
         read_local_source(SOURCES_DIR, "CDC", "https://www.planalto.gov.br/outra.htm")
 
 
+def _seed_base_without(statute_id: str, base: Path) -> None:
+    """The pipeline replaces one statute's entry in the statutes file and in the report and keeps
+    the others. The seed leaves this statute's entry out, so a byte comparison fails if the
+    pipeline does not write it back."""
+    base.mkdir(parents=True, exist_ok=True)
+    statutes = json.loads((BASE_DIR / STATUTES_FILE).read_text(encoding="utf-8"))
+    statutes["diplomas"] = [d for d in statutes["diplomas"] if d["id"] != statute_id]
+    (base / STATUTES_FILE).write_text(json.dumps(statutes), encoding="utf-8")
+    report = json.loads((BASE_DIR / REPORT_FILE).read_text(encoding="utf-8"))
+    assert report.pop(statute_id, None) is not None, f"{statute_id} missing from the report"
+    (base / REPORT_FILE).write_text(json.dumps(report), encoding="utf-8")
+
+
 @pytest.mark.parametrize("statute_id", PLANALTO)
 def test_rn109_planalto_base_rebuilt_from_the_files_is_identical(
     statute_id: str, tmp_path: Path
 ) -> None:
-    # The pipeline replaces one statute's entry in these two files and keeps the others. The seed
-    # leaves this statute's entry out, so the comparison fails if the pipeline does not write it.
-    statutes = json.loads((BASE_DIR / STATUTES_FILE).read_text(encoding="utf-8"))
-    statutes["diplomas"] = [d for d in statutes["diplomas"] if d["id"] != statute_id]
-    (tmp_path / STATUTES_FILE).write_text(json.dumps(statutes), encoding="utf-8")
-    report = json.loads((BASE_DIR / REPORT_FILE).read_text(encoding="utf-8"))
-    assert report.pop(statute_id, None) is not None, f"{statute_id} missing from the report"
-    (tmp_path / REPORT_FILE).write_text(json.dumps(report), encoding="utf-8")
+    _seed_base_without(statute_id, tmp_path)
 
     ingest(
         CATALOG[statute_id],
@@ -501,20 +507,42 @@ def test_rn109_planalto_base_rebuilt_from_the_files_is_identical(
         assert rebuilt.read_bytes() == stored.read_bytes(), f"{blocks} differs"
 
 
+class _RecordingResolver:
+    """Stands in for the LexML resolver: records each lookup and answers none."""
+
+    def __init__(self) -> None:
+        self.urns: list[str] = []
+
+    def title(self, urn: str) -> None:
+        self.urns.append(urn)
+
+
+def _assert_has_dates_missing_from_the_stored_answers(statute_id: str, base: Path) -> None:
+    """Precondition of the single-command test: without --sem-rede-lexml, the command would
+    look up at least one date on LexML, so the network block proves that the flag turns it off."""
+    resolver = _RecordingResolver()
+    _seed_base_without(statute_id, base)
+    ingest(
+        CATALOG[statute_id],
+        base,
+        base / "cache",
+        sources_dir=SOURCES_DIR,
+        lexml_dates=StoredDates(LEXML_DATES, resolver),  # type: ignore[arg-type]
+    )
+    assert resolver.urns, f"precondition: every {statute_id} date is now in the stored answers"
+
+
 def test_rn109_single_command_rebuilds_a_planalto_statute(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # ECA: fast, has amendment blocks, and one of its amending-norm dates is not in the stored
     # LexML answers, so the command would reach for the network without --sem-rede-lexml.
     statute_id = "ECA"
+    _assert_has_dates_missing_from_the_stored_answers(statute_id, tmp_path / "probe")
+    # The command writes to dados/base/ and reads the stored dates the tests compare.
+    assert (ingestion_cli.BASE_DIR, ingestion_cli.LEXML_DATES) == (BASE_DIR, LEXML_DATES)
     base = tmp_path / "base"
-    base.mkdir()
-    statutes = json.loads((BASE_DIR / STATUTES_FILE).read_text(encoding="utf-8"))
-    statutes["diplomas"] = [d for d in statutes["diplomas"] if d["id"] != statute_id]
-    (base / STATUTES_FILE).write_text(json.dumps(statutes), encoding="utf-8")
-    report = json.loads((BASE_DIR / REPORT_FILE).read_text(encoding="utf-8"))
-    assert report.pop(statute_id, None) is not None, f"{statute_id} missing from the report"
-    (base / REPORT_FILE).write_text(json.dumps(report), encoding="utf-8")
+    _seed_base_without(statute_id, base)
     monkeypatch.setattr(ingestion_cli, "BASE_DIR", base)
     monkeypatch.setattr(ingestion_cli, "CACHE_DIR", tmp_path / "cache")
 
