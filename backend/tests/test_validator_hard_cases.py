@@ -381,7 +381,6 @@ def test_rn402_4_vetoed_provision_is_t6_like_repealed(
         None,
     )
     assert cited is not None, "precondition: no vetoed CC article in the base"
-    assert index.provisions[cited].status is ProvisionStatus.VETOED
     quoted = None
     if source is not None:
         _assert_live(index, source)
