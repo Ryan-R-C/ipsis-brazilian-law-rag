@@ -393,3 +393,33 @@ def test_rn402_4_vetoed_provision_is_t6_like_repealed(
 
     assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T6,), None)
     assert result.provision_id == cited
+
+
+@pytest.mark.parametrize(
+    ("written", "state", "errors"),
+    [
+        # Step 2: a missing article of a repealed statute never reaches step 3b.
+        ("art. 9999 do CPC/1973", DIVERGENTE, (ErrorType.T6,)),
+        # Step 1d: a decree is not a norm type of RN section 4 (made-up number).
+        ("art. 1º do Decreto nº 999.999, de 2020", CitationState.FORA_DA_BASE, ()),
+        # Step 1a: a law outside the base that the lookup confirms (made-up number).
+        ("art. 1º da Lei nº 99.999, de 2020", CitationState.FORA_DA_BASE, ()),
+    ],
+    ids=["step_2", "step_1d", "step_1a"],
+)
+def test_rn402_earlier_steps_decide_before_a_matching_quote(
+    validator: Validator, written: str, state: CitationState, errors: tuple[ErrorType, ...]
+) -> None:
+    """RN-402: "a primeira condição atendida decide o resultado". The quoted text would correct
+    a citation that reached step 3b."""
+    index, target = validator.index, "CC:art186"
+    _assert_missing(index, "CPC_1973:art9999")
+    _assert_live(index, target)
+    _assert_correctable(index, target)
+    quoted = _quote(index, target)
+    _assert_only_in(index, quoted, [target])
+
+    (result,) = validator.validate_text(f"Segundo o {written}, “{quoted}”.")
+
+    assert result.citation.quoted_text == quoted
+    assert (result.state, result.errors, result.correction) == (state, errors, None)
