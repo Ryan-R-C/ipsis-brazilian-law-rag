@@ -7,6 +7,7 @@ The behavior cases use synthetic HTML with generic text ("Texto A"), never law t
 import json
 import re
 import shutil
+import socket
 from dataclasses import replace
 from datetime import date
 from html.parser import HTMLParser
@@ -22,6 +23,7 @@ from ipsis.base.files import (
 )
 from ipsis.base.lexml import StoredDates
 from ipsis.domain import ProvisionLevel, ProvisionStatus, StatuteType
+from ipsis.ingestion import __main__ as ingestion_cli
 from ipsis.ingestion.catalog import CATALOG, Adapter, CatalogEntry
 from ipsis.ingestion.collection import InvalidLocalSource, read_local_source
 from ipsis.ingestion.common import DivergentMetadata, SourceMetadata
@@ -469,18 +471,24 @@ def test_rn104_planalto_different_sha_refuses(tmp_path: Path) -> None:
         read_local_source(SOURCES_DIR, "CDC", "https://www.planalto.gov.br/outra.htm")
 
 
+def _seed_base_without(statute_id: str, base: Path) -> None:
+    """The pipeline replaces one statute's entry in the statutes file and in the report and keeps
+    the others. The seed leaves this statute's entry out, so a byte comparison fails if the
+    pipeline does not write it back."""
+    base.mkdir(parents=True, exist_ok=True)
+    statutes = json.loads((BASE_DIR / STATUTES_FILE).read_text(encoding="utf-8"))
+    statutes["diplomas"] = [d for d in statutes["diplomas"] if d["id"] != statute_id]
+    (base / STATUTES_FILE).write_text(json.dumps(statutes), encoding="utf-8")
+    report = json.loads((BASE_DIR / REPORT_FILE).read_text(encoding="utf-8"))
+    assert report.pop(statute_id, None) is not None, f"{statute_id} missing from the report"
+    (base / REPORT_FILE).write_text(json.dumps(report), encoding="utf-8")
+
+
 @pytest.mark.parametrize("statute_id", PLANALTO)
 def test_rn109_planalto_base_rebuilt_from_the_files_is_identical(
     statute_id: str, tmp_path: Path
 ) -> None:
-    # The pipeline replaces one statute's entry in these two files and keeps the others. The seed
-    # leaves this statute's entry out, so the comparison fails if the pipeline does not write it.
-    statutes = json.loads((BASE_DIR / STATUTES_FILE).read_text(encoding="utf-8"))
-    statutes["diplomas"] = [d for d in statutes["diplomas"] if d["id"] != statute_id]
-    (tmp_path / STATUTES_FILE).write_text(json.dumps(statutes), encoding="utf-8")
-    report = json.loads((BASE_DIR / REPORT_FILE).read_text(encoding="utf-8"))
-    assert report.pop(statute_id, None) is not None, f"{statute_id} missing from the report"
-    (tmp_path / REPORT_FILE).write_text(json.dumps(report), encoding="utf-8")
+    _seed_base_without(statute_id, tmp_path)
 
     ingest(
         CATALOG[statute_id],
@@ -497,6 +505,60 @@ def test_rn109_planalto_base_rebuilt_from_the_files_is_identical(
     assert rebuilt.exists() == stored.exists(), f"{blocks} exists on one side only"
     if stored.exists():
         assert rebuilt.read_bytes() == stored.read_bytes(), f"{blocks} differs"
+
+
+class _RecordingResolver:
+    """Stands in for the LexML resolver: records each lookup and answers none."""
+
+    def __init__(self) -> None:
+        self.urns: list[str] = []
+
+    def title(self, urn: str) -> None:
+        self.urns.append(urn)
+
+
+def _assert_has_dates_missing_from_the_stored_answers(statute_id: str, base: Path) -> None:
+    """Precondition of the single-command test: without --sem-rede-lexml, the command would
+    look up at least one date on LexML, so the network block proves that the flag turns it off."""
+    resolver = _RecordingResolver()
+    _seed_base_without(statute_id, base)
+    ingest(
+        CATALOG[statute_id],
+        base,
+        base / "cache",
+        sources_dir=SOURCES_DIR,
+        lexml_dates=StoredDates(LEXML_DATES, resolver),  # type: ignore[arg-type]
+    )
+    assert resolver.urns, f"precondition: every {statute_id} date is now in the stored answers"
+
+
+def test_rn109_single_command_rebuilds_a_planalto_statute(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # ECA: fast, has amendment blocks, and one of its amending-norm dates is not in the stored
+    # LexML answers, so the command would reach for the network without --sem-rede-lexml.
+    statute_id = "ECA"
+    _assert_has_dates_missing_from_the_stored_answers(statute_id, tmp_path / "probe")
+    # The command writes to dados/base/ and reads the stored dates the tests compare.
+    assert (ingestion_cli.BASE_DIR, ingestion_cli.LEXML_DATES) == (BASE_DIR, LEXML_DATES)
+    base = tmp_path / "base"
+    _seed_base_without(statute_id, base)
+    monkeypatch.setattr(ingestion_cli, "BASE_DIR", base)
+    monkeypatch.setattr(ingestion_cli, "CACHE_DIR", tmp_path / "cache")
+
+    # Not an OSError: the resolver would take that for an unanswered lookup, retry and carry on.
+    def no_network(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the command tried to use the network")
+
+    monkeypatch.setattr(socket, "getaddrinfo", no_network)
+    monkeypatch.setattr(socket.socket, "connect", no_network)
+    dates_before = LEXML_DATES.read_bytes()
+
+    assert ingestion_cli.main(["--diploma", statute_id, "--sem-rede-lexml"]) == 0
+
+    for name in (f"{statute_id}.jsonl", f"{statute_id}.blocos.jsonl", STATUTES_FILE, REPORT_FILE):
+        assert (base / name).read_bytes() == (BASE_DIR / name).read_bytes(), f"{name} differs"
+    assert LEXML_DATES.read_bytes() == dates_before
 
 
 def test_rn102_planalto_diagnostic_statutes_repealed() -> None:
