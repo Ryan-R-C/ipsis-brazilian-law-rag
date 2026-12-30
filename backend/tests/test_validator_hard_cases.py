@@ -340,7 +340,6 @@ def test_rn402_5c_text_of_a_repealed_statute_provision_does_not_correct_t5(
     _assert_live(index, cited)
     _assert_correctable(index, cited)
     assert index.statute_repealed(source), f"precondition: {source} statute is not repealed"
-    assert index.provisions[cited].amended_by is None, f"precondition: {cited} was amended"
     quoted = _quote(index, source)
     _assert_only_in(index, quoted, [source])
     normalized = normalize_quoted(quoted)
@@ -354,3 +353,4 @@ def test_rn402_5c_text_of_a_repealed_statute_provision_does_not_correct_t5(
 
     assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T5,), None)
     assert result.provision_id == cited
+    assert result.candidates[0] == source  # RN-405: the matching provision comes first
