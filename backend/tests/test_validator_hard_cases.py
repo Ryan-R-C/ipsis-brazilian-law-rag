@@ -13,7 +13,13 @@ import pytest
 from ipsis.assembly import build_validator
 from ipsis.citations.writing import write_id
 from ipsis.config import load_config
-from ipsis.domain import CitationState, ErrorType, ValidationResult, ValidationWarning
+from ipsis.domain import (
+    CitationState,
+    ErrorType,
+    ProvisionStatus,
+    ValidationResult,
+    ValidationWarning,
+)
 from ipsis.validator.comparison import count_words, normalize_quoted, similarity
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
@@ -354,3 +360,35 @@ def test_rn402_5c_text_of_a_repealed_statute_provision_does_not_correct_t5(
     assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T5,), None)
     assert result.provision_id == cited
     assert result.candidates[0] == source  # RN-405: the matching provision comes first
+
+
+@pytest.mark.parametrize("source", [None, "CC:art186"], ids=["bare", "quote_of_another"])
+def test_rn402_4_vetoed_provision_is_t6_like_repealed(
+    validator: Validator, source: str | None
+) -> None:
+    """RN-402, 4: "O dispositivo existe, mas está REVOGADO ou VETADO → T6, DIVERGENTE." The text
+    of another provision is not searched."""
+    index = validator.index
+    cited = next(
+        (
+            id_
+            for id_, d in index.provisions.items()
+            if id_.startswith("CC:art")
+            and "." not in id_
+            and d.status is ProvisionStatus.VETOED
+            and id_ not in index.nonstandard_structure
+        ),
+        None,
+    )
+    assert cited is not None, "precondition: no vetoed CC article in the base"
+    quoted = None
+    if source is not None:
+        _assert_live(index, source)
+        _assert_correctable(index, source)
+        quoted = _quote(index, source)
+        _assert_only_in(index, quoted, [source])
+
+    result = _cite(validator, cited, quoted)
+
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T6,), None)
+    assert result.provision_id == cited
