@@ -14,7 +14,7 @@ from ipsis.assembly import build_validator
 from ipsis.citations.writing import write_id
 from ipsis.config import load_config
 from ipsis.domain import CitationState, ErrorType, ValidationResult, ValidationWarning
-from ipsis.validator.comparison import count_words, normalize_quoted
+from ipsis.validator.comparison import count_words, normalize_quoted, similarity
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import BASE_DIR, FakeLookup
@@ -328,3 +328,29 @@ def test_rn402_3b_5b_amendment_block_keeps_t3_t4_divergente(validator: Validator
         result = _cite(validator, cited, quoted)
         assert (result.state, result.errors, result.correction) == (DIVERGENTE, (error,), None)
         assert {target, reproducer} <= set(result.candidates)
+
+
+def test_rn402_5c_text_of_a_repealed_statute_provision_does_not_correct_t5(
+    validator: Validator,
+) -> None:
+    """RN-402, 5c: "a similaridade com o dispositivo citado é ≥ `LIMIAR_SIMILARIDADE_T5` e
+    nenhum outro dispositivo bate → T5, CORRIGIDA". A provision of a repealed statute that
+    matches the quoted text is another provision that matches, so the outcome is 5d."""
+    index, cited, source = validator.index, "CC:art2", "CC_1916:art4"
+    _assert_live(index, cited)
+    _assert_correctable(index, cited)
+    assert index.statute_repealed(source), f"precondition: {source} statute is not repealed"
+    assert index.provisions[cited].amended_by is None, f"precondition: {cited} was amended"
+    quoted = _quote(index, source)
+    _assert_only_in(index, quoted, [source])
+    normalized = normalize_quoted(quoted)
+    assert index.find_in(cited, normalized) is None
+    close = similarity(normalized, index.full_text(cited))
+    assert close.ratio >= validator.config.t5_similarity_threshold, "precondition: not similar"
+    official = index.full_text(cited)[close.start : close.end]
+    assert index.in_one_text(cited, official), "precondition: 5c could not correct anyway"
+
+    result = _cite(validator, cited, quoted)
+
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T5,), None)
+    assert result.provision_id == cited
