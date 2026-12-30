@@ -19,7 +19,7 @@ from ipsis.validator.explanations import Reason, explain
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import FakeLookup
-from tests.test_validator import F_ART1, F_ART2, _repo
+from tests.test_validator import F_ART1, F_ART2, F_ART2_PAR1, F_OTHER, _repo
 
 C = CitationState
 
@@ -58,6 +58,44 @@ def test_rn505_t5_replaces_only_the_text_between_quotes() -> None:
     assert r.correction.reason is ErrorType.T5
     assert r.correction.original == changed_tree
     assert v.corrected_text == f"O art. 1º do CC diz “{r.correction.new}”, e segue."
+
+
+def test_rn505_several_corrections_in_one_text_change_only_their_spans() -> None:
+    words = F_ART1.split()
+    altered = " ".join(words[:5] + words[6:])  # one inner word removed
+    head, after_t3 = "Primeiro,  o ", " diz “"
+    between_t3_t5, after_t5_cit = "”.\n\n  Depois, o ", " diz “"
+    between_t5_t4, after_t4 = "”. Já o ", f" diz “{F_OTHER}”.  Fim.\n"
+    wrong_t3, cit_t5, wrong_t4 = "art. 99 do CC", "art. 1º do CC", "artigo 98 do CC"
+    text = (
+        head + wrong_t3 + after_t3 + F_ART2_PAR1
+        + between_t3_t5 + cit_t5 + after_t5_cit + altered
+        + between_t5_t4 + wrong_t4 + after_t4
+    )  # fmt: skip
+
+    v = _validator().check_text(text)
+
+    assert [(r.state, r.errors) for r in v.results] == [
+        (C.CORRIGIDA, (ErrorType.T3,)),
+        (C.CORRIGIDA, (ErrorType.T5,)),
+        (C.CORRIGIDA, (ErrorType.T4,)),
+    ]
+    t3, t5, t4 = (r.correction for r in v.results)
+    assert t3 is not None and t5 is not None and t4 is not None
+    new_t3, new_t4 = write_id("CC:art2.par1"), write_id("CPC:art1")
+    assert (t3.new, t4.new) == (new_t3, new_t4)
+    # T5 rewrites the quote, T3 and T4 the label; the replacements grow and shrink.
+    assert t5.new == F_ART1
+    assert len(new_t3) > len(wrong_t3) and len(F_ART1) > len(altered)
+    assert len(new_t4) < len(wrong_t4)
+    for correction, original in zip((t3, t5, t4), (wrong_t3, altered, wrong_t4), strict=True):
+        start = text.index(original)
+        assert correction.original == original == text[start : start + len(original)]
+    assert v.corrected_text == (
+        head + new_t3 + after_t3 + F_ART2_PAR1
+        + between_t3_t5 + cit_t5 + after_t5_cit + F_ART1
+        + between_t5_t4 + new_t4 + after_t4
+    )  # fmt: skip
 
 
 def _corrected_result(start: int, end: int, text: str, new: str) -> ValidationResult:
