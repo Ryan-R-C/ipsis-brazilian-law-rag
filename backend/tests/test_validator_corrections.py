@@ -61,8 +61,12 @@ def test_rn505_t5_replaces_only_the_text_between_quotes() -> None:
 
 
 def test_rn505_several_corrections_in_one_text_change_only_their_spans() -> None:
+    """RN-505 with three corrections of different lengths in one text: the user's text only
+    changes at their spans, so the splicing must not drift."""
     words = F_ART1.split()
     altered = " ".join(words[:5] + words[6:])  # one inner word removed
+    # Each citation sits in its own sentence: quotes between two citations of one sentence
+    # have no owner (RN-206, decision recorded in docs/memoria/etapa-4.md).
     head, after_t3 = "Primeiro,  o ", " diz “"
     between_t3_t5, after_t5_cit = "”.\n\n  Depois, o ", " diz “"
     between_t5_t4, after_t4 = "”. Já o ", f" diz “{F_OTHER}”.  Fim.\n"
@@ -84,13 +88,23 @@ def test_rn505_several_corrections_in_one_text_change_only_their_spans() -> None
     assert t3 is not None and t5 is not None and t4 is not None
     new_t3, new_t4 = write_id("CC:art2.par1"), write_id("CPC:art1")
     assert (t3.new, t4.new) == (new_t3, new_t4)
-    # T5 rewrites the quote, T3 and T4 the label; the replacements grow and shrink.
     assert t5.new == F_ART1
+    # RN-502: each correction names its reason and the provision it points to.
+    assert [(c.reason, c.provision_id) for c in (t3, t5, t4)] == [
+        (ErrorType.T3, "CC:art2.par1"),
+        (ErrorType.T5, "CC:art1"),
+        (ErrorType.T4, "CPC:art1"),
+    ]
+    # Precondition of the data, not a rule: T5 rewrites the quote and T3 and T4 the label, and
+    # the replacements grow and shrink, so a splice that ignored the offsets would drift.
     assert len(new_t3) > len(wrong_t3) and len(F_ART1) > len(altered)
     assert len(new_t4) < len(wrong_t4)
-    for correction, original in zip((t3, t5, t4), (wrong_t3, altered, wrong_t4), strict=True):
-        start = text.index(original)
-        assert correction.original == original == text[start : start + len(original)]
+    # Each original is the exact text at its citation's span (the label, or the quote for T5).
+    r3, r5, r4 = (r.citation for r in v.results)
+    assert t3.original == text[r3.start : r3.end] == wrong_t3
+    assert r5.quoted_text_start is not None and r5.quoted_text_end is not None
+    assert t5.original == text[r5.quoted_text_start : r5.quoted_text_end] == altered
+    assert t4.original == text[r4.start : r4.end] == wrong_t4
     assert v.corrected_text == (
         head + new_t3 + after_t3 + F_ART2_PAR1
         + between_t3_t5 + cit_t5 + after_t5_cit + F_ART1
