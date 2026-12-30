@@ -13,7 +13,13 @@ import pytest
 from ipsis.assembly import build_validator
 from ipsis.citations.writing import write_id
 from ipsis.config import load_config
-from ipsis.domain import CitationState, ErrorType, ValidationResult, ValidationWarning
+from ipsis.domain import (
+    CitationState,
+    ErrorType,
+    ProvisionStatus,
+    ValidationResult,
+    ValidationWarning,
+)
 from ipsis.validator.comparison import count_words, normalize_quoted, similarity
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
@@ -354,3 +360,96 @@ def test_rn402_5c_text_of_a_repealed_statute_provision_does_not_correct_t5(
     assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T5,), None)
     assert result.provision_id == cited
     assert result.candidates[0] == source  # RN-405: the matching provision comes first
+
+
+@pytest.mark.parametrize("source", [None, "CC:art186"], ids=["bare", "quote_of_another"])
+def test_rn402_4_vetoed_provision_is_t6_like_repealed(
+    validator: Validator, source: str | None
+) -> None:
+    """RN-402, 4: "O dispositivo existe, mas está REVOGADO ou VETADO → T6, DIVERGENTE." The text
+    of another provision is not searched."""
+    index = validator.index
+    cited = next(
+        (
+            id_
+            for id_, d in index.provisions.items()
+            if id_.startswith("CC:art")
+            and "." not in id_
+            and d.status is ProvisionStatus.VETOED
+            and id_ not in index.nonstandard_structure
+        ),
+        None,
+    )
+    assert cited is not None, "precondition: no vetoed CC article in the base"
+    quoted = None
+    if source is not None:
+        _assert_live(index, source)
+        _assert_correctable(index, source)
+        quoted = _quote(index, source)
+        _assert_only_in(index, quoted, [source])
+
+    result = _cite(validator, cited, quoted)
+
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T6,), None)
+    assert result.provision_id == cited
+
+
+@pytest.mark.parametrize(
+    ("written", "state", "errors"),
+    [
+        # Step 2: a missing article of a repealed statute never reaches step 3b.
+        ("art. 9999 do CPC/1973", DIVERGENTE, (ErrorType.T6,)),
+        # Step 1d: a decree is read as an alias outside the dictionary (decision recorded in
+        # docs/memoria/etapa-4.md), so the lookup is not consulted (made-up number).
+        ("art. 1º do Decreto nº 999.999, de 2020", CitationState.FORA_DA_BASE, ()),
+        # Step 1a: a law outside the base that the lookup confirms (made-up number).
+        ("art. 1º da Lei nº 99.999, de 2020", CitationState.FORA_DA_BASE, ()),
+    ],
+    ids=["step_2", "step_1d", "step_1a"],
+)
+def test_rn402_earlier_steps_decide_before_a_matching_quote(
+    validator: Validator, written: str, state: CitationState, errors: tuple[ErrorType, ...]
+) -> None:
+    """RN-402: "a primeira condição atendida decide o resultado". The quoted text would correct
+    a citation that reached step 3b."""
+    index, target = validator.index, "CC:art186"
+    assert index.statutes["CPC_1973"].repealed, "precondition: CPC_1973 is not repealed"
+    _assert_missing(index, "CPC_1973:art9999")
+    _assert_live(index, target)
+    _assert_correctable(index, target)
+    quoted = _quote(index, target)
+    _assert_only_in(index, quoted, [target])
+
+    (result,) = validator.validate_text(f"Segundo o {written}, “{quoted}”.")
+
+    assert result.citation.quoted_text == quoted
+    assert (result.state, result.errors, result.correction) == (state, errors, None)
+    assert result.warnings == ()  # not step 1c (VERIFICACAO_INCOMPLETA)
+
+
+@pytest.mark.parametrize(
+    ("written", "state", "errors"),
+    [
+        # Step 1b: the lookup says the law does not exist.
+        ("art. 1º da Lei nº 99.999, de 2020", DIVERGENTE, (ErrorType.T1,)),
+        # Step 1d: the decree is outside the dictionary, so the lookup's answer does not matter.
+        ("art. 1º do Decreto nº 999.999, de 2020", CitationState.FORA_DA_BASE, ()),
+    ],
+    ids=["step_1b", "step_1d"],
+)
+def test_rn402_1_lookup_that_denies_the_law_decides_before_a_matching_quote(
+    validator: Validator, written: str, state: CitationState, errors: tuple[ErrorType, ...]
+) -> None:
+    """RN-402, step 1, with a lookup that answers that the norm does not exist: the law is T1
+    (1b) and the decree stays FORA_DA_BASE (1d), so the cases above went through 1a and 1d.
+    Neither reaches step 3b with the quoted text (made-up numbers)."""
+    denying = build_validator(validator.index, FakeLookup(False), validator.config)
+    target = "CC:art186"
+    _assert_live(denying.index, target)
+    quoted = _quote(denying.index, target)
+    _assert_only_in(denying.index, quoted, [target])
+
+    (result,) = denying.validate_text(f"Segundo o {written}, “{quoted}”.")
+
+    assert result.citation.quoted_text == quoted
+    assert (result.state, result.errors, result.correction) == (state, errors, None)
