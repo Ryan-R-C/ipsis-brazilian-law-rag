@@ -21,9 +21,14 @@ from ipsis.domain import (
     ValidationResult,
     ValidationWarning,
 )
-from ipsis.validator.comparison import count_words, normalize_quoted, similarity
+from ipsis.validator.comparison import (
+    count_words,
+    normalize_official,
+    normalize_quoted,
+    similarity,
+)
 from ipsis.validator.explanations import Reason, explain
-from ipsis.validator.index import BaseIndex
+from ipsis.validator.index import BaseIndex, unordered_segments
 from ipsis.validator.validation import Validator
 from tests.conftest import BASE_DIR, FakeLookup
 
@@ -681,88 +686,127 @@ def test_rn203_rn403_validator_uses_its_own_max_range(
 
 
 # --- RN-404: the full text and the deepest provision ------------------------------------------
+#
+# The preconditions here do not go through `index.find`: it is the function that implements
+# "the deepest provision" of RN-404, so a precondition built on it would blame the base for a
+# regression of the code, or agree with it. They search the normalized texts by brute force.
 
 
-def _clause_inside_article(index: BaseIndex) -> tuple[str, str, str]:
-    """The first CC clause in force, directly under an article, whose own text is a quote found
-    only in it: (article, clause, quoted text), all read from the base."""
+@dataclasses.dataclass(frozen=True, slots=True)
+class _ClauseCase:
+    article: str
+    clause: str
+    quoted: str
+
+
+def _containing(texts: dict[str, str], normalized: str) -> set[str]:
+    return {id_ for id_, text in texts.items() if normalized in text}
+
+
+@pytest.fixture(scope="module")
+def clause_case(validator: Validator) -> _ClauseCase:
+    """RN-404: the first CC clause in force, directly under an article, whose own text is a
+    quote that, by brute force over the base, is in the full text of the clause and of its
+    ancestors only, in the own text of the clause only, and in no amendment block."""
+    index = validator.index
+    full = {id_: normalize_official(index.full_text(id_)) for id_ in index.provisions}
+    own = {id_: normalize_official(p.text) for id_, p in index.provisions.items()}
+    blocks = [normalize_official(b.text) for b in index.blocks]
+    minimum = load_config().min_quoted_text_words
     for id_ in index.provisions:
         article, _, segment = id_.partition(".")
         if not (id_.startswith("CC:art") and segment.startswith("inc") and "." not in segment):
             continue
         if any(mark in index.provisions[id_].text for mark in '"“”'):
             continue  # a quote mark inside would break the RN-206 attachment
+        if not (_live(index, id_) and _citable(index, article) and _citable(index, id_)):
+            continue
+        if id_ in index.structure_ancestors:
+            continue
+        quoted = _quote(index, id_)
+        normalized = normalize_quoted(quoted)
         if (
-            _live(index, id_)
-            and article not in index.nonstandard_structure
-            and _quote_finds_only_itself(index, id_)
+            count_words(normalized) >= minimum
+            and _containing(full, normalized) == {id_, *index.ancestors(id_)}
+            and _containing(own, normalized) == {id_}
+            and not any(normalized in b for b in blocks)
         ):
-            return article, id_, _quote(index, id_)
+            return _ClauseCase(article, id_, quoted)
     pytest.fail("precondition: no CC clause in force whose text is found only in it")
 
 
-def _assert_only_inside_the_article(
-    index: BaseIndex, article: str, clause: str, quoted: str
-) -> None:
-    """The quote is found only in the clause, and is part of the article's full text but not of
-    the article's own text."""
-    _assert_live(index, article, clause)
-    _assert_only_in(index, quoted, [clause])
-    normalized = normalize_quoted(quoted)
-    assert index.provisions[clause].parent_id == article, "precondition: parent changed"
-    assert normalized in normalize_quoted(index.full_text(article)), (
+def _citable(index: BaseIndex, provision_id: str) -> bool:
+    """Neither listed as nonstandard structure nor at the source position of one (RN-402 v1.7),
+    so a citation of it is validated and not sent to FORA_DA_BASE."""
+    return (
+        provision_id not in index.nonstandard_structure
+        and unordered_segments(provision_id) not in index.source_positions
+    )
+
+
+def _assert_clause_case(index: BaseIndex, case: _ClauseCase) -> None:
+    """RN-404: the quote is part of the article's full text but not of the article's own text."""
+    _assert_live(index, case.article, case.clause)
+    assert index.provisions[case.clause].parent_id == case.article, "precondition: parent changed"
+    normalized = normalize_quoted(case.quoted)
+    assert normalized in normalize_official(index.full_text(case.article)), (
         "precondition: the article's full text no longer contains the quote"
     )
-    assert normalized not in normalize_quoted(index.provisions[article].text), (
+    assert normalized not in normalize_official(index.provisions[case.article].text), (
         "precondition: the article's own text now contains the quote"
     )
 
 
-def test_rn404_3b_deepest_provision_counts_and_its_ancestor_does_not(
-    validator: Validator,
+def test_rn404_rn406_3b_deepest_provision_counts_and_its_ancestor_does_not(
+    validator: Validator, clause_case: _ClauseCase
 ) -> None:
     """RN-404: "Ao procurar outro dispositivo (passos 3b e 5b), conta só o dispositivo mais
     profundo cujo texto integral contém o texto citado; os ascendentes dele não contam como
     outro dispositivo para a RN-406." The parent article also contains the quote, and the
     correction to the clause still happens."""
     index, cited = validator.index, "CC:art9999"
-    article, clause, quoted = _clause_inside_article(index)
     _assert_missing(index, cited)
-    _assert_only_inside_the_article(index, article, clause, quoted)
-    _assert_correctable(index, clause)
+    _assert_clause_case(index, clause_case)
+    _assert_correctable(index, clause_case.clause)
 
-    _assert_corrects(_cite(validator, cited, quoted), ErrorType.T3, clause)
+    result = _cite(validator, cited, clause_case.quoted)
+
+    _assert_corrects(result, ErrorType.T3, clause_case.clause)
 
 
 def test_rn404_5a_full_text_of_the_cited_article_includes_its_descendants(
-    validator: Validator,
+    validator: Validator, clause_case: _ClauseCase
 ) -> None:
     """RN-404: "O texto citado é comparado com o texto integral do dispositivo: o seu próprio
     texto seguido do texto dos seus descendentes, na ordem da base." A quote of a clause
-    confirms a citation of its article (RN-402, 5a)."""
+    confirms a citation of its article (RN-402, 5a), and `dispositivo_trecho_id` points to the
+    deepest descendant where the quote was found (RN section 4)."""
     index = validator.index
-    article, clause, quoted = _clause_inside_article(index)
-    _assert_only_inside_the_article(index, article, clause, quoted)
+    _assert_clause_case(index, clause_case)
 
-    result = _cite(validator, article, quoted)
+    result = _cite(validator, clause_case.article, clause_case.quoted)
 
     assert (result.state, result.errors, result.correction) == (CONFERIDA, (), None)
-    assert result.provision_id == article
+    assert result.provision_id == clause_case.article
+    assert result.quoted_text_provision_id == clause_case.clause
 
 
-def test_rn404_5b_deepest_provision_counts_across_statutes(validator: Validator) -> None:
+def test_rn404_5b_deepest_provision_counts_across_statutes(
+    validator: Validator, clause_case: _ClauseCase
+) -> None:
     """RN-404: "Ao procurar outro dispositivo (passos 3b e 5b), conta só o dispositivo mais
     profundo cujo texto integral contém o texto citado". The cited article exists in another
     statute and does not contain the quote: T4 to the clause, not to its article too."""
     index, cited = validator.index, "CPC:art186"
-    article, clause, quoted = _clause_inside_article(index)
-    _assert_only_inside_the_article(index, article, clause, quoted)
-    _assert_correctable(index, clause)
+    _assert_clause_case(index, clause_case)
+    _assert_correctable(index, clause_case.clause)
     _assert_live(index, cited)
-    assert index.provisions[cited].statute_id != index.provisions[clause].statute_id
-    assert cited not in index.nonstandard_structure, "precondition: nonstandard structure"
-    assert index.find_in(cited, normalize_quoted(quoted)) is None, (
+    assert index.provisions[cited].statute_id != index.provisions[clause_case.clause].statute_id
+    assert _citable(index, cited), "precondition: nonstandard structure"
+    assert normalize_quoted(clause_case.quoted) not in normalize_official(index.full_text(cited)), (
         "precondition: the cited article now contains the quote"
     )
 
-    _assert_corrects(_cite(validator, cited, quoted), ErrorType.T4, clause)
+    result = _cite(validator, cited, clause_case.quoted)
+
+    _assert_corrects(result, ErrorType.T4, clause_case.clause)
