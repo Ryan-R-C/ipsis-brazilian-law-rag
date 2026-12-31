@@ -5,6 +5,7 @@ asserts its preconditions, so that a base update fails with a clear message inst
 a wrong expectation behind.
 """
 
+import dataclasses
 import json
 from collections.abc import Iterable
 
@@ -25,6 +26,7 @@ from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import BASE_DIR, FakeLookup
 
+CONFERIDA = CitationState.CONFERIDA
 DIVERGENTE = CitationState.DIVERGENTE
 
 
@@ -453,3 +455,122 @@ def test_rn402_1_lookup_that_denies_the_law_decides_before_a_matching_quote(
 
     assert result.citation.quoted_text == quoted
     assert (result.state, result.errors, result.correction) == (state, errors, None)
+
+
+# --- RN-403: each expanded citation is validated separately -----------------------------------
+
+
+def _repealed_cc_articles(index: BaseIndex) -> list[int]:
+    """Numbers of the repealed CC articles, read from the base. Only plain numbers of 10 or more,
+    which are written without the ordinal sign or a letter suffix."""
+    numbers = []
+    for id_, provision in index.provisions.items():
+        number = id_.removeprefix("CC:art")
+        if number.isdigit() and int(number) >= 10 and provision.status is ProvisionStatus.REPEALED:
+            numbers.append(int(number))
+    assert numbers, "precondition: no repealed CC article in the base"
+    return sorted(numbers)
+
+
+def _outcomes(
+    results: list[ValidationResult],
+) -> list[tuple[CitationState, tuple[ErrorType, ...], str | None]]:
+    assert all(r.correction is None for r in results)
+    return [(r.state, r.errors, r.provision_id) for r in results]
+
+
+def test_rn403_each_list_item_is_validated_separately(validator: Validator) -> None:
+    """RN-403: "Cada citação expandida (RN-203) é validada separadamente." One list mixes an
+    article in force, a missing one (made-up number) and a repealed one, and each gets its own
+    result."""
+    index = validator.index
+    repealed = _repealed_cc_articles(index)[0]
+    _assert_live(index, "CC:art186")
+    _assert_missing(index, "CC:art9999")
+
+    results = validator.validate_text(f"Ver os arts. 186, 9999 e {repealed} do CC.")
+
+    assert _outcomes(results) == [
+        (CONFERIDA, (), "CC:art186"),
+        (DIVERGENTE, (ErrorType.T2,), None),  # 3d
+        (DIVERGENTE, (ErrorType.T6,), f"CC:art{repealed}"),  # 4
+    ]
+
+
+def test_rn403_each_range_item_is_validated_separately(validator: Validator) -> None:
+    """RN-403 with a range (RN-203): a repealed article between two in force is T6 alone, and
+    its neighbours stay CONFERIDA."""
+    index = validator.index
+    assert validator.config.max_range >= 3, "precondition: a range of 3 would not expand"
+    middle = next(
+        (
+            n
+            for n in _repealed_cc_articles(index)
+            if n - 1 >= 10
+            and all(
+                f"CC:art{m}" in index.provisions and _live(index, f"CC:art{m}")
+                for m in (n - 1, n + 1)
+            )
+        ),
+        None,
+    )
+    assert middle is not None, "precondition: no repealed CC article between two in force"
+
+    results = validator.validate_text(f"Ver os arts. {middle - 1} a {middle + 1} do CC.")
+
+    assert _outcomes(results) == [
+        (CONFERIDA, (), f"CC:art{middle - 1}"),
+        (DIVERGENTE, (ErrorType.T6,), f"CC:art{middle}"),
+        (CONFERIDA, (), f"CC:art{middle + 1}"),
+    ]
+
+
+def test_rn203_rn403_range_above_maximum_validates_each_end_separately(
+    validator: Validator,
+) -> None:
+    """RN-203: "Intervalos com até `MAX_INTERVALO` dispositivos também; acima disso, só as duas
+    pontas são validadas." With one article more than the maximum, each end gets its own
+    result (RN-403), and a repealed article between them is not validated."""
+    index, maximum = validator.index, validator.config.max_range
+    repealed = _repealed_cc_articles(index)
+    end = next(
+        (
+            n
+            for n in repealed
+            if n - maximum >= 10
+            and f"CC:art{n - maximum}" in index.provisions
+            and _live(index, f"CC:art{n - maximum}")
+            and any(n - maximum < m < n for m in repealed)
+        ),
+        None,
+    )
+    assert end is not None, "precondition: no range of the right length in the CC"
+    start = end - maximum  # end - start + 1 == maximum + 1
+
+    results = validator.validate_text(f"Ver os arts. {start} a {end} do CC.")
+
+    assert _outcomes(results) == [
+        (CONFERIDA, (), f"CC:art{start}"),
+        (DIVERGENTE, (ErrorType.T6,), f"CC:art{end}"),
+    ]
+
+
+@pytest.mark.parametrize(("extra", "expanded"), [(0, True), (1, False)])
+def test_rn203_rn403_validator_uses_its_own_max_range(
+    validator: Validator, extra: int, expanded: bool
+) -> None:
+    """RN-203 with the validator's `MAX_INTERVALO` (section 12), not the default one: a range of
+    exactly the maximum expands, and one more article leaves only the two ends."""
+    maximum = 3  # small, and different from the default, so the default cannot pass
+    assert maximum != load_config().max_range
+    config = dataclasses.replace(validator.config, max_range=maximum)
+    small = build_validator(validator.index, FakeLookup(True), config)
+    start = 186
+    articles = [f"CC:art{n}" for n in range(start, start + maximum + extra)]
+    for id_ in articles:
+        assert id_ in small.index.provisions, f"precondition: {id_} left the base"
+
+    results = small.validate_text(f"Ver os arts. {start} a {start + maximum + extra - 1} do CC.")
+
+    expected = articles if expanded else [articles[0], articles[-1]]
+    assert [r.provision_id for r in results] == expected
