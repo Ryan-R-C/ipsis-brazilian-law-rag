@@ -25,6 +25,7 @@ from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import BASE_DIR, FakeLookup
 
+CONFERIDA = CitationState.CONFERIDA
 DIVERGENTE = CitationState.DIVERGENTE
 
 
@@ -453,3 +454,100 @@ def test_rn402_1_lookup_that_denies_the_law_decides_before_a_matching_quote(
 
     assert result.citation.quoted_text == quoted
     assert (result.state, result.errors, result.correction) == (state, errors, None)
+
+
+# --- RN-403: each expanded citation is validated separately -----------------------------------
+
+
+def _repealed_cc_articles(index: BaseIndex) -> list[int]:
+    """Numbers of the repealed CC articles, read from the base. Only plain numbers of 10 or more,
+    which are written without the ordinal sign or a letter suffix."""
+    numbers = []
+    for id_, provision in index.provisions.items():
+        number = id_.removeprefix("CC:art")
+        if (
+            number.isdigit()
+            and int(number) >= 10
+            and provision.status is ProvisionStatus.REPEALED
+            and id_ not in index.nonstandard_structure
+        ):
+            numbers.append(int(number))
+    assert numbers, "precondition: no repealed CC article in the base"
+    return sorted(numbers)
+
+
+def _outcomes(
+    results: list[ValidationResult],
+) -> list[tuple[CitationState, tuple[ErrorType, ...], str | None]]:
+    assert all(r.correction is None for r in results)
+    return [(r.state, r.errors, r.provision_id) for r in results]
+
+
+def test_rn403_each_list_item_is_validated_separately(validator: Validator) -> None:
+    """RN-403: "Cada citação expandida (RN-203) é validada separadamente." One list mixes an
+    article in force, a missing one (made-up number) and a repealed one, and each gets its own
+    result."""
+    index = validator.index
+    repealed = _repealed_cc_articles(index)[0]
+    _assert_live(index, "CC:art186")
+    _assert_missing(index, "CC:art9999")
+
+    results = validator.validate_text(f"Ver os arts. 186, 9999 e {repealed} do CC.")
+
+    assert _outcomes(results) == [
+        (CONFERIDA, (), "CC:art186"),
+        (DIVERGENTE, (ErrorType.T2,), None),  # 3d
+        (DIVERGENTE, (ErrorType.T6,), f"CC:art{repealed}"),  # 4
+    ]
+
+
+def test_rn403_each_range_item_is_validated_separately(validator: Validator) -> None:
+    """RN-403 with a range (RN-203): a repealed article between two in force is T6 alone, and
+    its neighbours stay CONFERIDA."""
+    index = validator.index
+    middle = next(
+        (
+            n
+            for n in _repealed_cc_articles(index)
+            if all(
+                f"CC:art{m}" in index.provisions and _live(index, f"CC:art{m}")
+                for m in (n - 1, n + 1)
+            )
+        ),
+        None,
+    )
+    assert middle is not None, "precondition: no repealed CC article between two in force"
+
+    results = validator.validate_text(f"Ver os arts. {middle - 1} a {middle + 1} do CC.")
+
+    assert _outcomes(results) == [
+        (CONFERIDA, (), f"CC:art{middle - 1}"),
+        (DIVERGENTE, (ErrorType.T6,), f"CC:art{middle}"),
+        (CONFERIDA, (), f"CC:art{middle + 1}"),
+    ]
+
+
+def test_rn403_range_above_maximum_validates_each_end_separately(validator: Validator) -> None:
+    """RN-203: "Intervalos com até `MAX_INTERVALO` dispositivos também; acima disso, só as duas
+    pontas são validadas." With one article more than the maximum, each end gets its own
+    result (RN-403) and the articles between them are not validated."""
+    index, maximum = validator.index, validator.config.max_range
+    end = next(
+        (
+            n
+            for n in _repealed_cc_articles(index)
+            if n - maximum >= 10
+            and f"CC:art{n - maximum}" in index.provisions
+            and _live(index, f"CC:art{n - maximum}")
+        ),
+        None,
+    )
+    assert end is not None, "precondition: no range of the right length in the CC"
+    start = end - maximum  # end - start + 1 == maximum + 1
+
+    results = validator.validate_text(f"Ver os arts. {start} a {end} do CC.")
+
+    assert _outcomes(results) == [
+        (CONFERIDA, (), f"CC:art{start}"),
+        (DIVERGENTE, (ErrorType.T6,), f"CC:art{end}"),
+    ]
