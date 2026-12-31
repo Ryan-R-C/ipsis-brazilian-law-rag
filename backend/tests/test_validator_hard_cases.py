@@ -5,6 +5,7 @@ asserts its preconditions, so that a base update fails with a clear message inst
 a wrong expectation behind.
 """
 
+import dataclasses
 import json
 from collections.abc import Iterable
 
@@ -465,12 +466,7 @@ def _repealed_cc_articles(index: BaseIndex) -> list[int]:
     numbers = []
     for id_, provision in index.provisions.items():
         number = id_.removeprefix("CC:art")
-        if (
-            number.isdigit()
-            and int(number) >= 10
-            and provision.status is ProvisionStatus.REPEALED
-            and id_ not in index.nonstandard_structure
-        ):
+        if number.isdigit() and int(number) >= 10 and provision.status is ProvisionStatus.REPEALED:
             numbers.append(int(number))
     assert numbers, "precondition: no repealed CC article in the base"
     return sorted(numbers)
@@ -505,11 +501,13 @@ def test_rn403_each_range_item_is_validated_separately(validator: Validator) -> 
     """RN-403 with a range (RN-203): a repealed article between two in force is T6 alone, and
     its neighbours stay CONFERIDA."""
     index = validator.index
+    assert validator.config.max_range >= 3, "precondition: a range of 3 would not expand"
     middle = next(
         (
             n
             for n in _repealed_cc_articles(index)
-            if all(
+            if n - 1 >= 10
+            and all(
                 f"CC:art{m}" in index.provisions and _live(index, f"CC:art{m}")
                 for m in (n - 1, n + 1)
             )
@@ -527,18 +525,22 @@ def test_rn403_each_range_item_is_validated_separately(validator: Validator) -> 
     ]
 
 
-def test_rn403_range_above_maximum_validates_each_end_separately(validator: Validator) -> None:
+def test_rn203_rn403_range_above_maximum_validates_each_end_separately(
+    validator: Validator,
+) -> None:
     """RN-203: "Intervalos com até `MAX_INTERVALO` dispositivos também; acima disso, só as duas
     pontas são validadas." With one article more than the maximum, each end gets its own
-    result (RN-403) and the articles between them are not validated."""
+    result (RN-403), and a repealed article between them is not validated."""
     index, maximum = validator.index, validator.config.max_range
+    repealed = _repealed_cc_articles(index)
     end = next(
         (
             n
-            for n in _repealed_cc_articles(index)
+            for n in repealed
             if n - maximum >= 10
             and f"CC:art{n - maximum}" in index.provisions
             and _live(index, f"CC:art{n - maximum}")
+            and any(n - maximum < m < n for m in repealed)
         ),
         None,
     )
@@ -551,3 +553,24 @@ def test_rn403_range_above_maximum_validates_each_end_separately(validator: Vali
         (CONFERIDA, (), f"CC:art{start}"),
         (DIVERGENTE, (ErrorType.T6,), f"CC:art{end}"),
     ]
+
+
+@pytest.mark.parametrize(("extra", "expanded"), [(0, True), (1, False)])
+def test_rn203_rn403_validator_uses_its_own_max_range(
+    validator: Validator, extra: int, expanded: bool
+) -> None:
+    """RN-203 with the validator's `MAX_INTERVALO` (section 12), not the default one: a range of
+    exactly the maximum expands, and one more article leaves only the two ends."""
+    maximum = 3  # small, and different from the default, so the default cannot pass
+    assert maximum != load_config().max_range
+    config = dataclasses.replace(validator.config, max_range=maximum)
+    small = build_validator(validator.index, FakeLookup(True), config)
+    start = 186
+    articles = [f"CC:art{n}" for n in range(start, start + maximum + extra)]
+    for id_ in articles:
+        assert id_ in small.index.provisions, f"precondition: {id_} left the base"
+
+    results = small.validate_text(f"Ver os arts. {start} a {start + maximum + extra - 1} do CC.")
+
+    expected = articles if expanded else [articles[0], articles[-1]]
+    assert [r.provision_id for r in results] == expected
