@@ -8,20 +8,21 @@ Updated on 2026-12-31.
 
 - The implementation order of `CLAUDE.md` is finished. The current track, from the owner's plan, is harder tests of citations and validation paths that need no owner decision and do not change the evaluation.
 - Done on this track and merged: #60/#62, #67, #70 (#68, #69), #71, #75 (#72 to #74), #77 (RN-403) and #78 (RN-506).
-- In progress: this file and the working rules in `CLAUDE.md` and `AGENTS.md` (owner request of 2026-12-31).
+- Open, waiting for the owner's merge: the working rules and this file (#79), `docs/STATUS.md` for 2026-12-31 (#80), and the RN-404 real-base tests (#81).
 
 ## Next step
 
-1. Update `docs/STATUS.md` with the merges of 2026-12-31 (#77, #78), stacked on the PR that adds this file.
-2. Then the next test gap, checked first against the tests on `main`. Candidates:
-   - RN-404, second paragraph (only the deepest provision counts; its ancestors are not another match), on the real base: today only the synthetic base covers it.
+1. The next test gap, checked first against the tests on `main`, stacked on #81. Candidates:
    - RN-405: candidate order and the `MAX_CANDIDATOS` cap on the real base, in each DIVERGENTE path.
    - RN-501: no path outside the RN-402 CORRIGIDA steps produces CORRIGIDA.
 
 ## Open PRs and merge order
 
-- #79 (stack 1 of 2): working rules, this file, the start hook.
-- #80 (stack 2 of 2): `docs/STATUS.md` with the merges of 2026-12-31.
+1. #79 (stack 1 of 3): working rules, this file, the start hook. Base `main`.
+2. #80 (stack 2 of 3): `docs/STATUS.md` with the merges of 2026-12-31. Base: #79's branch.
+3. #81 (stack 3 of 3): RN-404 tests on the real base. Base: #80's branch.
+
+After each merge, the next PR's base goes to `main` at once.
 
 ## Owner decisions in force
 
@@ -38,3 +39,4 @@ Updated on 2026-12-31.
 - RN-802 (real labeled answers), the RN-701 × RN-802 decision, and the human review of the base by sampling.
 - The decisions raised by the December tests, listed in `docs/STATUS.md` ("Next step").
 - Raised on 2026-12-31: a range above `MAX_INTERVALO` validates only its ends with no warning that the middle went unchecked (#77); a T2 result has no `dispositivo_id`, not written in the RN (#77); RN-608 against RN-506: the 200-character cut takes from the end, where the notice is, with a margin of 10 characters today (#78).
+- Raised by #81 (RN-404, not settled by the RN): A, a quote in an article's own text and in its clause, where the code counts the article for RN-406 (DIVERGENTE); B, whether the caput of the cited clause's article counts as "another provision" in 5b; C, which descendant `dispositivo_trecho_id` points to when the quote is in several; D, quotes that cross a provision boundary.
