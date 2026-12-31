@@ -20,8 +20,8 @@ Updated on 2026-12-31.
 
 ## Open PRs and merge order
 
-- PR_WORKFLOW (stack 1 of 2): working rules, this file, the start hook.
-- PR_STATUS (stack 2 of 2): `docs/STATUS.md` with the merges of 2026-12-31.
+- #79 (stack 1 of 2): working rules, this file, the start hook.
+- #80 (stack 2 of 2): `docs/STATUS.md` with the merges of 2026-12-31.
 
 ## Owner decisions in force
 
