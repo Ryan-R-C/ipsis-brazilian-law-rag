@@ -120,6 +120,40 @@ def test_rn402_5b_text_of_another_statute_is_t4(validator: Validator) -> None:
     _assert_corrects(_cite(validator, cited, quoted), ErrorType.T4, target)
 
 
+@pytest.mark.parametrize(
+    ("cited", "error"),
+    [
+        ("CC:art186Z", ErrorType.T3),  # 3b: missing article, text of the same statute
+        ("CPC:art9999", ErrorType.T4),  # 3b: missing article, text of another statute
+        ("CC:art187", ErrorType.T3),  # 5b: existing article, text of another one
+        ("CPC:art186", ErrorType.T4),  # 5b: existing article, text of another statute
+    ],
+    ids=["3b_t3", "3b_t4", "5b_t3", "5b_t4"],
+)
+def test_rn506_every_number_change_says_the_text_decided_and_the_argument_needs_checking(
+    validator: Validator, cited: str, error: ErrorType
+) -> None:
+    """RN-506: "Em uma correção T3 ou T4, a explicação DEVE dizer que o dispositivo foi
+    identificado pelo texto citado e que o argumento precisa ser conferido." Steps 3b and 5b
+    both change the number, for the same statute and for another one."""
+    index, target = validator.index, "CC:art186"
+    _assert_live(index, target)
+    _assert_correctable(index, target)
+    quoted = _quote(index, target)
+    _assert_only_in(index, quoted, [target])
+    if cited.endswith(("Z", "9999")):
+        _assert_missing(index, cited)
+    else:
+        _assert_live(index, cited)
+
+    result = _cite(validator, cited, quoted)
+
+    _assert_corrects(result, error, target)
+    assert "identificado pelo texto citado" in result.explanation
+    assert "Confira se o argumento" in result.explanation
+    assert write_id(target) in result.explanation
+
+
 def test_rn406_text_repeated_in_several_provisions_does_not_correct(validator: Validator) -> None:
     """RN-406: "Se dois ou mais atenderem, o resultado é DIVERGENTE, com esses dispositivos como
     candidatos." The cited article does not exist, so the outcome is RN-402, 3d (T2)."""
