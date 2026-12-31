@@ -22,6 +22,7 @@ from ipsis.domain import (
     ValidationWarning,
 )
 from ipsis.validator.comparison import count_words, normalize_quoted, similarity
+from ipsis.validator.explanations import Reason, explain
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import BASE_DIR, FakeLookup
@@ -119,6 +120,109 @@ def test_rn402_5b_text_of_another_statute_is_t4(validator: Validator) -> None:
     assert index.find_in(cited, normalize_quoted(quoted)) is None
 
     _assert_corrects(_cite(validator, cited, quoted), ErrorType.T4, target)
+
+
+RN506_NOTICE = ("identificado pelo texto citado", "Confira se o argumento se sustenta com ele.")
+
+
+def _assert_rn506_notice(explanation: str, error: ErrorType) -> None:
+    """RN-506: says that the quoted text identified the provision and that the argument needs
+    checking, in full; only T4 says that the text is of another statute (RN-608)."""
+    for part in RN506_NOTICE:
+        assert part in explanation
+    assert ("outro diploma" in explanation) == (error is ErrorType.T4)
+
+
+@pytest.mark.parametrize(
+    ("cited", "exists", "error"),
+    [
+        ("CC:art186Z", False, ErrorType.T3),  # 3b: missing article, text of the same statute
+        ("CPC:art9999", False, ErrorType.T4),  # 3b: missing article, text of another statute
+        ("CC:art187", True, ErrorType.T3),  # 5b: text of another article of the same statute
+        ("CPC:art186", True, ErrorType.T4),  # 5b: text of another statute
+    ],
+    ids=["3b_t3", "3b_t4", "5b_t3", "5b_t4"],
+)
+def test_rn506_t3_t4_correction_says_the_quoted_text_identified_it_and_asks_to_check_the_argument(
+    validator: Validator, cited: str, exists: bool, error: ErrorType
+) -> None:
+    """RN-506: "Em uma correção T3 ou T4, a explicação DEVE dizer que o dispositivo foi
+    identificado pelo texto citado e que o argumento precisa ser conferido." Steps 3b and 5b
+    both change the number, for the same statute and for another one."""
+    index, target = validator.index, "CC:art186"
+    _assert_live(index, target)
+    _assert_correctable(index, target)
+    quoted = _quote(index, target)
+    _assert_only_in(index, quoted, [target])
+    if exists:  # 5b
+        _assert_live(index, cited)
+        assert cited not in index.nonstandard_structure, "precondition: nonstandard structure"
+        assert index.find_in(cited, normalize_quoted(quoted)) is None
+        assert not index.descends_from(target, cited)
+    else:  # 3b
+        _assert_missing(index, cited)
+
+    result = _cite(validator, cited, quoted)
+
+    _assert_corrects(result, error, target)
+    _assert_rn506_notice(result.explanation, error)
+    assert write_id(target) in result.explanation
+
+
+def _quote_finds_only_itself(index: BaseIndex, provision_id: str) -> bool:
+    """The provision's own text is long enough to search (RN-404), is found only in it and in no
+    amendment block, and the provision is under no lock: a quote of it can correct to it."""
+    normalized = normalize_quoted(_quote(index, provision_id))
+    return (
+        provision_id not in index.nonstandard_structure
+        and provision_id not in index.structure_ancestors
+        and count_words(normalized) >= load_config().min_quoted_text_words
+        and index.find(normalized) == [provision_id]
+        and not index.blocks_with(normalized)
+    )
+
+
+def test_rn506_rn402_7_recent_amendment_keeps_the_notice(validator: Validator) -> None:
+    """RN-402, step 7, adds ALTERACAO_RECENTE to a correction; the RN-506 notice stays."""
+    index, days = validator.index, validator.config.recent_amendment_days
+    assert index.base_date is not None
+    base_date = index.base_date
+    target = next(
+        (
+            id_
+            for id_, d in index.provisions.items()
+            if "." not in id_
+            and d.last_amended_on is not None
+            and (base_date - d.last_amended_on).days <= days
+            and _live(index, id_)
+            and _quote_finds_only_itself(index, id_)
+        ),
+        None,
+    )
+    assert target is not None, "precondition: no recently amended article to correct to"
+    cited = f"{index.provisions[target].statute_id}:art9999"
+    _assert_missing(index, cited)
+
+    result = _cite(validator, cited, _quote(index, target))
+
+    _assert_corrects(result, ErrorType.T3, target)
+    assert ValidationWarning.ALTERACAO_RECENTE in result.warnings
+    _assert_rn506_notice(result.explanation, ErrorType.T3)
+
+
+@pytest.mark.parametrize("error", [ErrorType.T3, ErrorType.T4])
+def test_rn506_notice_is_never_cut_by_the_length_limit(
+    base_index: BaseIndex, error: ErrorType
+) -> None:
+    """RN-506 with the RN-608 length limit: the explanation is cut at the end, where the notice
+    is. For every provision in force, the T3 and T4 explanations keep the whole notice."""
+    reason = Reason.T3 if error is ErrorType.T3 else Reason.T4
+    for id_ in base_index.provisions:
+        if not _live(base_index, id_):
+            continue
+        explanation = explain(reason, new=write_id(id_))
+        assert not explanation.endswith("…"), id_
+        _assert_rn506_notice(explanation, error)
 
 
 def test_rn406_text_repeated_in_several_provisions_does_not_correct(validator: Validator) -> None:
