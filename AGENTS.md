@@ -1,6 +1,6 @@
 # AGENTS.md — Ipsis
 
-Short rules for any coding agent. The full rules are in `CLAUDE.md`; when this file and `CLAUDE.md` disagree, `CLAUDE.md` wins. The project status is in `docs/STATUS.md`: read it before any task.
+Short rules for any coding agent. The full rules are in `CLAUDE.md`; when this file and `CLAUDE.md` disagree, `CLAUDE.md` wins. The project status is in `docs/STATUS.md`, and where the last session stopped is in `.claude/MEMORY.md`: read both before any task.
 
 ## What this is
 
@@ -51,8 +51,12 @@ If you change `backend/src/ipsis/api/schemas.py` or a route, run `npm run gen:ap
 
 ## Workflow
 
-- One branch per task, from `main` (`claude/<subject>`), and one PR per branch. Each step, refactoring phase or standalone change is its own PR.
-- Never push to `main` and never merge: the owner merges.
+- One branch per task (`claude/<subject>`) and one PR per branch. Each step, refactoring phase or standalone change is its own PR.
+- PRs are stacked: the first from `main`, each next one from the previous open PR's branch. The description gives the position and the merge order. Right after a PR merges, change the next one's base to `main` (automatic head-branch deletion is off).
+- Never push to `main` and never merge: the owner merges. Present a PR only with CI green and no conflict.
+- Work as an orchestrator: a planner splits the step into tasks, an implementer subagent does each task in its own git worktree, and a reviewer that did not write the code reviews it (`revisor-rn` for `base/`, `citations/` and `validator/`).
+- Push each branch before its review. Keep `.claude/MEMORY.md` (current step, next step, open PRs and merge order, owner decisions) updated at the end of each step and committed; then compact the session.
+- Talk with the owner in Portuguese; everything written to the repository is in English.
 - If you touched `base/`, `citations/` or `validator/`, run `evaluation.run`: the wrongful-correction count cannot go up.
 - When the status changes, update `docs/STATUS.md` (at most 30 lines) in the same PR, and write the detail in `docs/memoria/`.
 - Done means the PR is merged into `main` with CI green.

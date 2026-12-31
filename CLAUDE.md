@@ -257,8 +257,29 @@ Outside the plan: rewriting `BaseIndex` (formerly `IndiceBase`), taking the clos
 - If you need an example of legal text, query the base or run the ingestion. Do not type it.
 - When you finish a step of the order above, update `docs/STATUS.md` and write the detail in `docs/memoria/`.
 - **Each step becomes a PR** to `main` (user request on 2026-12-04), with the step's summary, the RN covered, the evaluation numbers and the decisions made. This also applies to each refactoring phase and to standalone changes, such as the LLM providers.
-  - Branch `claude/<subject>` from `main`.
+  - Branch `claude/<subject>`: the first PR of a stack from `main`, each next one from the previous open PR's branch (see "Working rules").
   - Merge with a merge commit, only when the user asks.
+
+## Working rules (owner decisions, 2026-12-31)
+
+- **Language:** code, docs, commit messages and PRs in English; talk with the owner (Vagner) in Portuguese. Images and screenshots carry English text.
+- **Agent swarm with worktrees.** The session works as an orchestrator: it plans, coordinates and reviews, and delegates the implementation.
+  - Planner: the `Plan` subagent breaks the next step into small tasks, each one a PR.
+  - Implementer: one subagent per task, in its own git worktree and branch (in Claude Code, the Agent tool with `isolation: "worktree"`). It writes the test first, runs the checks and pushes its branch.
+  - Reviewer: `revisor-rn` for any change to `base/`, `citations/` or `validator/`; for other changes, a fresh reviewer subagent that did not write the code. The orchestrator applies what the review finds, on the same branch.
+- **Stacked PRs.** The first PR branches from `main`; each next one branches from the previous open PR's branch, so a stack can grow without waiting for merges.
+  - The description opens with the position and the merge order ("Stack: 2 of 3. Merge after #N…").
+  - Present a PR only with CI green and no conflict.
+  - Never merge: merges are the owner's. Right after a PR of the stack merges, change the next PR's base to `main` before it merges, because automatic head-branch deletion is off and GitHub will not retarget it.
+  - If a PR lands in an old stack branch instead of `main`, open a rescue PR to `main` from that branch's tip, with nothing else in it.
+  - To add to a published branch, commit or merge; never rebase it or force-push.
+- **Push early.** A cloud session can move to a new container and lose every unpushed commit: push each branch before asking for its review.
+- **Memory:** `.claude/MEMORY.md`, plain text, holds where the work stopped: the current step of the plan, the next step, the open PRs with their merge order, the owner's decisions in force and the ones still pending.
+  - Read it at the start of every session (the start hook shows it), and update it at the end of each step of the plan, in that step's PR or the next one of the stack.
+  - Commit it: what is not in the repository does not survive a cloud session.
+  - `docs/STATUS.md` keeps the project's state; `MEMORY.md` keeps the session's working state.
+- **Compaction:** at the end of each step of the plan (PR open and `MEMORY.md` updated), run `/compact` with a summary focused on the next step, so the next step starts from a small context. A session that cannot run `/compact` itself relies on the automatic compaction and on `MEMORY.md`.
+- **Limits:** no new installs without the owner's OK; no real LLM provider calls; no tags, force pushes, or changes to visibility, the default branch or the repository settings. A decision that is the owner's is listed in the PR and in `MEMORY.md`, not taken.
 
 ## Claude Code in this repository
 
@@ -267,12 +288,12 @@ Outside the plan: rewriting `BaseIndex` (formerly `IndiceBase`), taking the clos
 - **`/implementar-rn RN-xxx`** implements a rule with the test first.
 - **Subagent `revisor-rn`**: use it before calling any change to `base/`, `citations/` or `validator/` done. It reviews the diff against the RN without having written the code.
 - **Permissions** (`.claude/settings.json`): editing `docs/regras-de-negocio.md`, `dados/base/` or `backend/evaluation/dados/` always asks for confirmation, because the specification changes only by product decision, the base only through ingestion and the gold labels only by a person's hand. Reading `.env` is blocked.
-- **Session start hook**: shows `docs/STATUS.md` and the git status.
+- **Session start hook**: shows `docs/STATUS.md`, `.claude/MEMORY.md` and the git status.
 - **Formatting hook**: after each edit to a `.py` file inside `backend/`, runs `ruff format` and `ruff check --fix` on the file and returns the errors that remain. It does nothing while `backend/pyproject.toml` does not exist.
 
 ## Where we are
 
-The project's state lives in `docs/STATUS.md` (up to 30 lines, in English), which the session start hook shows. Read it before any task and update it in the same PR that changes the state. The history that used to be here is in `docs/memoria/historico-estado.md`, and the detail of each step and phase in `docs/memoria/`.
+The project's state lives in `docs/STATUS.md` (up to 30 lines, in English), which the session start hook shows. Read it before any task and update it in the same PR that changes the state. Where the last session stopped, with the open PRs and their merge order, is in `.claude/MEMORY.md` (see "Working rules"). The history that used to be here is in `docs/memoria/historico-estado.md`, and the detail of each step and phase in `docs/memoria/`.
 
 ## Don't
 
