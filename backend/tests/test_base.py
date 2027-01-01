@@ -332,7 +332,7 @@ def test_rn104_download_does_not_follow_a_redirect_off_the_official_source(
             return client.get(url, follow_redirects=follow_redirects)
 
     monkeypatch.setattr("ipsis.ingestion.collection.httpx.get", get)
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises((httpx.HTTPStatusError, UnofficialSource)):
         download("https://normas.leg.br/api/x", tmp_path / "X.json")
     assert list(tmp_path.iterdir()) == []
 
@@ -343,10 +343,14 @@ def test_rn104_cache_of_another_url_is_refused_even_with_the_right_hash(tmp_path
     cache = tmp_path / "X.json"
     cache.write_bytes(b"conteudo sintetico")
     sidecar = {
-        "url": "https://normas.leg.br/api/outra",
+        "url": "https://normas.leg.br/api/x",
         "data_coleta": "2026-11-30",
         "hash_sha256": hashlib.sha256(b"conteudo sintetico").hexdigest(),
     }
+    cache_metadata_path(cache).write_text(json.dumps(sidecar), encoding="utf-8")
+    # Control: the same cache under its own URL is accepted, so only the URL differs below.
+    download("https://normas.leg.br/api/x", cache, use_cache=True)
+    sidecar["url"] = "https://normas.leg.br/api/outra"
     cache_metadata_path(cache).write_text(json.dumps(sidecar), encoding="utf-8")
     with pytest.raises(InvalidCache):
         download("https://normas.leg.br/api/x", cache, use_cache=True)

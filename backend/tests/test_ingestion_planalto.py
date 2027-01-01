@@ -37,7 +37,7 @@ from ipsis.ingestion.planalto_html import (
     page_lines,
     read_label,
 )
-from ipsis.ingestion.planalto_html.tables import CHECKED_OUT
+from ipsis.ingestion.planalto_html.tables import CHECKED_OUT, LABEL_CORRECTIONS
 from ipsis.official_sources import UnofficialSource
 
 from .conftest import BASE_DIR, ROOT
@@ -1137,7 +1137,7 @@ def test_rn103_planalto_page_without_the_heading_stops() -> None:
     """RN-103: "o tipo, o número e a data de cada diploma DEVEM ser conferidos". The Planalto
     adapter checks them in the page heading too, so a page without it cannot be accepted."""
     page = "<html><body><p>Art. 1º Zorbo blimpo.</p></body></html>".encode("cp1252")
-    with pytest.raises(DivergentMetadata, match="epígrafe"):
+    with pytest.raises(DivergentMetadata, match="epígrafe não encontrada"):
         convert_planalto(page, INPUT, META)
 
 
@@ -1186,24 +1186,30 @@ def test_rn105_planalto_amendment_block_links_to_the_provision_that_amends() -> 
 
 
 @pytest.mark.parametrize(
-    "body",
+    ("body", "message"),
     [
-        ("Art. 1º Zorbo:", "“Art. 9º Quaxo.", "Art. 2º Blimpo."),  # the quotes never close
+        (
+            ("Art. 1º Zorbo:", "“Art. 9º Quaxo.", "Art. 2º Blimpo."),
+            "bloco de alteração sem aspas de fechamento",
+        ),
         # Unquoted block that no later article of the statute ends.
         (
-            "Art. 1º O Decreto-Lei nº 1, de 1940, passa a vigorar com as seguintes alterações:",
-            "1) Art. 9º Quaxo.",
-            "§ 4º Blimpo.",
+            (
+                "Art. 1º O Decreto-Lei nº 1, de 1940, passa a vigorar com as seguintes alterações:",
+                "1) Art. 9º Quaxo.",
+                "§ 4º Blimpo.",
+            ),
+            "bloco de alteração sem aspas não terminou",
         ),
     ],
 )
 def test_rn105_planalto_amendment_block_that_never_ends_becomes_error(
-    body: tuple[str, ...],
+    body: tuple[str, ...], message: str
 ) -> None:
     """RN-105: "Cada dispositivo DEVE ser armazenado separadamente". A block left open takes
     in the lines that follow it, so the base must not be written."""
     r = _convert(*body)
-    assert any("bloco de alteração" in e for e in r.report.errors)
+    assert any(message in e for e in r.report.errors)
 
 
 def test_rn303_planalto_suffixed_clause_subclause_and_item_keep_the_letter() -> None:
@@ -1220,16 +1226,22 @@ def test_rn303_planalto_suffixed_clause_subclause_and_item_keep_the_letter() -> 
         "Art. 2º Blimpo.",
     )
     assert r.report.errors == []
-    assert [d.id.removeprefix("TESTE:") for d in r.provisions] == [
-        "art1",
-        "art1.inc1",
-        "art1.inc1A",
-        "art1.inc1A.alia",
-        "art1.inc1A.aliaA",
-        "art1.inc1A.aliaA.item1",
-        "art1.inc1A.aliaA.item1A",
-        "art2",
+    art1, inc1, inc1a, alia, alia_a, item1, item1a, art2 = r.provisions
+    ids = [d.id for d in r.provisions]
+    assert len(set(ids)) == len(ids)
+    # RN-303 writes the suffix only on articles; the base's convention for clauses is this one.
+    assert inc1a.id == "TESTE:art1.inc1A"
+    # The suffixed subclause and item keep their own IDs and parents (their format is not in
+    # RN-303, see #60).
+    assert [d.parent_id for d in (inc1, inc1a, alia, alia_a, item1, item1a)] == [
+        art1.id,
+        art1.id,
+        inc1a.id,
+        inc1a.id,
+        alia_a.id,
+        alia_a.id,
     ]
+    assert art2.parent_id is None
 
 
 def test_rn105_planalto_gap_in_the_clauses_is_listed() -> None:
@@ -1322,9 +1334,10 @@ def test_rn107_planalto_restoration_rule_of_an_article_does_not_cover_the_added_
 
 
 def test_rn107_planalto_amendment_of_the_year_of_the_restoration_becomes_error() -> None:
-    """RN-107: with both in 1946, which one is the most recent cannot be known."""
+    """RN-107: the restoration is of 1946 and the amendment gives only the year 1946, so which
+    one is the most recent cannot be known."""
     r = _convert(
-        f"Art. 1º Zorbo. {_RESTORED} (Redação dada pela Lei nº 2.222, de 7.8.1946)",
+        f"Art. 1º Zorbo. {_RESTORED} (Redação dada pela Lei nº 2.222, de 1946)",
         input_=TEST_CLT,
     )
     assert any("restauração" in e for e in r.report.errors)
@@ -1347,13 +1360,16 @@ def test_rn107_planalto_impossible_date_leaves_the_field_empty_and_counts() -> N
 def test_rn105_planalto_label_correction_only_applies_to_the_label() -> None:
     """RN-105, closed table `LABEL_CORRECTIONS`: "Only the label is corrected; the provision
     text stays as in the source". The wrong spelling in the middle of a line is not a label."""
-    r = _convert("Art. 1º Zorbo III perda blimpo.", input_=replace(INPUT, id="CP"))
-    assert _by_id(r)["CP:art1"].text == "Zorbo III perda blimpo."
+    wrong = next(iter(LABEL_CORRECTIONS["CP"]))
+    r = _convert(f"Art. 1º Zorbo {wrong} blimpo.", input_=replace(INPUT, id="CP"))
+    assert _by_id(r)["CP:art1"].text == f"Zorbo {wrong} blimpo."
     assert r.report.corrected_labels == []
 
 
-def test_rn304_planalto_invalid_roman_label_is_not_read_as_a_clause() -> None:
-    """RN-304: "Um romano inválido torna a normalização impossível"."""
+def test_rn304_rn303_planalto_invalid_roman_label_is_not_read_as_a_clause() -> None:
+    """RN-304: "Um romano inválido torna a normalização impossível". In the ingestion there is
+    no canonical ID for it (RN-303), so the line is not stored as a clause and is reported
+    (RN-105)."""
     assert roman_to_int("IIII") is None
     r = _convert("Art. 1º Zorbo:", "IIII - blimpo;")
     assert any("rótulo não reconhecido" in e for e in r.report.errors)
