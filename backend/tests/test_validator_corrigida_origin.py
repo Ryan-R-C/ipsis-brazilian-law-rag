@@ -4,14 +4,17 @@ Two guards: a static one over `src/ipsis`, which allows the state to be built on
 functions of those steps, and a property over the evaluation set, which checks on each
 CORRIGIDA result the facts of its step.
 
-Blind spots of the static guard: a dynamic lookup (`CitationState(value)` with a variable,
-`next(s for s in CitationState ...)`), a state that goes through a `for` over a literal,
-`replace` of other fields of an existing CORRIGIDA result, and fields passed as `**changes`."""
+Blind spots of the static guard: a state computed at run time (`CitationState(value)` with a
+variable or an f-string, `next(s for s in CitationState ...)`, `getattr`), one that goes
+through a `for` over a literal, `replace` of other fields of an existing CORRIGIDA result,
+fields passed as `**changes` or, to a constructor, by position, and a callable renamed by
+assignment (`copy = replace`) instead of by import."""
 
 import ast
 import re
 from collections import Counter
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import pytest
@@ -28,14 +31,18 @@ from ipsis.domain import (
     ValidationResult,
     ValidationWarning,
 )
-from ipsis.validator.comparison import normalize_piece, normalize_quoted, similarity
-from ipsis.validator.index import BaseIndex
+from ipsis.validator.comparison import normalize_piece, normalize_quoted
+from ipsis.validator.index import BaseIndex, unordered_segments
 from tests.conftest import FakeLookup
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "ipsis"
 STATE = "CORRIGIDA"
 # Keywords of `replace` that redirect a correction after it was built.
 REDIRECTS = ("correction", "provision_id", "citation")
+# The result class, under both names `src/` uses.
+RESULTS = ("ValidationResult", "Result")
+# The members a call can name to show that its result is not a CORRIGIDA.
+OTHER_STATES = {state.name for state in CitationState} - {"CORRIGIDA"}
 
 # (file under `src/ipsis`, qualified name) of each function that may build the state, and what
 # its docstring says about the RN-402 step it implements.
@@ -95,7 +102,10 @@ def _node_reads(node: ast.AST) -> list[ast.expr]:
     if isinstance(node, ast.For | ast.AsyncFor | ast.comprehension):
         return _elements(node.iter)
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        return node.args[:1] if node.func.attr == "get" else []  # the key, not the default
+        # `counts.get(CORRIGIDA)`: the key, not the default. `__members__.get("CORRIGIDA")`
+        # looks the member up, as a string subscript does.
+        key = node.args[:1] if node.func.attr == "get" else []
+        return [k for k in key if isinstance(k, ast.Name | ast.Attribute)]
     return []
 
 
@@ -112,24 +122,53 @@ def _reads(tree: ast.Module) -> set[int]:
     return {id(n) for n in found}
 
 
-def _built(node: ast.AST, reads: set[int]) -> str | None:
-    """What `node` builds, if anything. A literal `None` clears a field and redirects nothing
-    (`demote_correction`)."""
+def _is_none(node: ast.expr) -> bool:
+    return isinstance(node, ast.Constant) and node.value is None
+
+
+def _redirect(node: ast.Call, callee: str | None) -> str | None:
+    """A `replace`, or a result constructor, that points a result somewhere else."""
+    keywords = {k.arg: k.value for k in node.keywords if k.arg is not None}
+    state = keywords.get("state")
+    if state is None and callee in RESULTS and len(node.args) > 1:
+        state = node.args[1]
+    not_corrigida = state is not None and _name(state) in OTHER_STATES
+    if callee == "replace":
+        # Clearing a field is harmless only while leaving CORRIGIDA (`demote_correction`):
+        # otherwise it leaves a correction without its target (RN-502).
+        redirected = [
+            k for k in REDIRECTS if k in keywords and not (_is_none(keywords[k]) and not_corrigida)
+        ]
+        return f"a replace of {', '.join(redirected)}" if redirected else None
+    if callee not in RESULTS or not_corrigida or (state is not None and _name(state) == STATE):
+        return None  # a CORRIGIDA constructor is already reported by its state
+    redirected = [
+        k for k in ("correction", "provision_id") if k in keywords and not _is_none(keywords[k])
+    ]
+    return f"a result with {', '.join(redirected)}" if redirected else None
+
+
+def _built(node: ast.AST, reads: set[int], imports: dict[str, str]) -> str | None:
+    """What `node` builds, if anything. `imports` maps the names a module imports under
+    another name."""
     renamed = isinstance(node, ast.alias) and node.name == STATE and node.asname is not None
     if renamed or (_is_state(node) and id(node) not in reads):
         return "CORRIGIDA"
     if not isinstance(node, ast.Call):
         return None
-    if _name(node.func) == "Correction":
-        return "a Correction"
-    if _name(node.func) != "replace":
-        return None
-    redirected = [
-        k.arg
-        for k in node.keywords
-        if k.arg in REDIRECTS and not (isinstance(k.value, ast.Constant) and k.value.value is None)
-    ]
-    return f"a replace of {', '.join(redirected)}" if redirected else None
+    name = _name(node.func)
+    callee = imports.get(name, name) if isinstance(node.func, ast.Name) and name else name
+    return "a Correction" if callee == "Correction" else _redirect(node, callee)
+
+
+def _import_aliases(tree: ast.Module) -> dict[str, str]:
+    return {
+        a.asname: a.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for a in node.names
+        if a.asname is not None
+    }
 
 
 def _scan(root: Path) -> list[Build]:
@@ -137,20 +176,28 @@ def _scan(root: Path) -> list[Build]:
     call, or a value that could reach one), constructs a `Correction` or redirects a result."""
     builds: list[Build] = []
 
-    def visit(node: ast.AST, file: str, names: tuple[str, ...], doc: str, reads: set[int]) -> None:
+    def visit(
+        node: ast.AST,
+        file: str,
+        names: tuple[str, ...],
+        doc: str,
+        reads: set[int],
+        imports: dict[str, str],
+    ) -> None:
         if isinstance(node, ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
             names = (*names, node.name)
             doc = ast.get_docstring(node) or ""
-        what = _built(node, reads)
+        what = _built(node, reads, imports)
         if what is not None:
             line = getattr(node, "lineno", 0)
             builds.append(Build(file, line, ".".join(names) or "<module>", doc, what))
         for child in ast.iter_child_nodes(node):
-            visit(child, file, names, doc, reads)
+            visit(child, file, names, doc, reads, imports)
 
     for path in sorted(root.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        visit(tree, path.relative_to(root).as_posix(), (), "", _reads(tree))
+        file = path.relative_to(root).as_posix()
+        visit(tree, file, (), "", _reads(tree), _import_aliases(tree))
     return sorted(builds, key=lambda b: (b.file, b.line))
 
 
@@ -179,8 +226,9 @@ def test_rn501_only_the_rn402_steps_build_corrigida() -> None:
 
 _OTHER_BUILDERS = """\
 from dataclasses import replace
+from dataclasses import replace as copy
 from typing import Final, Literal
-from ipsis.domain import CitationState
+from ipsis.domain import CitationState, Correction as Fix, ValidationResult as Outcome
 
 CORRIGIDA: Final = CitationState.CORRIGIDA
 LABELS = {CitationState.CORRIGIDA: "x"}
@@ -194,7 +242,11 @@ def reads(r, counts):
 
 
 def harmless(r):
-    return replace(r, correction=None, provision_id=None, warnings=())
+    return replace(r, state=CitationState.DIVERGENTE, correction=None, provision_id=None)
+
+
+def not_corrigida(c):
+    return Result(c, DIVERGENTE, provision_id="y"), Outcome(c, CONFERIDA, provision_id="y")
 
 
 def keyword(r):
@@ -237,6 +289,30 @@ def redirected(r):
 
 def moved(r):
     return dataclasses.replace(r, provision_id="y", citation=r.citation)
+
+
+def cleared(r):
+    return replace(r, correction=None)
+
+
+def copied(r):
+    return Result(r.citation, r.state, provision_id="y")
+
+
+def copied_under_alias(r):
+    return Outcome(r.citation, state=r.state, correction=r.correction)
+
+
+def renamed_replace(r):
+    return copy(r, provision_id="y")
+
+
+def renamed_correction(c):
+    return Fix(c.span, "x", ErrorType.T3, "y")
+
+
+def member_lookup(c):
+    return Result(c, CitationState.__members__.get("CORRIGIDA"))
 """
 
 
@@ -267,6 +343,32 @@ def test_rn501_guard_names_a_new_builder_and_ignores_reads(tmp_path: Path) -> No
                 "a replace of provision_id, citation",
                 "moved",
             ),
+            ("    return replace(r, correction=None)", "a replace of correction", "cleared"),
+            (
+                '    return Result(r.citation, r.state, provision_id="y")',
+                "a result with provision_id",
+                "copied",
+            ),
+            (
+                "    return Outcome(r.citation, state=r.state, correction=r.correction)",
+                "a result with correction",
+                "copied_under_alias",
+            ),
+            (
+                '    return copy(r, provision_id="y")',
+                "a replace of provision_id",
+                "renamed_replace",
+            ),
+            (
+                '    return Fix(c.span, "x", ErrorType.T3, "y")',
+                "a Correction",
+                "renamed_correction",
+            ),
+            (
+                '    return Result(c, CitationState.__members__.get("CORRIGIDA"))',
+                STATE,
+                "member_lookup",
+            ),
         )
     ]
     assert _unexpected(_scan(tmp_path)) == expected
@@ -282,28 +384,6 @@ class Corrected:
     result: ValidationResult
 
 
-@pytest.fixture(scope="module")
-def cases() -> list[Case]:
-    """The whole evaluation set, read only."""
-    return read_cases(CASES)
-
-
-@pytest.fixture(scope="module")
-def corrected(base_index: BaseIndex, cases: list[Case]) -> list[Corrected]:
-    """Every CORRIGIDA of the whole evaluation set, with the gold labels of the same span."""
-    validator = build_validator(base_index, FakeLookup(True), load_config())
-    output = []
-    for case in cases:
-        gold: dict[tuple[int, int], list[GoldCitation]] = {}
-        for g in case.citations:
-            gold.setdefault((g.start, g.end), []).append(g)
-        for r in validator.validate_text(case.text):
-            if r.state is CitationState.CORRIGIDA:
-                labels = tuple(gold.get((r.citation.start, r.citation.end), ()))
-                output.append(Corrected(case, labels, r))
-    return output
-
-
 class Tree:
     """The base as the RN describes it, rebuilt from `parent_id` and `order` only, without the
     validator's index of the text."""
@@ -312,6 +392,7 @@ class Tree:
         self.provisions = index.provisions
         self.statutes = index.statutes
         self.listed = set(index.nonstandard_structure)
+        self.source_positions = index.source_positions
         self.blocks = [normalize_piece(b.text) for b in index.blocks]
         self.children: dict[str, list[str]] = {}
         for p in sorted(self.provisions.values(), key=lambda p: (p.statute_id, p.order)):
@@ -352,7 +433,7 @@ class Tree:
         return self.statutes[self.provisions[id_].statute_id].repealed
 
     def raw_full(self, id_: str) -> str:
-        """The full text without normalization, which the section 12 metric receives."""
+        """The full text, not normalized."""
         return " ".join(t for i in self.subtree(id_) if (t := self.provisions[i].text))
 
     def matching(self, quoted: str) -> set[str]:
@@ -369,6 +450,34 @@ class Tree:
         return found
 
 
+@pytest.fixture(scope="module")
+def cases() -> list[Case]:
+    """The whole evaluation set, read only."""
+    return read_cases(CASES)
+
+
+@pytest.fixture(scope="module")
+def tree(base_index: BaseIndex) -> Tree:
+    """Built once for the module."""
+    return Tree(base_index)
+
+
+@pytest.fixture(scope="module")
+def corrected(base_index: BaseIndex, cases: list[Case]) -> list[Corrected]:
+    """Every CORRIGIDA of the whole evaluation set, with the gold labels of the same span."""
+    validator = build_validator(base_index, FakeLookup(True), load_config())
+    output = []
+    for case in cases:
+        gold: dict[tuple[int, int], list[GoldCitation]] = {}
+        for g in case.citations:
+            gold.setdefault((g.start, g.end), []).append(g)
+        for r in validator.validate_text(case.text):
+            if r.state is CitationState.CORRIGIDA:
+                labels = tuple(gold.get((r.citation.start, r.citation.end), ()))
+                output.append(Corrected(case, labels, r))
+    return output
+
+
 def _word_matches(quoted: str, text: str) -> list[tuple[int, int]]:
     """RN-404: the occurrences on word boundaries ("dez" is not in "dezoito"), overlaps too."""
     before = r"(?<!\w)" if re.match(r"\w", quoted) else ""
@@ -379,6 +488,42 @@ def _word_matches(quoted: str, text: str) -> list[tuple[int, int]]:
 
 def _contains(text: str, quoted: str) -> bool:
     return bool(_word_matches(quoted, text))
+
+
+def _best_excerpts(quoted: str, official: str) -> tuple[float, set[tuple[str, ...]]]:
+    """The T5 metric, written here from RN section 12 rather than taken from the validator (only
+    the RN-404 normalization of both texts is reused, by the caller).
+
+    The quote is aligned word by word, in order (Ratcliff/Obershelp), with an excerpt of the
+    official text that runs from the first to the last matched word; the similarity is
+    M / max(words of the quote, words of the excerpt). Returns the best similarity and the
+    excerpts that reach it. Excerpts longer than twice the quote score below 0.5 and are not
+    tried."""
+    q, words = re.findall(r"\w+", quoted), re.findall(r"\w+", official)
+    anchors = [i for i, word in enumerate(words) if word in set(q)]
+    in_quote = Counter(q)
+    matcher = SequenceMatcher(None, autojunk=False)
+    matcher.set_seq2(q)
+    best, excerpts = 0.0, set()
+    for first in anchors:
+        for last in anchors:
+            size = last - first + 1
+            if not 0 < size <= 2 * len(q):
+                continue
+            excerpt = tuple(words[first : last + 1])
+            # No alignment can match more than the words in common: skip what cannot win.
+            if sum((Counter(excerpt) & in_quote).values()) < best * max(len(q), size):
+                continue
+            matcher.set_seq1(excerpt)
+            blocks = [b for b in matcher.get_matching_blocks() if b.size]
+            if not blocks or blocks[0].a != 0 or blocks[-1].a + blocks[-1].size != size:
+                continue
+            ratio = sum(b.size for b in blocks) / max(len(q), size)
+            if ratio > best:
+                best, excerpts = ratio, {excerpt}
+            elif ratio == best:
+                excerpts.add(excerpt)
+    return best, excerpts
 
 
 # RN-305, as written: a paragraph with a Roman numeral, or a clause with an Arabic one.
@@ -425,6 +570,13 @@ def _unique_reading(tree: Tree, cited: str, span: str) -> str | None:
     return readings[0] if len(readings) == 1 else None
 
 
+# The branches `_check_facts` returns.
+BRANCHES = {"3a quoted", "3a no quote", "two readings", "3b", "5b", "5c"}
+# Those no case of the evaluation set reaches: their assertions are not exercised by it. A case
+# that reaches one fails the coverage test, which asks for this constant to be updated.
+UNREACHED_BRANCHES = {"3a quoted", "two readings"}
+
+
 def _check_target_in_force(tree: Tree, target: str, where: str) -> None:
     """The correction's target is VIGENTE, with all its ancestors, in a statute not repealed.
     The strictest reading of "vigente" (A1, A2)."""
@@ -440,6 +592,8 @@ def _check_t7(tree: Tree, item: Corrected, cited: str, target: str, quoted: str,
     assert _other_level_reading(cited, target, kind), f"{where}: {cited} read as {target}"
     assert target not in tree.listed, f"{where}: nonstandard structure {target}"
     if cited not in tree.provisions:
+        unique = _unique_reading(tree, cited, item.result.citation.span)
+        assert unique == target, f"{where}: step 3a needs a unique reading, {unique}"
         if item.gold[0].quoted_text:  # even a short one
             assert quoted and _contains(tree.full[target], quoted), f"{where}: {target}"
             return "3a quoted"
@@ -448,6 +602,17 @@ def _check_t7(tree: Tree, item: Corrected, cited: str, target: str, quoted: str,
     assert _contains(tree.full[target], quoted), f"{where}: {target}"
     assert not _contains(tree.full[cited], quoted), f"{where}: the quote also matches {cited}"
     return "two readings"
+
+
+def _check_before_step_5(tree: Tree, item: Corrected, cited: str, where: str) -> None:
+    """RN-402, steps 5b and 5c: nothing before step 5 decides the citation."""
+    assert tree.in_force(cited), f"{where}: step 4 comes first (RN ambiguity A1/A2)"
+    reading = _unique_reading(tree, cited, item.result.citation.span)
+    assert reading is None, f"{where}: both readings exist ({reading}), decided before step 4"
+    assert cited not in tree.listed, f"{where}: {cited} is nonstandard structure"
+    assert unordered_segments(cited) not in tree.source_positions, (
+        f"{where}: {cited} is the source position of a nonstandard provision"
+    )
 
 
 def _check_by_text(
@@ -463,7 +628,7 @@ def _check_by_text(
     matching = tree.matching(quoted)
     if exists:  # 5b
         assert not _contains(tree.full[cited], quoted), f"{where}: step 5a comes first"
-        assert tree.in_force(cited), f"{where}: step 4 comes first"
+        _check_before_step_5(tree, item, cited, where)
         assert cited not in tree.line(target), f"{where}: {target} descends from {cited}"
         matching -= set(tree.subtree(cited))
     else:  # 3b
@@ -471,13 +636,16 @@ def _check_by_text(
         assert reading is None or not _contains(tree.full[reading], quoted), (
             f"{where}: step 3a comes first, with {reading}"
         )
-    # Provisions of repealed statutes count here: the strictest reading of "vigente" (A1).
-    in_force = {i for i in matching if tree.in_force(i)}
-    assert in_force == {target}, (
-        f"{where}: not exactly one (RN-406; ambiguities A1, A2): {sorted(in_force)}, not {target}"
+    # The strictest "vigente" for "exactly one" (A1): the provision's own status, under any
+    # ancestor, and in repealed statutes too.
+    competitors = {i for i in matching if tree.provisions[i].status is ProvisionStatus.IN_FORCE}
+    assert competitors == {target}, (
+        f"{where}: not exactly one (RN-406; open: RN ambiguity A1/A2, and step 3c suggests a "
+        f"match in a repealed statute may not tie with one in force): "
+        f"{sorted(competitors)}, not {target}"
     )
     assert not any(_contains(b, quoted) for b in tree.blocks), f"{where}: amendment-block lock"
-    locked = [i for i in tree.listed if i in tree.line(target) or target in tree.line(i)]
+    locked = [i for i in tree.listed if target in tree.line(i)]  # itself or a descendant
     assert not locked, f"{where}: nonstandard-structure lock, {locked}"
     return "5b" if exists else "3b"
 
@@ -487,11 +655,13 @@ def _check_t5(tree: Tree, item: Corrected, cited: str, target: str, quoted: str,
     r, correction = item.result, item.result.correction
     assert correction is not None
     assert target == cited, f"{where}: {target}"
-    assert correction.original == item.gold[0].quoted_text, where
-    assert tree.in_force(cited), f"{where}: step 4 comes first"
+    assert correction.original == r.citation.quoted_text, where  # what was replaced
+    _check_before_step_5(tree, item, cited, where)
     assert not _contains(tree.full[cited], quoted), f"{where}: step 5a comes first"
-    ratio = similarity(item.gold[0].quoted_text or "", tree.raw_full(cited)).ratio
+    ratio, excerpts = _best_excerpts(quoted, normalize_piece(tree.raw_full(cited)))
     assert ratio >= load_config().t5_similarity_threshold, f"{where}: similarity {ratio:.2f}"
+    new = tuple(re.findall(r"\w+", normalize_piece(correction.new)))
+    assert new in excerpts, f"{where}: `new` is not the aligned excerpt: {correction.new!r}"
     others = tree.matching(quoted)
     assert not others, (
         f"{where}: RN ambiguity A6 (what is another provision that matches), "
@@ -541,24 +711,24 @@ def _check_facts(tree: Tree, item: Corrected) -> str:
 
 
 def test_rn501_every_corrigida_has_the_facts_of_its_rn402_step(
-    base_index: BaseIndex, corrected: list[Corrected]
+    tree: Tree, corrected: list[Corrected]
 ) -> None:
     """RN-501: "Só os passos da RN-402 marcados como CORRIGIDA podem produzir esse estado."
 
     Checks, independently of the validator, that each CORRIGIDA of the evaluation set meets the
     conditions the RN writes for its step and for the steps before it."""
-    tree = Tree(base_index)
     for item in corrected:
         _check_facts(tree, item)
 
 
 def test_rn501_the_evaluation_set_exercises_every_corrigida_step(
-    base_index: BaseIndex, cases: list[Case], corrected: list[Corrected]
+    tree: Tree, cases: list[Case], corrected: list[Corrected]
 ) -> None:
     """RN-501: "Só os passos da RN-402 marcados como CORRIGIDA podem produzir esse estado."
 
-    Checks that the set produces every kind of correction in the gold labels, so the property
-    above cannot pass on an empty or one-sided set."""
+    Checks that the set produces every kind of correction in the gold labels and reaches every
+    branch of `_check_facts` but the declared ones, so the property above cannot pass on an
+    empty or one-sided set."""
     kinds = {frozenset(item.result.errors) for item in corrected}
     gold = {
         frozenset(g.errors)
@@ -570,12 +740,7 @@ def test_rn501_the_evaluation_set_exercises_every_corrigida_step(
     for error in (ErrorType.T3, ErrorType.T4, ErrorType.T5, ErrorType.T7):
         assert {error} in kinds
     assert {ErrorType.T5, ErrorType.T6} in kinds
-    # T3 and T4 come from 3b (the cited provision does not exist) or 5b (it does).
-    by_text = {
-        canonical_id(g.cited_provision) in base_index.provisions
-        for item in corrected
-        for g in item.gold
-        if g.cited_provision
-        if set(item.result.errors) in ({ErrorType.T3}, {ErrorType.T4})
-    }
-    assert by_text == {False, True}, f"only one of 3b and 5b: {by_text}"
+    reached = {_check_facts(tree, item) for item in corrected}
+    assert reached == BRANCHES - UNREACHED_BRANCHES, (
+        f"reached {sorted(reached)}: update UNREACHED_BRANCHES"
+    )
