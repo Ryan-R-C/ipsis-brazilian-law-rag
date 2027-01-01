@@ -696,8 +696,9 @@ def test_rn503_exception_in_normalization_is_divergente_only_for_that_citation(
     index: BaseIndex, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     """RN-503: "Qualquer exceção (...) durante a validação de uma citação resulta em DIVERGENTE,
-    nunca em CORRIGIDA ou CONFERIDA." Normalization is part of it; the other citation of the
-    text is still validated."""
+    nunca em CORRIGIDA ou CONFERIDA." The code treats normalization as part of the validation
+    of a citation (`_internal_error`); the RN does not say so in words. The other citation of
+    the text is still validated."""
     normalize = validation.normalize_citation
 
     def fail_on_art2(c: Citation, **kw: object) -> NormalizedCitation:
@@ -710,6 +711,7 @@ def test_rn503_exception_in_normalization_is_divergente_only_for_that_citation(
         first, second = _validator(index).validate_text("O art. 1º do CC. O art. 2º do CC.")
     assert first.state is C.CONFERIDA
     assert (second.state, second.correction) == (C.DIVERGENTE, None)
+    assert "RuntimeError" in caplog.text, "precondition: the failure was not logged"
     assert "segredo" not in caplog.text  # RN-701
 
 

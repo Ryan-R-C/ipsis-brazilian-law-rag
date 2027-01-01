@@ -199,9 +199,10 @@ def test_rn504_regeneration_failure_keeps_the_first(index: BaseIndex) -> None:
 OUT_OF_BASE = "art. 1º da Lei nº 9.999/1999"
 
 
-def test_rn407_rn504_fora_da_base_does_not_regenerate(index: BaseIndex) -> None:
-    """RN-504: regenerates with "ao menos uma citação DIVERGENTE"; RN-407: FORA_DA_BASE "não
-    conta como divergência"."""
+def test_rn504_fora_da_base_does_not_regenerate(index: BaseIndex) -> None:
+    """RN-504: regenerates when the answer has "ao menos uma citação DIVERGENTE". The norm here
+    is out of the base with LexML unavailable (RN-402, step 1c), which is not DIVERGENTE (see
+    also RN-407)."""
     model = FakeModel([f"Segundo o {OUT_OF_BASE}, vale a regra.", RIGHT])
     events = _events(_assistant(index, model))
     (r,) = [e for e in events if isinstance(e, Result)]
@@ -209,12 +210,14 @@ def test_rn407_rn504_fora_da_base_does_not_regenerate(index: BaseIndex) -> None:
     assert len(model.calls) == 1 and not any(isinstance(e, Regenerating) for e in events)
 
 
-def test_rn407_rn504_feedback_lists_only_the_divergentes(index: BaseIndex) -> None:
-    """RN-504: "O LLM recebe a lista de citações divergentes"; RN-407: FORA_DA_BASE is not
+def test_rn504_feedback_lists_only_the_divergentes(index: BaseIndex) -> None:
+    """RN-504: "O LLM recebe a lista de citações divergentes"; a FORA_DA_BASE (step 1c) is not
     one."""
     model = FakeModel([f"{WRONG} Veja o {OUT_OF_BASE}.", RIGHT])
     events = _events(_assistant(index, model))
     first = next(e for e in events if isinstance(e, Result))
     assert [x.state for x in first.checked.results] == [C.DIVERGENTE, C.FORA_DA_BASE]
-    _, (_, returned) = model.calls[1][1][1:]
+    _, messages = model.calls[1]
+    role, returned = messages[2]
+    assert role == "user"
     assert "art. 99 do CC" in returned and "9.999" not in returned

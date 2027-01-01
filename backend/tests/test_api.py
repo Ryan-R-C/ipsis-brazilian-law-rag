@@ -4,6 +4,7 @@ Synthetic base from `test_validator` (made-up sentences, no law text, RN-806).
 """
 
 import logging
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -366,7 +367,8 @@ def test_rn407_rn607_fora_da_base_is_not_counted_as_divergente(client: TestClien
 def test_rn502_rn602_t5_response_has_original_new_errors_and_warning(client: TestClient) -> None:
     """RN-502: the correction keeps `original` and `novo`. RN-602: the user sees the errors and
     the correction. RN-402, step 5c: with `alterado_por`, "entram também T6 e o aviso
-    REDACAO_ALTERADA"."""
+    REDACAO_ALTERADA". RN-602 does not list the warnings: that they reach the response is the
+    API contract (the `avisos` field of section 4, shown by the frontend's detail)."""
     words = F_ART2.split()
     light = " ".join(words[:3] + words[4:])  # one inner word removed; CC:art2 has amended_by
     text = f"O art. 2º do CC diz “{light}”."
@@ -380,31 +382,29 @@ def test_rn502_rn602_t5_response_has_original_new_errors_and_warning(client: Tes
 
 
 def test_rn602_error_names_are_the_ones_of_the_types_of_error_table() -> None:
-    """RN-602: "erros em linguagem simples"; section 2 of the RN names each code."""
-    assert ERROR_NAMES == {
-        "T1": "Diploma inexistente",
-        "T2": "Dispositivo inexistente",
-        "T3": "Número trocado",
-        "T4": "Diploma trocado",
-        "T5": "Texto citado divergente",
-        "T6": "Revogado ou alterado",
-        "T7": "Hierarquia errada",
-        "T8": "Afirmação sem suporte",
-        "T9": "Referência ambígua",
-    }
+    """RN-602: "erros em linguagem simples"; section 2 of the RN names each code. The table is
+    read from the RN itself, so the test follows the document."""
+    rn = (Path(__file__).parents[2] / "docs" / "regras-de-negocio.md").read_text()
+    section = rn.split("## 2. Tipos de erro", 1)[1].split("\n## ", 1)[0]
+    table = dict(re.findall(r"^\| (T[1-9]) \| ([^|]+?) \|", section, flags=re.M))
+    assert len(table) == 9, "precondition: the section 2 table was not read"
+    assert table == ERROR_NAMES
 
 
 def test_rn406_rn602_response_shows_every_provision_that_matches(client: TestClient) -> None:
     """RN-406: "Se dois ou mais atenderem, o resultado é DIVERGENTE, com esses dispositivos como
-    candidatos." RN-602: the user sees the candidates. F_REPEATED is in CC:art3 and CC:art5."""
+    candidatos." RN-602: the user sees the candidates. F_REPEATED is in CC:art3 and CC:art5;
+    RN-406 fixes no order between them."""
     v = _verify(client, f"Veja o art. 99 do CC, “{F_REPEATED}”.")
     (c,) = v["citacoes"]
     assert c["estado"] == "DIVERGENTE"
-    assert [x["id"] for x in c["candidatos"]][:2] == ["CC:art3", "CC:art5"]
+    assert set([x["id"] for x in c["candidatos"]][:2]) == {"CC:art3", "CC:art5"}
 
 
 def test_rn602_official_text_keeps_the_order_of_the_source(client: TestClient) -> None:
-    """RN-602: the official text of the provision; RN-105 keeps each child's order."""
-    v = _verify(client, "Veja o art. 1º do CC.")
+    """RN-602: the official text of the provision; RN-105 keeps each child's order. In CC:art8
+    of the synthetic base the sole paragraph comes before clause I, so the source order is not
+    the order of the IDs."""
+    v = _verify(client, "Veja o art. 8º do CC.")
     lines = v["citacoes"][0]["dispositivo"]["linhas"]
-    assert [x["id"] for x in lines] == ["CC:art1", "CC:art1.inc1", "CC:art1.inc2"]
+    assert [x["id"] for x in lines] == ["CC:art8", "CC:art8.parunico", "CC:art8.inc1"]

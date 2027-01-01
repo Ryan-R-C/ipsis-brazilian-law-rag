@@ -179,7 +179,9 @@ def test_rn503_t5_without_quoted_text_position_becomes_divergente() -> None:
 
 def test_rn503_rn505_two_corrections_of_the_same_span_become_divergente() -> None:
     """RN-503: "empate (...) resulta em DIVERGENTE". RN-505: "o texto do usuário só muda nas
-    correções marcadas": two replacements of one span cannot both be applied."""
+    correções marcadas": two replacements of one span cannot both be applied. Built by hand, as
+    in the overlapping test above: real extraction does not reach it today (list items get no
+    quoted text, and shared spans are demoted earlier), so this guards `apply_corrections`."""
     text = "abc art. 1 do CC def"
     a = _corrected_result(4, 16, text, "art. 2 do CC")
     b = _corrected_result(4, 16, text, "art. 3 do CC")
