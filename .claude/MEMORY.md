@@ -8,22 +8,23 @@ Updated on 2027-01-01.
 
 - The implementation order of `CLAUDE.md` is finished. The current track, from the owner's plan, is harder tests of citations and validation paths that need no owner decision and do not change the evaluation.
 - Done on this track and merged: #60/#62, #67, #70 (#68, #69), #71, #75 (#72 to #74), #77 (RN-403), #78 (RN-506) and #79 (working rules and this file).
-- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81), the RN-405 real-base tests (#82), the RN-501 guard (#83), and the tests for mutants that survived the whole suite in the validator (#84) and in extraction and normalization (#85).
+- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81), the RN-405 real-base tests (#82), the RN-501 guard (#83), and the tests for mutants that survived the whole suite in the validator (#84), in extraction and normalization (#85), and in corrections, explanations and the API (#86).
 
 ## Next step
 
-1. The next test gap, checked first against the tests on `main`, stacked on #85. The mutant sweeps are done for the validator (#84: 53 mutants, 15 survived) and for extraction and normalization (#85: 50 mutants, 34 survived, none caught by the evaluation). Candidates: the same sweep over the API serialization and limits (RN-6xx, RN-704), or over `validator/corrections.py` (RN-505, RN-506).
+1. The next test gap, checked first against the tests on `main`, stacked on #85. The mutant sweeps are done for the validator (#84: 53 mutants, 15 survived) and for extraction and normalization (#85: 50 mutants, 34 survived, none caught by the evaluation). The third sweep, over corrections, explanations and the API, is #86 (28 mutants, 17 survived). Candidates: the same sweep over the API limits and privacy (RN-701, RN-704, RN-706), or over ingestion (RN-1xx).
 
 ## Open PRs and merge order
 
 #79 merged on 2026-12-31.
 
-1. #80 (stack 2 of 7): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
-2. #81 (stack 3 of 7): RN-404 tests on the real base. Base: #80's branch.
-3. #82 (stack 4 of 7): RN-405 tests on the real base. Base: #81's branch.
-4. #83 (stack 5 of 7): RN-501 guard. Base: #82's branch.
-5. #84 (stack 6 of 7): tests for the RN-402 mutants that survived the suite. Base: #83's branch.
-6. #85 (stack 7 of 7): the same for extraction and normalization. Base: #84's branch.
+1. #80 (stack 2 of 8): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
+2. #81 (stack 3 of 8): RN-404 tests on the real base. Base: #80's branch.
+3. #82 (stack 4 of 8): RN-405 tests on the real base. Base: #81's branch.
+4. #83 (stack 5 of 8): RN-501 guard. Base: #82's branch.
+5. #84 (stack 6 of 8): tests for the RN-402 mutants that survived the suite. Base: #83's branch.
+6. #85 (stack 7 of 8): the same for extraction and normalization. Base: #84's branch.
+7. #86 (stack 8 of 8): the same for corrections, explanations and the API. Base: #85's branch.
 
 After each merge, the next PR's base goes to `main` at once.
 
@@ -58,3 +59,10 @@ After each merge, the next PR's base goes to `main` at once.
   - a statute name as an RN-201 hint;
   - a quote ending in "?" or "!" followed by lowercase;
   - Unicode line separators in RN-204.
+- Raised by #86 (corrections, explanations and API sweep):
+  - the provision's status in the RN-602 detail (a repealed one shown as "vigente" would pass every test);
+  - the names of the warnings, which the RN does not give;
+  - an explanation of exactly 200 characters;
+  - an invented norm with LexML down is FORA_DA_BASE (step 1c), so Perguntar does not regenerate;
+  - whether RN-503 covers normalization;
+  - the evaluation measures `validate_text`, not `check_text`, so the demotions of `apply_corrections` are invisible to it.
