@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ from ipsis.ingestion.catalog import CATALOG, CatalogEntry
 from ipsis.ingestion.collection import (
     FetchedSource,
     InvalidCache,
+    InvalidLocalSource,
     cache_metadata_path,
     download,
 )
@@ -392,3 +394,63 @@ def test_rn109_single_command_for_every_statute(
     assert list(json.loads(dates_file.read_text(encoding="utf-8"))) == [
         "urn:lex:br:federal:lei:2020;3333"
     ]
+
+
+_STATUTE_STOPS = (DivergentMetadata, InvalidCache, InvalidLocalSource, UnofficialSource)
+
+
+def _ingest_stopping_at_the_first(
+    calls: list[str], stop: type[Exception]
+) -> Callable[..., IngestionReport]:
+    """Fake `ingest`: the first statute raises `stop`, the others succeed."""
+
+    def fake_ingest(entry: CatalogEntry, *args: Any, **kwargs: Any) -> IngestionReport:
+        calls.append(entry.id)
+        if len(calls) == 1:
+            raise stop("quaxo")
+        return IngestionReport(statute_id=entry.id)
+
+    return fake_ingest
+
+
+@pytest.mark.parametrize("stop", _STATUTE_STOPS)
+def test_rn103_todos_goes_on_after_a_statute_that_stops(
+    stop: type[Exception],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """RN-103 ("a ingestão daquele diploma é interrompida") and RN-109 ("reconstruível por um
+    único comando"): with `--todos`, a stop concerns its statute only. The others are rebuilt, the
+    command fails (exit code 2) and reports the statute and the type of the failure."""
+    calls: list[str] = []
+    monkeypatch.setattr(ingestion_cli, "ingest", _ingest_stopping_at_the_first(calls, stop))
+    monkeypatch.setattr(ingestion_cli, "LEXML_DATES", tmp_path / "datas_normas.json")
+
+    assert ingestion_cli.main(["--todos"]) == 2
+    assert calls == sorted(CATALOG)
+    err = capsys.readouterr().err
+    assert f"{calls[0]}: base NOT updated ({stop.__name__})" in err
+    assert "quaxo" not in err
+
+
+@pytest.mark.parametrize(
+    ("argv", "stop"),
+    [
+        # A single statute keeps the exception, with its detail.
+        *[(["--diploma", "CC"], stop) for stop in _STATUTE_STOPS],
+        # Anything else is a programming error: it stops the whole command.
+        (["--todos"], KeyError),
+    ],
+)
+def test_rn103_other_stops_still_end_the_command(
+    argv: list[str], stop: type[Exception], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-103: "a ingestão daquele diploma é interrompida"."""
+    calls: list[str] = []
+    monkeypatch.setattr(ingestion_cli, "ingest", _ingest_stopping_at_the_first(calls, stop))
+    monkeypatch.setattr(ingestion_cli, "LEXML_DATES", tmp_path / "datas_normas.json")
+
+    with pytest.raises(stop):
+        ingestion_cli.main(argv)
+    assert len(calls) == 1
