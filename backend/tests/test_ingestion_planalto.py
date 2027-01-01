@@ -274,7 +274,9 @@ def test_rn107_planalto_same_year_tie_without_lexml_date_is_refused(
     from_lexml: dict[str, date],
 ) -> None:
     """RN-107: "Havendo mais de uma, vale a mais recente". With a date still missing after
-    LexML, the adapter does not pick."""
+    LexML, the most recent cannot be known, and the adapter refuses rather than guess, as it
+    did before LexML was asked. Which norm and date the fields would hold then is not written
+    in the RN."""
     r = _convert_with_dates(
         lambda _type, number, _year: from_lexml.get(number),
         "Art. 1º Zorbo. (Incluído pela Lei nº 1.111, de 2020) "
