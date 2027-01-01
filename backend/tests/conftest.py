@@ -28,6 +28,21 @@ class FakeLookup:
         return self.response
 
 
+class FakeSearch:
+    """A claim search (RN-405) with a fixed answer; it keeps each request, and can fail."""
+
+    def __init__(self, response: list[str], error: bool = False) -> None:
+        self.response = response
+        self.error = error
+        self.requests: list[tuple[str, str]] = []
+
+    def search(self, sentence: str, statute_id: str) -> list[str]:
+        self.requests.append((sentence, statute_id))
+        if self.error:
+            raise RuntimeError("search unavailable")
+        return list(self.response)
+
+
 class FakeLexmlLookup:
     """`LexmlLookup` for the generator (RN-803) with a fixed answer about every law."""
 
