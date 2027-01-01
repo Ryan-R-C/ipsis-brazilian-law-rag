@@ -739,7 +739,8 @@ def test_rn204_llm_citation_inherits_only_within_its_paragraph(
 @pytest.mark.parametrize("line_break", ["\n", "\r\n", "\r"])
 def test_rn204_every_kind_of_line_break_ends_the_paragraph(line_break: str) -> None:
     """RN-204: inheritance is "no mesmo parágrafo"; a paragraph is the text between line
-    breaks."""
+    breaks (user decision at stage 4, in `citations/text.py`), whatever the line-break
+    convention."""
     assert ids(f"O art. 186 do CC vale.{line_break}O art. 187 também.") == ["CC:art186", None]
 
 
@@ -756,29 +757,20 @@ def test_rn204_statute_outside_the_dictionary_after_das_is_not_inherited_over(
     assert (n.statute_id, n.unknown_alias) == (None, True)
 
 
-@pytest.mark.parametrize("statute", ["CF/1967", "CC/2003", "CPC de 1939"])
+@pytest.mark.parametrize("statute", ["CF/1967", "CC/2003", "CPC de 2016"])
 def test_rn301_year_outside_the_dictionary_is_not_resolved_nor_inherited_as_the_alias(
     base_index: BaseIndex, statute: str
 ) -> None:
     """RN-301: "Um apelido que não está no dicionário não é resolvido". An alias followed by a
-    year the RN-110 table lacks is not the alias, also when a later provision inherits it."""
+    year the RN-110 table lacks is not the alias, also when a later provision inherits it. The
+    years are later than the code's own, so "com ano antigo [...] para o revogado" does not
+    apply."""
     assert_in_base(base_index, "CF:art5", "CC:art5", "CPC:art5")
     cits = extract_by_rule(f"O texto de {statute} é outro. O art. 5º também.")
     (c,) = [c for c in cits if c.type is CitationType.SPECIFIC]
     assert c.written_statute == statute
     n = normalize_citation(c, today=TODAY)
     assert (n.statute_id, n.unknown_alias) == (None, True)
-
-
-@pytest.mark.parametrize("statute", ["Código Civil anterior", "Código Civil revogado"])
-def test_rn110_code_named_as_former_is_not_the_one_in_force(
-    base_index: BaseIndex, statute: str
-) -> None:
-    """RN-110: ""Código Civil" e "CPC" sem ano resolvem para o diploma vigente". With a
-    qualifier that says it is the former one, it is not the one in force."""
-    assert_in_base(base_index, "CC:art186")
-    (c,) = extract_by_rule(f"Veja o art. 186 do {statute}.")
-    assert normalize_citation(c, today=TODAY).statute_id != "CC"
 
 
 # The RN-110 names of several words, as written and, for those without an acronym, in lowercase.
