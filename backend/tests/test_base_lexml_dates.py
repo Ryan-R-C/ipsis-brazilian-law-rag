@@ -121,3 +121,12 @@ def test_rn107_rate_limit_retries(tmp_path: Path) -> None:
     network, requests = _resolver([(429, ""), (200, "Lei nº 3.333 de 04/03/2020 - x")])
     assert StoredDates(tmp_path / "d.json", network)("lei", "3333", 2020) == date(2020, 3, 4)
     assert len(requests) == 2
+
+
+# --- Surviving mutants of RN-1xx ---------------------------------------------------------------
+
+
+def test_rn107_another_reissue_of_the_measure_gives_no_date() -> None:
+    """RN-107: the date is that of the amending norm; each reissue ("-35") has its own."""
+    title = "Medida Provisória nº 3.333-34, de 4 de Março de 2020 - x"
+    assert date_in_title(title, "medida.provisoria", "3333-35", 2020) is None

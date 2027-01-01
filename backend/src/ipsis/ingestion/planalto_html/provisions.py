@@ -2,7 +2,8 @@
 amendment (RN-107) and the gaps in the sequence (RN-105)."""
 
 import re
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import date
 
 from ipsis.domain import Provision, ProvisionLevel, ProvisionStatus
@@ -121,7 +122,7 @@ class ProvisionBuilder:
             return restored
         if status is not ProvisionStatus.IN_FORCE or not amendments:
             return None, None
-        chosen = _latest(amendments)
+        chosen = _latest(amendments, self._lexml_date)
         amended_by, amendment_date = norm_with_date(chosen), chosen.norm_date
         if amendment_date is None:
             amendment_date = self._lexml_date(amended_by)
@@ -202,8 +203,11 @@ def _repealed_by(
     return None
 
 
-def _latest(amendments: list[Annotation]) -> Annotation:
-    """RN-107: the latest prevails; a tie in the year without a full date is not resolved."""
+def _latest(
+    amendments: list[Annotation], lexml_date: Callable[[str], date | None] | None = None
+) -> Annotation:
+    """RN-107: the latest prevails. In a tie in the year, a missing full date is looked up with
+    `lexml_date` (the annotation comes back with it); still missing, the tie is not resolved."""
     norms = {norm_with_date(a): a for a in amendments}
     if len(norms) == 1:
         return next(iter(norms.values()))
@@ -213,6 +217,11 @@ def _latest(amendments: list[Annotation]) -> Annotation:
     of_year = [a for a in norms.values() if a.year == latest_year]
     if len(of_year) == 1:
         return of_year[0]
+    if lexml_date is not None:
+        of_year = [
+            a if a.norm_date else replace(a, norm_date=lexml_date(norm_with_date(a)))
+            for a in of_year
+        ]
     if any(a.norm_date is None for a in of_year):
         raise Refusal("alterações do mesmo ano sem data completa (RN-107)")
     return max(of_year, key=lambda a: a.norm_date or date.min)

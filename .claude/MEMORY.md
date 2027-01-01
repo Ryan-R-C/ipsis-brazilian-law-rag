@@ -8,25 +8,29 @@ Updated on 2027-01-01.
 
 - The implementation order of `CLAUDE.md` is finished. The current track, from the owner's plan, is harder tests of citations and validation paths that need no owner decision and do not change the evaluation.
 - Done on this track and merged: #60/#62, #67, #70 (#68, #69), #71, #75 (#72 to #74), #77 (RN-403), #78 (RN-506) and #79 (working rules and this file).
-- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81), the RN-405 real-base tests (#82), the RN-501 guard (#83), and the tests for mutants that survived the whole suite in the validator (#84), in extraction and normalization (#85), in corrections, explanations and the API (#86), in privacy, limits and the cost cap (#87), and in the evaluation (#88).
+- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81), the RN-405 real-base tests (#82), the RN-501 guard (#83), and the tests for mutants that survived the whole suite in the validator (#84), in extraction and normalization (#85), in corrections, explanations and the API (#86), in privacy, limits and the cost cap (#87), and in the evaluation (#88); the fix of the RN-804 wrongful-rate denominator (#89); the tests for mutants that survived in ingestion (#90); and two ingestion fixes the RN settles: LexML asked before a same-year tie is refused (#91, RN-107), and `--todos` going on after a statute whose source stops it (#92, RN-103).
 
 ## Next step
 
-1. The next test gap, checked first against the tests on `main`, stacked on #85. The mutant sweeps are done for the validator (#84: 53 mutants, 15 survived) and for extraction and normalization (#85: 50 mutants, 34 survived, none caught by the evaluation). Five sweeps are done: #84 (validator, 15 of 53 survived), #85 (extraction, 34 of 50), #86 (corrections and API, 17 of 28), #87 (privacy, limits and cost cap, 25 of 36) and #88 (evaluation, 33 of 51). Next: fix the denominator of the RN-804 wrongful rate (see #88, question 1): RN-804 settles it ("÷ total de CORRIGIDA"), so it is a fix in `evaluation/run.py` with a test that fails first, in its own PR stacked on #88. Then ingestion (RN-1xx) or the frontend.
+1. Next, stacked on #92. Six mutant sweeps are done: #84 (validator, 15 of 53 survived), #85 (extraction, 34 of 50), #86 (corrections and API, 17 of 28), #87 (privacy, limits and cost cap, 25 of 36), #88 (evaluation, 33 of 51) and #90 (ingestion and base, 58 of 121). Fixes the RN settled: #89 (RN-804 denominator), #91 (RN-107) and #92 (RN-103). Candidates: the frontend sweep (`frontend/src`, with `npm test`), or the article-caput listing in both directions (RN-106, see #90), checked against the RN text first.
 
 ## Open PRs and merge order
 
 #79 merged on 2026-12-31.
 
-1. #80 (stack 2 of 10): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
-2. #81 (stack 3 of 10): RN-404 tests on the real base. Base: #80's branch.
-3. #82 (stack 4 of 10): RN-405 tests on the real base. Base: #81's branch.
-4. #83 (stack 5 of 10): RN-501 guard. Base: #82's branch.
-5. #84 (stack 6 of 10): tests for the RN-402 mutants that survived the suite. Base: #83's branch.
-6. #85 (stack 7 of 10): the same for extraction and normalization. Base: #84's branch.
-7. #86 (stack 8 of 10): the same for corrections, explanations and the API. Base: #85's branch.
-8. #87 (stack 9 of 10): the same for privacy, limits and the cost cap. Base: #86's branch.
-9. #88 (stack 10 of 10): the same for the evaluation. Base: #87's branch.
+1. #80 (stack 2 of 14): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
+2. #81 (stack 3 of 14): RN-404 tests on the real base. Base: #80's branch.
+3. #82 (stack 4 of 14): RN-405 tests on the real base. Base: #81's branch.
+4. #83 (stack 5 of 14): RN-501 guard. Base: #82's branch.
+5. #84 (stack 6 of 14): tests for the RN-402 mutants that survived the suite. Base: #83's branch.
+6. #85 (stack 7 of 14): the same for extraction and normalization. Base: #84's branch.
+7. #86 (stack 8 of 14): the same for corrections, explanations and the API. Base: #85's branch.
+8. #87 (stack 9 of 14): the same for privacy, limits and the cost cap. Base: #86's branch.
+9. #88 (stack 10 of 14): the same for the evaluation. Base: #87's branch.
+10. #89 (stack 11 of 14): the RN-804 wrongful-rate denominator counts every CORRIGIDA. Base: #88's branch.
+11. #90 (stack 12 of 14): tests for the ingestion and base mutants that survived the suite. Base: #89's branch.
+12. #91 (stack 13 of 14): RN-107, LexML asked before a same-year tie is refused. Base: #90's branch.
+13. #92 (stack 14 of 14): RN-103, `--todos` goes on after a statute whose source stops it. Base: #91's branch.
 
 After each merge, the next PR's base goes to `main` at once.
 
@@ -74,9 +78,22 @@ After each merge, the next PR's base goes to `main` at once.
   - whether RN-704 "caracteres" are code points or graphemes;
   - whether the RN-706 month is the calendar month.
 - Raised by #88 (evaluation sweep):
-  - a CORRIGIDA on a citation with no gold label is counted as wrongful, though RN-804 names only the two gold cases, and it is left out of the denominator (a bug; the denominator fix is planned);
+  - whether a CORRIGIDA on a citation with no gold label is wrongful: the code counts it, though RN-804 names only the two gold cases. #89 put it in the denominator ("total de CORRIGIDA"); if the formula should cover only labeled citations, it leaves both. `correcoes.precisao` still divides by the labeled CORRIGIDA only, so with such citations it no longer equals `corretas / total`;
   - the RN-808 gate also counts a CORRIGIDA where the gold is DIVERGENTE (from `etapa-5.md`), and it counts a wrong target there twice;
   - `estado_certo` and `casos_errados` are not RN-804 metrics;
   - the denominator of "taxa de acerto das correções" (the report uses expected, the README made);
   - a FORA_DA_BASE gold case with LexML inconclusive;
   - whether RN-802 counts cases or citations.
+- Raised by #90 (ingestion sweep):
+  - a numbered item under a paragraph or an article is dropped silently and counted as `sem_rotulo`; RN-105 keeps an unrepresentable hierarchy at the nearest level RN-303 accepts and lists it, but whether a loose number is a provision or a table line is open;
+  - an article and its caput with different status are listed only when the article is not in force (RN-106 says "status diferentes"), and which status wins when the caput is not in force;
+  - a veto and a repeal on the same provision (in the Planalto adapter, a VETADO provision with a repeal annotation gets `revogado_por`);
+  - two repeal annotations: the code takes the last by position, not by date;
+  - the two-digit year pivot (30) differs from RN-205 (current year mod 100) for 27 to 30;
+  - an impossible date also drops the year, so LexML is not asked;
+  - the restoration of the CLT art. 532 compares only the year, though the table records the DL 8.987-A dates.
+- Raised by #91 and #92 (ingestion fixes):
+  - two different amending norms with the same full date: the code takes the first annotation (RN-107 does not say which is "a mais recente"); with a date still missing after LexML, the adapter refuses, and what the fields would hold is not written;
+  - whether the repeal path (`revogado_por`, RN-106) should also ask LexML before refusing a same-year tie;
+  - whether a network failure or a corrupt source file in one statute should also stop only that statute under `--todos`;
+  - whether a statute stopped under `--todos` should be recorded in `relatorio_ingestao.json`, which today keeps that statute's previous clean report (a contract change).
