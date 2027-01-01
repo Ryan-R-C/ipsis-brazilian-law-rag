@@ -60,3 +60,41 @@ def test_rn806_readme_without_law_text() -> None:
     ws = _words(README.read_text(encoding="utf-8"))
     copied = [ws[i : i + n] for i in range(len(ws) - n + 1) if tuple(ws[i : i + n]) in grams]
     assert not copied, copied
+
+
+# --- Surviving mutants of RN-8xx ---
+
+# Made-up numbers, all different, so that a row reading the wrong key shows.
+MADE_UP = {
+    "citacoes_ouro": 900,
+    "estado_certo": 801,
+    "recall_extracao": 0.925,
+    "acuracia_estado": 0.89,
+    "correcoes": {"total": 74, "esperadas": 86, "corretas": 63},
+    "correcoes_indevidas": {"contagem": 11, "taxa": 0.1486},
+    "corrigida_onde_ouro_e_divergente": 7,
+}
+VALUES = ["900", "801/900", "92.5%", "63/74", "**11**", "7"]
+
+
+def _values(block: str) -> list[str]:
+    return [row.split("|")[2].strip() for row in block.splitlines()[2:]]
+
+
+def test_rn804_each_row_of_the_table_shows_its_own_metric() -> None:
+    """RN-804: the run records, among others, "recall da extração", the corrections and the
+    "contagem absoluta de correções indevidas"; each row of the README table shows its own."""
+    for language in ("pt", "en"):
+        assert _values(numbers_block(MADE_UP, language)) == VALUES, language
+
+
+def test_rn804_update_rewrites_the_block_of_both_languages() -> None:
+    """The README is bilingual: a block left behind would publish old RN-804 numbers."""
+    old = "".join(
+        f"<!-- numeros:{language}:inicio -->\nzorbo\n<!-- numeros:{language}:fim -->\n"
+        for language in ("pt", "en")
+    )
+    new = update(old, MADE_UP)
+    assert "zorbo" not in new
+    for language in ("pt", "en"):
+        assert numbers_block(MADE_UP, language) in new, language
