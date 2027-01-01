@@ -7,7 +7,8 @@ a wrong expectation behind.
 
 import dataclasses
 import json
-from collections.abc import Iterable
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable
 
 import pytest
 
@@ -810,3 +811,258 @@ def test_rn404_5b_deepest_provision_counts_across_statutes(
     result = _cite(validator, cited, clause_case.quoted)
 
     _assert_corrects(result, ErrorType.T4, clause_case.clause)
+
+
+# --- RN-405: candidates on the real base -------------------------------------------------------
+
+EVERY_CANDIDATE = 50  # above what any citation below can collect
+
+
+class _ClaimSearch:
+    """A `ClaimSearch` with a fixed answer; it keeps the statutes it was asked about."""
+
+    def __init__(self, response: list[str]) -> None:
+        self.response = response
+        self.statutes: list[str] = []
+
+    def search(self, sentence: str, statute_id: str) -> list[str]:
+        self.statutes.append(statute_id)
+        return list(self.response)
+
+
+def _capped(validator: Validator, cap: int, search: _ClaimSearch | None = None) -> Validator:
+    config = dataclasses.replace(validator.config, max_candidates=cap)
+    if search is None:
+        return build_validator(validator.index, FakeLookup(True), config)
+    return Validator(validator.index, FakeLookup(True), config, search=search)
+
+
+def _around(index: BaseIndex, article: str) -> list[str]:
+    """RN-405: "dois artigos antes e dois depois" an existing article, in base order."""
+    articles = index.articles[article.split(":")[0]]
+    at = articles.index(article)
+    assert 2 <= at < len(articles) - 2, f"precondition: {article} is at the edge of its statute"
+    return [*articles[at - 2 : at], *articles[at + 1 : at + 3]]
+
+
+def _most_repeated(index: BaseIndex, wanted: Callable[[str], bool]) -> tuple[str, list[str]]:
+    """The provision text, long enough to search, found in the most provisions, all of them
+    `wanted` and none in an amendment block: (the quote, those provisions)."""
+    groups: defaultdict[str, list[str]] = defaultdict(list)
+    for id_, provision in index.provisions.items():
+        if wanted(id_) and not any(mark in provision.text for mark in '"“”'):
+            groups[normalize_quoted(provision.text)].append(id_)
+    minimum = load_config().min_quoted_text_words
+    for normalized, ids in sorted(groups.items(), key=lambda g: (-len(g[1]), g[1])):
+        if count_words(normalized) < minimum or index.blocks_with(normalized):
+            continue
+        found = index.find(normalized)
+        if all(map(wanted, found)):
+            return _quote(index, ids[0]), found
+    pytest.fail("precondition: no repeated text among the wanted provisions")
+
+
+@dataclasses.dataclass(frozen=True)
+class _CapCase:
+    text: str
+    errors: tuple[ErrorType, ...]
+    first: set[str]  # the highest-priority candidates, found independently of the candidate code
+
+
+def _neighbors_case(index: BaseIndex) -> _CapCase:
+    """3d: a missing article (made-up suffix) and no quote, so only the neighbors."""
+    cited, before = "CC:art186Z", "CC:art186"
+    _assert_missing(index, cited)
+    at = index.articles["CC"].index(before)
+    around = set(index.articles["CC"][at - 1 : at + 3])
+    assert len(around) == 4, "precondition: fewer than two articles on each side"
+    return _CapCase(f"Vale o {write_id(cited)}.", (ErrorType.T2,), around)
+
+
+def _tie_case(index: BaseIndex) -> _CapCase:
+    """RN-406 through 3d: one text in more provisions in force than the cap."""
+    quoted, found = _most_repeated(index, lambda i: _live(index, i))
+    assert len(found) > 3, "precondition: no text repeated in more than three provisions"
+    cited = f"{index.provisions[found[0]].statute_id}:art9999"
+    _assert_missing(index, cited)
+    return _CapCase(f"Segundo o {write_id(cited)}, “{quoted}”.", (ErrorType.T2,), set(found))
+
+
+def _repealed_text_case(index: BaseIndex) -> _CapCase:
+    """3c: one text in several provisions, all of repealed statutes."""
+    quoted, found = _most_repeated(index, index.statute_repealed)
+    assert len(found) > 3, "precondition: no text repeated in more than three repealed provisions"
+    cited = "CC:art9999"
+    _assert_missing(index, cited)
+    text = f"Segundo o {write_id(cited)}, “{quoted}”."
+    return _CapCase(text, (ErrorType.T4, ErrorType.T6), set(found))
+
+
+def _no_statute_case(index: BaseIndex) -> _CapCase:
+    """1e: article 1 without a statute; every statute in force has one."""
+    possible = {f"{d.id}:art1" for d in index.statutes.values() if not d.repealed}
+    assert possible <= set(index.provisions), "precondition: a statute without article 1"
+    assert len(possible) > 3, "precondition: too few statutes"
+    return _CapCase("Vale o art. 1º.", (ErrorType.T9,), possible)
+
+
+def _block_case(index: BaseIndex) -> _CapCase:
+    """The amendment-block lock (3b): the provision found and the one that reproduces it."""
+    cited, target, reproducer = "CC:art9999", "CC:art274", "CPC:art1068"
+    _assert_missing(index, cited)
+    _assert_live(index, target)
+    _assert_correctable(index, target)
+    quoted = _quote(index, target)
+    normalized = normalize_quoted(quoted)
+    assert index.find(normalized) == [target], "precondition: matches changed"
+    assert [b.provision_id for b in index.blocks_with(normalized)] == [reproducer]
+    text = f"Segundo o {write_id(cited)}, “{quoted}”."
+    return _CapCase(text, (ErrorType.T3,), {target, reproducer})
+
+
+def _two_readings_case(index: BaseIndex) -> _CapCase:
+    """Impossible hierarchy with both readings in the base and no quote: T7."""
+    for article in index.articles["CC"]:
+        readings = {f"{article}.par2", f"{article}.inc2"}
+        if readings <= set(index.provisions) and not readings & set(index.nonstandard_structure):
+            number = article.split(":art")[1]
+            return _CapCase(f"Vale o § II do art. {number} do CC.", (ErrorType.T7,), readings)
+    pytest.fail("precondition: no CC article with both paragraph 2 and clause II")
+
+
+@pytest.mark.parametrize("cap", [1, 2, 3])
+@pytest.mark.parametrize(
+    "build",
+    [
+        _neighbors_case,
+        _tie_case,
+        _repealed_text_case,
+        _no_statute_case,
+        _block_case,
+        _two_readings_case,
+    ],
+    ids=["3d_neighbors", "rn406_tie", "3c_repealed", "1e_t9", "3b_block", "two_readings"],
+)
+def test_rn405_rn406_the_cap_cuts_the_candidates_and_never_reorders_them(
+    validator: Validator, build: Callable[[BaseIndex], _CapCase], cap: int
+) -> None:
+    """RN-405: "Quando o resultado for DIVERGENTE, o sistema mostra até `MAX_CANDIDATOS`
+    candidatos, nesta ordem de prioridade". A smaller cap shows the start of the same list,
+    also for the candidates of RN-406 and of RN-402, steps 1e and 3c."""
+    case = build(validator.index)
+
+    (full,) = _capped(validator, EVERY_CANDIDATE).validate_text(case.text)
+    (capped,) = _capped(validator, cap).validate_text(case.text)
+
+    assert set(full.candidates[: len(case.first)]) == case.first
+    assert len(set(full.candidates)) == len(full.candidates)
+    for result in (full, capped):
+        assert (result.state, result.errors, result.correction) == (DIVERGENTE, case.errors, None)
+    assert capped.candidates == full.candidates[:cap]
+
+
+def _similar_in_base(index: BaseIndex, quoted: str, minimum: float) -> list[str]:
+    """Every provision in force whose own text reaches `minimum` similarity (section 12) with
+    the quote, from highest to lowest, computed over the whole base."""
+    normalized = normalize_quoted(quoted)
+    words = Counter(normalized.split())
+    scores: list[tuple[float, str]] = []
+    for id_, provision in index.provisions.items():
+        if not index.in_force_along_line(id_):
+            continue
+        # M can be no larger than the words in common: skip what cannot reach the threshold.
+        common = words & Counter(normalize_quoted(provision.text).split())
+        if common.total() < minimum * words.total():
+            continue
+        ratio = similarity(normalized, provision.text).ratio
+        if ratio >= minimum:
+            scores.append((ratio, id_))
+    assert len({r for r, _ in scores}) == len(scores), "precondition: tied similarity"
+    return [id_ for _, id_ in sorted(scores, reverse=True)]
+
+
+def test_rn405_priority_is_similarity_then_claim_search_then_neighbors(
+    validator: Validator,
+) -> None:
+    """RN-405: "nesta ordem de prioridade: maior similaridade com o texto citado; busca lexical
+    e semântica da frase da afirmação no mesmo diploma; dispositivos vizinhos (dois artigos
+    antes e dois depois)". The quote is a provision's text without its middle word, cited as an
+    unrelated article (RN-402, 5d)."""
+    index, cited, source = validator.index, "CC:art186", "CC:art918"
+    threshold = validator.config.t5_similarity_threshold
+    _assert_live(index, cited, source)
+    words = _quote(index, source).split()
+    quoted = " ".join(words[: len(words) // 2] + words[len(words) // 2 + 1 :])
+    normalized = normalize_quoted(quoted)
+    assert index.find(normalized) == [] and index.blocks_with(normalized) == [], (
+        "precondition: the shortened quote is now found exactly"
+    )
+    assert similarity(normalized, index.full_text(cited)).ratio < threshold
+
+    similar = _similar_in_base(index, quoted, threshold)
+    assert source in similar and len(similar) > 1, "precondition: not two similar provisions"
+    order = list(index.provisions)
+    assert similar != sorted(similar, key=order.index), "precondition: same as base order"
+    assert not any(index.statute_repealed(i) for i in similar), "precondition: repealed match"
+    around = _around(index, cited)
+    taken = {cited, *similar, *around}
+    # Later article first, so that the search's order is not the base's order.
+    searched = [a for a in index.articles["CC"] if a not in taken and _live(index, a)][:2][::-1]
+    other_statute = next(a for a in index.articles["CPC"] if _live(index, a))
+    search = _ClaimSearch([searched[0], other_statute, searched[1]])
+    text = f"Segundo o {write_id(cited)}, “{quoted}”."
+
+    (full,) = _capped(validator, EVERY_CANDIDATE, search).validate_text(text)
+
+    assert full.citation.quoted_text == quoted
+    assert (full.state, full.errors, full.correction) == (DIVERGENTE, (ErrorType.T5,), None)
+    head = [*similar, *searched]
+    assert list(full.candidates[: len(head)]) == head
+    assert sorted(full.candidates[len(head) :]) == sorted(around)
+    assert search.statutes == ["CC"]
+    for cap in (1, 2, 3):
+        (capped,) = _capped(validator, cap, search).validate_text(text)
+        assert capped.candidates == full.candidates[:cap]
+
+
+@pytest.mark.parametrize("cap", [1, 3, EVERY_CANDIDATE])
+def test_rn405_cited_provision_is_never_its_own_candidate_and_none_repeats(
+    validator: Validator, cap: int
+) -> None:
+    """RN-405: the candidates are alternatives to the cited provision. The search returns it,
+    and a neighbor; neither takes a place of the cap twice or at all. The quote is too short to
+    search by similarity (RN-404), so the outcome is RN-402, 5d."""
+    index, cited, source = validator.index, "CC:art186", "CC:art918"
+    _assert_live(index, cited, source)
+    quoted = _quote(index, source, words=validator.config.min_quoted_text_words - 1)
+    assert index.find_in(cited, normalize_quoted(quoted)) is None
+    around = _around(index, cited)
+    farthest = around[-1]
+    search = _ClaimSearch([cited, farthest, cited, farthest])
+
+    result = _cite(_capped(validator, cap, search), cited, quoted)
+
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T5,), None)
+    assert result.candidates[0] == farthest
+    assert cited not in result.candidates
+    assert len(set(result.candidates)) == len(result.candidates) == min(cap, len(around))
+    assert set(result.candidates) <= set(around)
+
+
+def test_rn405_rn406_every_tied_provision_is_a_candidate_for_a_fragment(
+    validator: Validator,
+) -> None:
+    """RN-406: "Se dois ou mais atenderem, o resultado é DIVERGENTE, com esses dispositivos como
+    candidatos." The quote is only the last words of a provision, also found in another statute:
+    both are candidates, ahead of the neighbors, whatever their similarity scores."""
+    index, cited = validator.index, "CC:art9999"
+    tied = ("CC:art497.inc2", "CPC:art890.inc4")
+    _assert_missing(index, cited)
+    _assert_live(index, *tied)
+    quoted = " ".join(index.provisions[tied[0]].text.split()[-6:]).rstrip(".;:,")
+    _assert_only_in(index, quoted, tied)
+
+    result = _cite(validator, cited, quoted)
+
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T2,), None)
+    assert set(result.candidates[:2]) == set(tied)
