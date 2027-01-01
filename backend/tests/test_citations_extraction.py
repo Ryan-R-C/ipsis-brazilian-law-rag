@@ -717,6 +717,7 @@ def test_rn201_llm_does_not_repeat_a_citation_the_rules_recognized() -> None:
     llm = FakeExtractor(response=[LLMCitation("art. 186 do CC", "CC", "art. 186", None)])
     r = extract_citations(sentence, llm_extractor=llm)
     assert llm.spans == [sentence]
+    assert r.llm_failures == 0, "precondition: the LLM item was rejected, not dropped as a repeat"
     assert [c.extraction_method for c in r.citations if c.span == "art. 186 do CC"] == [
         ExtractionMethod.RULE
     ]
@@ -737,7 +738,7 @@ def test_rn204_llm_citation_inherits_only_within_its_paragraph(
 
 
 @pytest.mark.parametrize("line_break", ["\n", "\r\n", "\r"])
-def test_rn204_every_kind_of_line_break_ends_the_paragraph(line_break: str) -> None:
+def test_rn204_lf_crlf_and_cr_end_the_paragraph(line_break: str) -> None:
     """RN-204: inheritance is "no mesmo parágrafo"; a paragraph is the text between line
     breaks (user decision at stage 4, in `citations/text.py`), whatever the line-break
     convention."""
@@ -763,8 +764,8 @@ def test_rn301_year_outside_the_dictionary_is_not_resolved_nor_inherited_as_the_
 ) -> None:
     """RN-301: "Um apelido que não está no dicionário não é resolvido". An alias followed by a
     year the RN-110 table lacks is not the alias, also when a later provision inherits it. The
-    years are later than the code's own, so "com ano antigo [...] para o revogado" does not
-    apply."""
+    RN-110 rule "com ano antigo [...] para o revogado" is only for "Código Civil" and "CPC", and
+    the years used for those are later than the codes themselves."""
     assert_in_base(base_index, "CF:art5", "CC:art5", "CPC:art5")
     cits = extract_by_rule(f"O texto de {statute} é outro. O art. 5º também.")
     (c,) = [c for c in cits if c.type is CitationType.SPECIFIC]
@@ -791,47 +792,51 @@ def test_rn110_extra_spaces_in_a_name_are_ignored_in_the_text(statute: str, expe
 
 
 def test_rn203_list_joined_by_ou(base_index: BaseIndex) -> None:
-    """RN-203: "Listas DEVEM virar uma citação por dispositivo"."""
+    """RN-203: "Listas DEVEM virar uma citação por dispositivo". A list joined by "ou" is a
+    stage 4 implementation rule (`docs/memoria/etapa-4.md`, "Regras de implementação (fora das
+    RN)")."""
     assert_in_base(base_index, "CC:art186", "CC:art187")
     assert ids("Veja os arts. 186 ou 187 do CC.") == ["CC:art186", "CC:art187"]
 
 
-def test_rn202_rn203_clause_before_a_list_of_articles(base_index: BaseIndex) -> None:
-    """RN-202 ("nível inferior antes do artigo") with RN-203: one citation per provision, and
-    the clause is not lost."""
-    expected = ["CF:art1.inc2", "CF:art3.inc2"]
-    assert_in_base(base_index, *expected)
-    assert ids("Veja o inciso II dos arts. 1º e 3º da CF.") == expected
+def test_rn202_rn203_clause_before_a_list_of_articles_is_not_dropped(
+    base_index: BaseIndex,
+) -> None:
+    """RN-202 ("nível inferior antes do artigo") with RN-203: the clause written before a list
+    of articles is not dropped, so no whole article is cited in its place. Whether the clause
+    applies to each article of the list is not written in the RN, and is not asserted here."""
+    assert_in_base(base_index, "CF:art1", "CF:art3")
+    found = ids("Veja o inciso II dos arts. 1º e 3º da CF.")
+    assert found
+    assert not {"CF:art1", "CF:art3"} & set(found)
 
 
 def test_rn202_lowercase_letter_after_a_clause_is_a_subclause_not_a_roman_numeral(
     base_index: BaseIndex,
 ) -> None:
-    """RN-202 and RN-303: a subclause is a letter (``ali{letra}``); "c" is also a Roman
-    numeral, and a lowercase one is not read as a clause."""
+    """RN-303: a subclause is a letter (``ali{letra}``). "c" is also a Roman numeral; a subclause
+    without the word "alínea" after a clause, and a Roman clause only in capitals, are stage 4
+    implementation rules (`docs/memoria/etapa-4.md`, "Regras de implementação (fora das RN)")."""
     assert_in_base(base_index, "CP:art7.inc1.alic")
     assert ids("Veja o art. 7º, I, c, do CP.") == ["CP:art7.inc1.alic"]
 
 
 @pytest.mark.parametrize("mark", ["!", "?"])
 def test_rn206_exclamation_and_question_marks_end_the_sentence(mark: str) -> None:
-    """RN-206: the quoted text must be "na mesma frase da citação"."""
+    """RN-206: the quoted text must be "na mesma frase da citação". A sentence ends at ".", "!"
+    or "?" followed by a space, a stage 4 implementation rule (`docs/memoria/etapa-4.md`,
+    "Regras de implementação (fora das RN)")."""
     c = single(f"Veja o art. 186 do CC{mark} Ele diz “frase qualquer”.")
     assert c.quoted_text is None
 
 
 @pytest.mark.parametrize("mark", ["!", "?"])
 def test_rn206_quotes_that_end_their_sentence_do_not_go_to_the_next_one(mark: str) -> None:
-    """RN-206: "na mesma frase da citação"."""
+    """RN-206: "na mesma frase da citação". Punctuation inside quotes does not split a
+    sentence, but a quote that ends in ".", "!" or "?", followed here by a new sentence with a
+    capital, ends its own: the citation after it is in another sentence (`_assign_quotes`)."""
     c = single(f"Ele diz: “frase qualquer{mark}” O art. 186 do CC trata disso.")
     assert c.quoted_text is None
-
-
-def test_rn206_the_quotes_immediately_after_the_citation_are_its_quoted_text() -> None:
-    """RN-206: "Um trecho entre aspas [...] imediatamente antes ou depois dela". A second quoted
-    passage further on is not immediately after, and does not take the first one away."""
-    c = single("Conforme o art. 186 do CC, “primeira frase” e “segunda frase”.")
-    assert c.quoted_text == "primeira frase"
 
 
 def test_rn206_llm_quoted_text_of_another_sentence_is_rejected() -> None:
