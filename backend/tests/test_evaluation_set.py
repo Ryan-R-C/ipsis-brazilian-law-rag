@@ -310,3 +310,45 @@ def test_rn801_quoted_text_outside_the_paragraph_is_reported(
 ) -> None:
     case = _case(_gold(provision_id, quoted_text=quoted))
     assert label_problems(case) == ["zorbo-1: quoted text outside the paragraph"]
+
+
+# --- Surviving mutants of RN-8xx ---
+
+MINIMUM = 3
+# RN-802: "Cada tipo de T1 a T7 e T9". Written out here, so the test does not read the list from
+# the code it checks.
+TYPES_WITH_A_MINIMUM = tuple(ErrorType(f"T{n}") for n in (1, 2, 3, 4, 5, 6, 7, 9))
+
+
+def _composition(wrong_by_type: dict[ErrorType, int], correct: int) -> list[Case]:
+    """Made-up labels only: composition reads nothing but the error types (RN-806)."""
+    wrong = [
+        _gold(NONEXISTENT, state=CitationState.DIVERGENTE, errors=(t,))
+        for t, n in wrong_by_type.items()
+        for _ in range(n)
+    ]
+    return [_case(c) for c in [*wrong, *[_gold("zorbo")] * correct]]
+
+
+def test_rn802_composition_at_both_limits_reports_nothing() -> None:
+    """RN-802: "pelo menos `MIN_CASOS_POR_TIPO` casos" and "pelo menos tantas citações corretas
+    quanto erradas": the exact minimum and an exact tie are enough."""
+    wrong = dict.fromkeys(TYPES_WITH_A_MINIMUM, MINIMUM)
+    assert composition_problems(_composition(wrong, sum(wrong.values())), MINIMUM) == []
+
+
+@pytest.mark.parametrize("short", TYPES_WITH_A_MINIMUM)
+def test_rn802_each_type_one_case_below_the_minimum_is_reported(short: ErrorType) -> None:
+    """RN-802: "Cada tipo de T1 a T7 e T9 tem pelo menos `MIN_CASOS_POR_TIPO` casos"."""
+    wrong = dict.fromkeys(TYPES_WITH_A_MINIMUM, MINIMUM) | {short: MINIMUM - 1}
+    problems = composition_problems(_composition(wrong, sum(wrong.values())), MINIMUM)
+    assert problems == [f"{short}: {MINIMUM - 1} cases (minimum {MINIMUM})"]
+
+
+def test_rn802_one_correct_citation_fewer_than_the_wrong_ones_is_reported() -> None:
+    """RN-802: "há pelo menos tantas citações corretas quanto erradas (para medir correção
+    indevida)"."""
+    wrong = dict.fromkeys(TYPES_WITH_A_MINIMUM, MINIMUM)
+    total = sum(wrong.values())
+    problems = composition_problems(_composition(wrong, total - 1), MINIMUM)
+    assert problems == [f"correct ({total - 1}) < wrong ({total})"]

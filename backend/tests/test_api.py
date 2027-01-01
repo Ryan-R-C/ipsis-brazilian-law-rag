@@ -3,7 +3,10 @@
 Synthetic base from `test_validator` (made-up sentences, no law text, RN-806).
 """
 
+import asyncio
+import json
 import logging
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -13,7 +16,8 @@ from fastapi.testclient import TestClient
 
 from ipsis.api import texts
 from ipsis.api.limits import PerIPLimit
-from ipsis.api.main import ApiContext, create_app
+from ipsis.api.main import BODY_SLACK_BYTES, ApiContext, create_app
+from ipsis.api.middleware import ErrorsWithoutText
 from ipsis.api.report_store import Action, ReportStore
 from ipsis.api.serialization import VerificationSerializer
 from ipsis.config import Config
@@ -23,7 +27,7 @@ from ipsis.validator.explanations import ERROR_NAMES, WARNING_NAMES
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import FakeLookup
-from tests.test_validator import BASE, F_ART1, F_ART2, _repo
+from tests.test_validator import BASE, F_ART1, F_ART2, F_REPEATED, _repo
 
 PROVIDER = "ProvedorDeTeste"
 SENTINEL = "frase sentinela que nao pode aparecer em log"
@@ -349,3 +353,158 @@ def test_rn703_reports_have_a_per_ip_limit(tmp_path: Path, clock: Clock) -> None
     assert client.post("/api/reportes", json=request).status_code == 204
     assert client.post("/api/reportes", json=request).status_code == 429
     assert len(ctx.reports.list_all()) == 1
+
+
+# --- Surviving mutants of RN-5xx/RN-6xx ---------------------------------------------------------
+
+
+def test_rn407_rn607_fora_da_base_is_not_counted_as_divergente(client: TestClient) -> None:
+    """RN-407: "Esse estado não conta como divergência na interface". RN-607: the top of the
+    result shows the count of citations by state."""
+    v = _verify(client, "Veja o art. 1º da Lei nº 9.999/1999.")
+    (c,) = v["citacoes"]
+    assert (c["estado"], c["rotulo"]) == ("FORA_DA_BASE", "Fora da base")
+    assert v["resumo"]["FORA_DA_BASE"] == 1 and v["resumo"]["DIVERGENTE"] == 0
+
+
+def test_rn502_rn602_t5_response_has_original_new_errors_and_warning(client: TestClient) -> None:
+    """RN-502: the correction keeps `original` and `novo`. RN-602: the user sees the errors and
+    the correction. RN-402, step 5c: with `alterado_por`, "entram também T6 e o aviso
+    REDACAO_ALTERADA". RN-602 does not list the warnings: that they reach the response is the
+    API contract (the `avisos` field of section 4, shown by the frontend's detail)."""
+    words = F_ART2.split()
+    light = " ".join(words[:3] + words[4:])  # one inner word removed; CC:art2 has amended_by
+    text = f"O art. 2º do CC diz “{light}”."
+    v = _verify(client, text)
+    (c,) = v["citacoes"]
+    corr = c["correcao"]
+    assert (corr["original"], corr["novo"], corr["dispositivo_id"]) == (light, F_ART2, "CC:art2")
+    assert v["texto_corrigido"] == f"O art. 2º do CC diz “{F_ART2}”."
+    assert [e["codigo"] for e in c["erros"]] == ["T5", "T6"]
+    assert [w["codigo"] for w in c["avisos"]] == ["REDACAO_ALTERADA"]
+
+
+def test_rn602_error_names_are_the_ones_of_the_types_of_error_table() -> None:
+    """RN-602: "erros em linguagem simples"; section 2 of the RN names each code. The table is
+    read from the RN itself, so the test follows the document."""
+    rn = (Path(__file__).parents[2] / "docs" / "regras-de-negocio.md").read_text()
+    section = rn.split("## 2. Tipos de erro", 1)[1].split("\n## ", 1)[0]
+    table = dict(re.findall(r"^\| (T[1-9]) \| ([^|]+?) \|", section, flags=re.M))
+    assert len(table) == 9, "precondition: the section 2 table was not read"
+    assert table == ERROR_NAMES
+
+
+def test_rn406_rn602_response_shows_every_provision_that_matches(client: TestClient) -> None:
+    """RN-406: "Se dois ou mais atenderem, o resultado é DIVERGENTE, com esses dispositivos como
+    candidatos." RN-602: the user sees the candidates. F_REPEATED is in CC:art3 and CC:art5;
+    RN-406 fixes no order between them."""
+    v = _verify(client, f"Veja o art. 99 do CC, “{F_REPEATED}”.")
+    (c,) = v["citacoes"]
+    assert c["estado"] == "DIVERGENTE"
+    assert set([x["id"] for x in c["candidatos"]][:2]) == {"CC:art3", "CC:art5"}
+
+
+def test_rn602_official_text_keeps_the_order_of_the_source(client: TestClient) -> None:
+    """RN-602: the official text of the provision; RN-105 keeps each child's order. In CC:art8
+    of the synthetic base the sole paragraph comes before clause I, so the source order is not
+    the order of the IDs."""
+    v = _verify(client, "Veja o art. 8º do CC.")
+    lines = v["citacoes"][0]["dispositivo"]["linhas"]
+    assert [x["id"] for x in lines] == ["CC:art8", "CC:art8.parunico", "CC:art8.inc1"]
+
+
+# --- Surviving mutants of RN-7xx -----------------------------------------------------------------
+
+
+def test_rn701_failure_after_the_response_starts_keeps_the_text_out_of_the_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """RN-701: "Textos enviados e respostas geradas NÃO DEVEM ser persistidos, nem em log". An
+    exception that escapes the app is logged by the server with its message, so none may escape,
+    even when the response has already started."""
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        raise ValueError(SENTINEL)
+
+    async def receive() -> Any:
+        return {"type": "http.disconnect"}
+
+    sent: list[Any] = []
+
+    async def send(message: Any) -> None:
+        sent.append(message)
+
+    with caplog.at_level(logging.DEBUG):
+        asyncio.run(ErrorsWithoutText(app)({"type": "http"}, receive, send))  # nothing escapes
+    assert "ValueError" in caplog.text and SENTINEL not in caplog.text
+    assert [m["type"] for m in sent] == ["http.response.start"]  # no second start
+
+
+def test_rn703_report_keeps_every_error_type(client: TestClient, ctx: ApiContext) -> None:
+    """RN-703: "o sistema guarda só `dispositivo_id`, estado, tipos de erro, ação e data"."""
+    request = {
+        "dispositivo_id": "CC:art2",
+        "estado": "CORRIGIDA",
+        "erros": ["T3", "T5"],
+        "acao": "REPORTAR",
+    }
+    assert client.post("/api/reportes", json=request).status_code == 204
+    (r,) = ctx.reports.list_all()
+    assert r.errors == ("T3", "T5")
+
+
+def test_rn704_the_proxy_address_is_the_same_ip_with_or_without_earlier_ones(
+    tmp_path: Path, clock: Clock
+) -> None:
+    """RN-704: "Cada IP pode fazer até `LIMITE_REQUISICOES_POR_IP_DIA` requisições por dia". The
+    proxy appends ", <address>" to what the client sent, and that space is not part of the IP."""
+    ctx = _context(tmp_path, clock, max_requests_per_ip_per_day=1)
+    ctx.environment = Environment(PROVIDER, trust_proxy=True, frontend_dir=tmp_path / "sem")
+    client = TestClient(create_app(ctx))
+
+    def post(forwarded: str) -> int:
+        h = {"X-Forwarded-For": forwarded}
+        return client.post("/api/verificar", json={"texto": "a"}, headers=h).status_code
+
+    assert post("1.1.1.1") == 200
+    assert post("9.9.9.9, 2.2.2.2") == 200, "precondition: the header is not read"
+    assert post("9.9.9.9, 1.1.1.1") == 429
+
+
+def test_rn704_the_input_limit_counts_characters_not_bytes(tmp_path: Path, clock: Clock) -> None:
+    """RN-704: "cada entrada tem até `LIMITE_CARACTERES_ENTRADA` caracteres"."""
+    ctx = _context(tmp_path, clock, max_input_characters=20)
+    client = TestClient(create_app(ctx))
+    assert client.post("/api/verificar", json={"texto": "é" * 20}).status_code == 200
+
+
+def test_rn704_surrounding_spaces_are_characters_of_the_input(tmp_path: Path, clock: Clock) -> None:
+    """RN-704: "cada entrada tem até `LIMITE_CARACTERES_ENTRADA` caracteres"."""
+    ctx = _context(tmp_path, clock, max_input_characters=20)
+    client = TestClient(create_app(ctx))
+    text = " " + "x" * 19 + " "
+    assert client.post("/api/verificar", json={"texto": text}).status_code == 413
+
+
+def test_rn704_input_at_the_limit_is_accepted_however_the_json_escapes_it(
+    tmp_path: Path, clock: Clock
+) -> None:
+    """RN-704: "cada entrada tem até `LIMITE_CARACTERES_ENTRADA` caracteres". A character outside
+    the basic plane takes 12 bytes in escaped JSON; the body limit must leave room for it. The
+    limit is large enough that the body's fixed slack cannot make up for fewer bytes per
+    character."""
+    limit = 2000
+    ctx = _context(tmp_path, clock, max_input_characters=limit)
+    client = TestClient(create_app(ctx))
+    body = json.dumps({"texto": "\U0001f600" * limit}, ensure_ascii=True).encode()
+    assert len(body) > limit * 11 + BODY_SLACK_BYTES, "precondition: 11 bytes would be enough"
+    r = client.post("/api/verificar", content=body, headers={"content-type": "application/json"})
+    assert r.status_code == 200, r.text
+
+
+def test_rn704_the_interface_gets_the_configured_input_limit(tmp_path: Path, clock: Clock) -> None:
+    """RN-704: the limit is the parameter `LIMITE_CARACTERES_ENTRADA`, not its initial value."""
+    ctx = _context(tmp_path, clock, max_input_characters=20)
+    client = TestClient(create_app(ctx))
+    assert client.get("/api/base").json()["limite_caracteres"] == 20

@@ -4,6 +4,7 @@ The LLM is fake and returns scripted answers. Synthetic base from `test_validato
 sentences, no law text, RN-806).
 """
 
+import logging
 from collections.abc import Iterator, Sequence
 from typing import Any
 
@@ -192,3 +193,54 @@ def test_rn504_regeneration_failure_keeps_the_first(index: BaseIndex) -> None:
     events = _events(a)
     final = events[-1]
     assert isinstance(final, Final) and final.version == 1 and final.result.text == WRONG
+
+
+# --- Surviving mutants of RN-5xx/RN-6xx ---------------------------------------------------------
+
+OUT_OF_BASE = "art. 1º da Lei nº 9.999/1999"
+
+
+def test_rn504_fora_da_base_does_not_regenerate(index: BaseIndex) -> None:
+    """RN-504: regenerates when the answer has "ao menos uma citação DIVERGENTE". The norm here
+    is out of the base with LexML unavailable (RN-402, step 1c), which is not DIVERGENTE (see
+    also RN-407)."""
+    model = FakeModel([f"Segundo o {OUT_OF_BASE}, vale a regra.", RIGHT])
+    events = _events(_assistant(index, model))
+    (r,) = [e for e in events if isinstance(e, Result)]
+    assert [x.state for x in r.checked.results] == [C.FORA_DA_BASE]
+    assert len(model.calls) == 1 and not any(isinstance(e, Regenerating) for e in events)
+
+
+def test_rn504_feedback_lists_only_the_divergentes(index: BaseIndex) -> None:
+    """RN-504: "O LLM recebe a lista de citações divergentes"; a FORA_DA_BASE (step 1c) is not
+    one."""
+    model = FakeModel([f"{WRONG} Veja o {OUT_OF_BASE}.", RIGHT])
+    events = _events(_assistant(index, model))
+    first = next(e for e in events if isinstance(e, Result))
+    assert [x.state for x in first.checked.results] == [C.DIVERGENTE, C.FORA_DA_BASE]
+    _, messages = model.calls[1]
+    role, returned = messages[2]
+    assert role == "user"
+    assert "art. 99 do CC" in returned and "9.999" not in returned
+
+
+# --- Surviving mutants of RN-7xx -----------------------------------------------------------------
+
+
+def test_rn701_regeneration_failure_keeps_the_text_out_of_the_log(
+    index: BaseIndex, caplog: pytest.LogCaptureFixture
+) -> None:
+    """RN-701: "Textos enviados e respostas geradas NÃO DEVEM ser persistidos, nem em log". A
+    provider error can carry the text it was sent."""
+    sentinel = "frase sentinela que nao pode aparecer em log"
+
+    class FailsOnRegeneration(FakeModel):
+        def generate(self, system: str, messages: Sequence[Message]) -> Iterator[str]:
+            if self.calls:
+                raise RuntimeError(sentinel)
+            return super().generate(system, messages)
+
+    with caplog.at_level(logging.DEBUG):
+        events = _events(_assistant(index, FailsOnRegeneration([WRONG])))
+    assert isinstance(events[-1], Final)
+    assert "RuntimeError" in caplog.text and sentinel not in caplog.text
