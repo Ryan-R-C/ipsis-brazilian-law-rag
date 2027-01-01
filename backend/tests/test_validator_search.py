@@ -15,23 +15,10 @@ from ipsis.domain import CitationState, ErrorType, ExtractionMethod
 from ipsis.validator.explanations import Reason, explain
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
-from tests.conftest import FakeLookup
+from tests.conftest import FakeLookup, FakeSearch
 from tests.test_validator import F_REPEATED, _repo
 
 C = CitationState
-
-
-class FakeSearch:
-    def __init__(self, response: list[str], error: bool = False) -> None:
-        self.response = response
-        self.error = error
-        self.requests: list[tuple[str, str]] = []
-
-    def search(self, sentence: str, statute_id: str) -> list[str]:
-        self.requests.append((sentence, statute_id))
-        if self.error:
-            raise RuntimeError("search unavailable")
-        return self.response
 
 
 class FakeExtractorLLM:

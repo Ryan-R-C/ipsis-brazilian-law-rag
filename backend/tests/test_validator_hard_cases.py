@@ -30,7 +30,7 @@ from ipsis.validator.comparison import (
 from ipsis.validator.explanations import Reason, explain
 from ipsis.validator.index import BaseIndex, unordered_segments
 from ipsis.validator.validation import Validator
-from tests.conftest import BASE_DIR, FakeLookup
+from tests.conftest import BASE_DIR, FakeLookup, FakeSearch
 
 CONFERIDA = CitationState.CONFERIDA
 DIVERGENTE = CitationState.DIVERGENTE
@@ -810,3 +810,375 @@ def test_rn404_5b_deepest_provision_counts_across_statutes(
     result = _cite(validator, cited, clause_case.quoted)
 
     _assert_corrects(result, ErrorType.T4, clause_case.clause)
+
+
+# --- RN-405: candidates on the real base -------------------------------------------------------
+#
+# These tests take no side on what the RN leaves open (listed in the PR): whether the cap also
+# cuts the candidates that RN-402 (step 1e, the amendment-block lock, the two readings) and
+# RN-406 require; whether a quote too short for 3b and 5b enters the similarity band; the order
+# of the neighbors; and whether provisions out of force or of a repealed statute may be
+# candidates.
+
+EVERY_CANDIDATE = 50  # above what any citation below can collect
+
+
+def _capped(validator: Validator, cap: int, search: FakeSearch | None = None) -> Validator:
+    config = dataclasses.replace(validator.config, max_candidates=cap)
+    if search is None:
+        return build_validator(validator.index, FakeLookup(True), config)
+    return Validator(validator.index, FakeLookup(True), config, search=search)
+
+
+def _around(index: BaseIndex, article: str) -> list[str]:
+    """RN-405: "dois artigos antes e dois depois" an existing article, in base order, read from
+    the statute's list of articles rather than from the candidate code."""
+    articles = index.articles[article.split(":")[0]]
+    assert article in articles, f"precondition: {article} left the base"
+    at = articles.index(article)
+    assert 2 <= at < len(articles) - 2, f"precondition: {article} is at the edge of its statute"
+    return [*articles[at - 2 : at], *articles[at + 1 : at + 3]]
+
+
+def _similar_in_base(index: BaseIndex, quoted: str, minimum: float) -> list[str]:
+    """Every provision of the base, in force or not, whose own text reaches `minimum`
+    similarity (section 12) with the quote, from highest to lowest: brute force over the whole
+    base, independent of the candidate code."""
+    scores = [(similarity(quoted, p.text).ratio, id_) for id_, p in index.provisions.items()]
+    found = [(ratio, id_) for ratio, id_ in scores if ratio >= minimum]
+    assert len({ratio for ratio, _ in found}) == len(found), "precondition: tied similarity"
+    return [id_ for _, id_ in sorted(found, reverse=True)]
+
+
+@pytest.mark.parametrize("cap", [1, 2, 3])
+def test_rn405_the_cap_cuts_the_neighbors_and_never_reorders_them(
+    validator: Validator, cap: int
+) -> None:
+    """RN-405: "Quando o resultado for DIVERGENTE, o sistema mostra até `MAX_CANDIDATOS`
+    candidatos, nesta ordem de prioridade". RN-402, 3d: "T2, DIVERGENTE, com candidatos
+    (RN-405)". A missing article (made-up suffix) with no quote has only its neighbors as
+    candidates, and a smaller cap shows the start of the same list."""
+    index, cited, before = validator.index, "CC:art186Z", "CC:art186"
+    _assert_missing(index, cited)
+    articles = index.articles["CC"]
+    assert before in articles, f"precondition: {before} left the base"
+    at = articles.index(before)
+    around = set(articles[at - 1 : at + 3])  # two up to CC:art186, two after it
+    assert len(around) == 4, "precondition: fewer than two articles on each side"
+    text = f"Vale o {write_id(cited)}."
+
+    (full,) = _capped(validator, EVERY_CANDIDATE).validate_text(text)
+    (capped,) = _capped(validator, cap).validate_text(text)
+
+    assert set(full.candidates) == around
+    for result in (full, capped):
+        assert (result.state, result.errors, result.correction) == (
+            DIVERGENTE,
+            (ErrorType.T2,),
+            None,
+        )
+    assert capped.candidates == full.candidates[:cap]
+
+
+def test_rn405_priority_is_similarity_then_claim_search_then_neighbors(
+    validator: Validator,
+) -> None:
+    """RN-405: "nesta ordem de prioridade: maior similaridade com o texto citado; busca lexical
+    e semântica da frase da afirmação no mesmo diploma; dispositivos vizinhos (dois artigos
+    antes e dois depois)". The quote is a provision's text without its middle word, cited as an
+    unrelated article (RN-402, 5d); a smaller cap shows the start of the same list."""
+    index, cited, source = validator.index, "CC:art186", "CC:art918"
+    threshold = validator.config.t5_similarity_threshold
+    _assert_live(index, cited, source)
+    words = _quote(index, source).split()
+    quoted = " ".join(words[: len(words) // 2] + words[len(words) // 2 + 1 :])
+    normalized = normalize_quoted(quoted)
+    assert index.find(normalized) == [] and index.blocks_with(normalized) == [], (
+        "precondition: the shortened quote is now found exactly"
+    )
+    assert similarity(quoted, index.full_text(cited)).ratio < threshold
+
+    similar = _similar_in_base(index, quoted, threshold)
+    assert source in similar and len(similar) > 1, "precondition: not two similar provisions"
+    assert all(_live(index, i) for i in similar), "precondition: a similar one is not in force"
+    order = list(index.provisions)
+    assert similar != sorted(similar, key=order.index), "precondition: same as base order"
+    around = _around(index, cited)
+    taken = {cited, *similar, *around}
+    # Later article first, so that the search's order is not the base's order.
+    searched = [a for a in index.articles["CC"] if a not in taken and _live(index, a)][:2][::-1]
+    other_statute = next(a for a in index.articles["CPC"] if _live(index, a))
+    search = FakeSearch([searched[0], other_statute, searched[1]])
+    text = f"Segundo o {write_id(cited)}, “{quoted}”."
+
+    (full,) = _capped(validator, EVERY_CANDIDATE, search).validate_text(text)
+
+    assert full.citation.quoted_text == quoted
+    assert (full.state, full.errors, full.correction) == (DIVERGENTE, (ErrorType.T5,), None)
+    assert len(full.candidates) < EVERY_CANDIDATE
+    head = [*similar, *searched]
+    assert list(full.candidates[: len(head)]) == head
+    assert sorted(full.candidates[len(head) :]) == sorted(around)
+    assert [statute for _, statute in search.requests] == ["CC"]
+    for cap in (1, 2, 3):
+        (capped,) = _capped(validator, cap, search).validate_text(text)
+        assert capped.candidates == full.candidates[:cap]
+
+
+@pytest.mark.parametrize("cap", [1, 3, EVERY_CANDIDATE])
+def test_rn405_5d_search_never_offers_the_cited_provision_and_none_repeats(
+    validator: Validator, cap: int
+) -> None:
+    """RN-405 and RN-402, 5d: the search and the neighbors offer alternatives to the cited
+    provision. The search returns the cited provision and a neighbor, each twice; neither
+    takes a place of the cap twice, and the cited one takes none. The quote is a provision's
+    words in reverse order: long enough to search (RN-404), yet no provision of the base reaches
+    the similarity threshold, so the similarity band is empty whatever it searches."""
+    index, cited, source = validator.index, "CC:art186", "CC:art918"
+    threshold = validator.config.t5_similarity_threshold
+    _assert_live(index, cited, source)
+    quoted = " ".join(reversed(_quote(index, source).split()))
+    normalized = normalize_quoted(quoted)
+    assert count_words(normalized) >= validator.config.min_quoted_text_words
+    assert index.find(normalized) == [] and index.blocks_with(normalized) == []
+    assert _similar_in_base(index, quoted, threshold) == [], "precondition: a similar provision"
+    assert similarity(quoted, index.full_text(cited)).ratio < threshold
+    around = _around(index, cited)
+    farthest = around[-1]
+    search = FakeSearch([cited, farthest, cited, farthest])
+
+    result = _cite(_capped(validator, cap, search), cited, quoted)
+
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T5,), None)
+    assert result.candidates[0] == farthest
+    assert cited not in result.candidates
+    assert len(set(result.candidates)) == len(result.candidates) == min(cap, len(around))
+    assert set(result.candidates) <= set(around)
+
+
+def test_rn405_rn406_every_tied_provision_is_a_candidate_for_a_fragment(
+    validator: Validator,
+) -> None:
+    """RN-406: "Se dois ou mais atenderem, o resultado é DIVERGENTE, com esses dispositivos como
+    candidatos." The quote is only the last words of a provision, also found in another
+    statute: both are candidates, ahead of the neighbors."""
+    index, cited = validator.index, "CC:art9999"
+    tied = ("CC:art497.inc2", "CPC:art890.inc4")
+    _assert_missing(index, cited)
+    _assert_live(index, *tied)
+    quoted = " ".join(index.provisions[tied[0]].text.split()[-6:]).rstrip(".;:,")
+    _assert_only_in(index, quoted, tied)
+
+    result = _cite(validator, cited, quoted)
+
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T2,), None)
+    assert set(result.candidates[:2]) == set(tied)
+
+
+# --- Surviving mutants of RN-402 ---
+
+# Words that are in no law, for the invented part of a quoted text (RN-806).
+_MADE_UP = ("xqzalfa", "xqzbeta", "xqzgama", "xqzdelta")
+
+
+def _assert_made_up_words_absent(index: BaseIndex) -> None:
+    """RN-806: the invented words are in no provision and no amendment block of the base."""
+    texts = [d.text for d in index.provisions.values()] + [b.text for b in index.blocks]
+    assert not any("xqz" in t.lower() for t in texts), "precondition: a made-up word is in the base"
+
+
+def _words(index: BaseIndex, provision_id: str) -> list[str]:
+    return index.provisions[provision_id].text.rstrip(".;:,").split()
+
+
+def _plain(words: list[str]) -> bool:
+    """Words without punctuation or annotations: each one is one word for RN-404 and for T5."""
+    return all(w.isalpha() for w in words)
+
+
+def test_rn402_two_readings_text_matching_both_is_t7_divergente(validator: Validator) -> None:
+    """RN-402, "Hierarquia impossível com as duas leituras": the correction needs a quoted text
+    that matches "só com a leitura no nível correto"; "nos demais casos → T7, DIVERGENTE, com as
+    duas leituras como candidatas"."""
+    index = validator.index
+
+    def shared_run() -> tuple[str, int, str]:
+        for article in index.articles["CF"]:
+            if not article.split(":art")[1].isdigit():  # written below without a suffix
+                continue
+            for number in range(1, 6):
+                paragraph, clause = f"{article}.par{number}", f"{article}.inc{number}"
+                if f"{article}.parunico" in index.provisions or not all(
+                    i in index.provisions
+                    and _live(index, i)
+                    and i not in index.nonstandard_structure
+                    for i in (paragraph, clause)
+                ):  # "§ I" with a sole paragraph is an open question of step 3a
+                    continue
+                first = _words(index, paragraph)
+                minimum = validator.config.min_quoted_text_words
+                for start in range(len(first) - minimum + 1):
+                    run = first[start : start + minimum]
+                    normalized = normalize_quoted(" ".join(run))
+                    if (
+                        _plain(run)
+                        and "arts" not in run
+                        and index.find_in(paragraph, normalized) is not None
+                        and index.find_in(clause, normalized) is not None
+                    ):
+                        return article, number, " ".join(run)
+        pytest.fail("precondition: no paragraph and clause of one number share a run of words")
+
+    article, number, quoted = shared_run()
+    paragraph, clause = f"{article}.par{number}", f"{article}.inc{number}"
+    roman = ("I", "II", "III", "IV", "V")[number - 1]
+    written = f"§ {roman} do art. {article.split(':art')[1]} da CF"
+
+    (result,) = validator.validate_text(f"Segundo o {written}, “{quoted}”.")
+
+    assert result.citation.quoted_text == quoted
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T7,), None)
+    assert {paragraph, clause} <= set(result.candidates)
+
+
+def test_rn402_5c_similarity_equal_to_the_threshold_corrects(validator: Validator) -> None:
+    """RN-402, 5c: "a similaridade com o dispositivo citado é ≥ `LIMIAR_SIMILARIDADE_T5`".
+    Section 12: similarity is M ÷ max(words of the quoted text, words of the excerpt)."""
+    index, threshold = validator.index, validator.config.t5_similarity_threshold
+    total = 10
+    kept = round(threshold * total)
+    assert kept / total == threshold, "precondition: the threshold is not a tenth"
+    assert total - kept <= len(_MADE_UP)
+    cited = next(
+        (
+            id_
+            for id_ in index.provisions
+            if id_.startswith("CC:")
+            and _live(index, id_)
+            and not index.children.get(id_)
+            and id_ not in index.nonstandard_structure
+            and len(_words(index, id_)) >= total
+            and _plain(_words(index, id_)[:total])
+        ),
+        None,
+    )
+    assert cited is not None, "precondition: no CC provision long enough"
+    official = " ".join(_words(index, cited)[:kept])
+    quoted = " ".join([official, *_MADE_UP[: total - kept]])
+    _assert_made_up_words_absent(index)
+    assert index.find(normalize_quoted(quoted)) == [], "precondition: the quote is official text"
+    assert similarity(quoted, index.full_text(cited)).ratio == threshold, "precondition: ratio"
+
+    result = _cite(validator, cited, quoted)
+
+    assert (result.state, result.provision_id) == (CitationState.CORRIGIDA, cited)
+    assert ErrorType.T5 in result.errors
+    assert result.correction is not None
+    assert result.correction.new == official
+
+
+def test_rn402_5c_altered_text_of_a_descendant_of_the_cited_article_corrects(
+    validator: Validator,
+) -> None:
+    """RN-404: "O texto citado é comparado com o texto integral do dispositivo: o seu próprio
+    texto seguido do texto dos seus descendentes", and section 12 measures the similarity over
+    that full text. So RN-402, 5c, corrects an altered quote of a clause cited only by its
+    article."""
+    index, size = validator.index, 12
+
+    def long_clause() -> tuple[str, str]:
+        for article in index.articles["CC"]:
+            for child in index.children.get(article, []):
+                if (
+                    ".inc" in child
+                    and _live(index, child)
+                    and article not in index.nonstandard_structure
+                    and article not in index.structure_ancestors
+                    and len(_words(index, child)) >= size
+                    and _plain(_words(index, child)[:size])
+                ):
+                    return article, child
+        pytest.fail("precondition: no CC clause long enough")
+
+    article, clause = long_clause()
+    words = _words(index, clause)[:size]
+    quoted = " ".join([*words[:5], _MADE_UP[0], *words[6:]])
+    _assert_made_up_words_absent(index)
+    assert index.find(normalize_quoted(quoted)) == []
+
+    result = _cite(validator, article, quoted)
+
+    assert result.state is CitationState.CORRIGIDA and ErrorType.T5 in result.errors
+    assert result.provision_id == article
+    assert result.correction is not None
+    assert result.correction.new == " ".join(words)
+
+
+def test_rn402_5d_rn406_provisions_matching_the_quoted_text_across_descendants_are_candidates(
+    validator: Validator,
+) -> None:
+    """RN-406: "Se dois ou mais atenderem, o resultado é DIVERGENTE, com esses dispositivos como
+    candidatos." The quoted text matches two articles only on their full text (RN-404): end of
+    the caput and start of the first child."""
+    index, cited = validator.index, "CC:art186"
+    threshold = validator.config.t5_similarity_threshold
+    _assert_live(index, cited)
+
+    def across_caput_and_child() -> tuple[str, list[str]]:
+        for article in index.articles["CC"]:
+            children = index.children.get(article, [])
+            if not children:
+                continue
+            quoted = " ".join(
+                index.provisions[article].text.split()[-3:] + _words(index, children[0])[:4]
+            )
+            normalized = normalize_quoted(quoted)
+            found = index.find(normalized)
+            if (
+                len(found) == 2
+                and all(_live(index, i) and "." not in i for i in found)
+                and not any(normalized in normalize_quoted(index.provisions[i].text) for i in found)
+                and not set(found) & set(index.neighbors("CC", cited.split(":")[1]))
+                and not set(found) & set(index.similar(normalized, threshold))
+                and not any(mark in quoted for mark in '"“”()')
+            ):
+                return quoted, found
+        pytest.fail("precondition: no quote across caput and child shared by two articles")
+
+    quoted, found = across_caput_and_child()
+    assert cited not in found
+
+    result = _cite(validator, cited, quoted)
+
+    assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T5,), None)
+    assert set(found) <= set(result.candidates)
+
+
+def test_rn402_7_divergente_gets_no_recent_amendment_warning(validator: Validator) -> None:
+    """RN-402, 7: "uma citação CONFERIDA ou CORRIGIDA [...] recebe o aviso ALTERACAO_RECENTE." A
+    DIVERGENTE of a recently amended provision (5d) does not."""
+    index, days = validator.index, validator.config.recent_amendment_days
+    assert index.base_date is not None
+    base_date = index.base_date
+    cited = next(
+        (
+            id_
+            for id_, d in index.provisions.items()
+            if d.last_amended_on is not None
+            and 0 <= (base_date - d.last_amended_on).days < days
+            and _live(index, id_)
+            and id_ not in index.nonstandard_structure
+        ),
+        None,
+    )
+    assert cited is not None, "precondition: no recently amended provision"
+    control = _cite(validator, cited)
+    assert control.state is CONFERIDA, "precondition: the citation alone is not CONFERIDA"
+    assert ValidationWarning.ALTERACAO_RECENTE in control.warnings, "precondition: no warning"
+    _assert_made_up_words_absent(index)
+
+    result = _cite(validator, cited, " ".join(_MADE_UP))
+
+    assert result.state is DIVERGENTE
+    assert result.provision_id == cited, "precondition: the DIVERGENTE is not on the provision"
+    assert ValidationWarning.ALTERACAO_RECENTE not in result.warnings
