@@ -16,6 +16,7 @@ from ipsis.base.lexml import (
     STATUTE_URNS,
     LexmlAnswer,
     LexmlNormLookup,
+    MemoizedNormLookup,
     MissingLookup,
     StoredLookup,
     interpret,
@@ -204,3 +205,19 @@ def test_rn402_1c_stored_lookup_without_a_norm_network_does_not_invent(tmp_path:
         lookup.query_norm(StatuteType.DECREE_LAW, 9999, 1940)
     assert LexmlNormLookup(lookup).exists(StatuteType.DECREE_LAW, 9999, 1940) is None
     assert lookup.query_law(9999, 2020).exists is False
+
+
+# --- Surviving mutants of RN-1xx ---------------------------------------------------------------
+
+
+def test_rn402_1_memoized_answers_are_kept_per_type_of_norm() -> None:
+    """RN-402, step 1, over RN-301 (type + number + year): what is known about a law says
+    nothing about the decree-law with the same number and year."""
+
+    class _LawExists:
+        def exists(self, type: StatuteType, number: int, year: int) -> bool:
+            return type is StatuteType.LAW
+
+    memo = MemoizedNormLookup(_LawExists())
+    assert memo.exists(StatuteType.LAW, 9999, 2000) is True
+    assert memo.exists(StatuteType.DECREE_LAW, 9999, 2000) is False

@@ -510,3 +510,83 @@ def test_rn101_more_than_one_article_body_becomes_error() -> None:
     ]
     r = convert_tree(tree, CC)
     assert any("articulado" in e for e in r.report.errors)
+
+
+# --- Surviving mutants of RN-1xx ---------------------------------------------------------------
+
+
+def test_rn105_amendment_block_outside_a_provision_becomes_error() -> None:
+    """RN-105: the block is "ligado ao dispositivo que contém a alteração"; without one, it
+    cannot be stored."""
+    block = _synthetic_block([_version("Original_Version", "texto sintético", name="I –")])
+    loose = block["hasPart"]["hasPart"][0]["hasPart"][0]["hasPart"][0]
+    r = convert_tree(_synthetic_tree(loose), CC)
+    assert _errors_of(r, "art2_cpt_alt1")
+    assert r.blocks == []
+
+
+def test_rn303_two_source_nodes_with_the_same_canonical_id_become_error() -> None:
+    """RN-303 and RN-105: each provision is stored separately, under its own ID."""
+    articles = [
+        _article(
+            source_id,
+            [_caput(f"art1_cpt{suffix}", [_version("Original_Version", "texto sintético")])],
+        )
+        for source_id, suffix in (("art1", ""), ("art1,lei-2-2020-01-01", ",lei-2-2020-01-01"))
+    ]
+    r = convert_tree(_synthetic_tree(*articles), CC)
+    assert _errors_of(r, "art1,lei-2-2020-01-01")
+
+
+def test_rn106_suppressed_mark_in_the_text_is_a_repeal() -> None:
+    """RN-106: "Supressão de dispositivo por norma posterior equivale a revogação, e essa norma
+    vai em revogado_por"; here only the text says it was suppressed."""
+    version = _version("Text_Change_Version", "(Suprimido)", norm="Norma sintética")
+    r = convert_tree(_synthetic_tree(_article("art1", [_caput("art1_cpt", [version])])), CC)
+    (d,) = r.provisions
+    assert (d.status, d.repealed_by) == (ProvisionStatus.REPEALED, "Norma sintética")
+
+
+def test_rn106_vetoed_provision_has_no_repealing_norm() -> None:
+    """RN-106: `revogado_por` holds "a norma revogadora"; a veto is not a repeal."""
+    version = _version("Vetoed_Insertion_Version", "(VETADO)", norm="Norma sintética")
+    r = convert_tree(_synthetic_tree(_article("art1", [_caput("art1_cpt", [version])])), CC)
+    (d,) = r.provisions
+    assert (d.status, d.repealed_by) == (ProvisionStatus.VETOED, None)
+
+
+def test_rn106_repeated_mp_with_descendants_becomes_error() -> None:
+    """RN-106: the provision stays once, as included by the law. The MP node's children have no
+    counterpart under the law's node, so dropping it would lose them (RN-105)."""
+    tree = _mp_and_law("texto sintético")
+    caput = tree["hasPart"]["hasPart"][0]["hasPart"][0]
+    mp_clause = caput["hasPart"][0]
+    mp_clause["hasPart"] = [
+        {
+            "legislationIdentifier": "x!art1_cpt_inc1-1_ali1,mpv-1-2020-01-01",
+            "legislationType": _type("alinea"),
+            "workExample": [_version("Insertion_Version", "texto sintético", name="a)")],
+        }
+    ]
+    r = convert_tree(tree, CC)
+    assert _errors_of(r, "art1_cpt_inc1-1,mpv-1-2020-01-01")
+    assert r.report.mp_repeated_by_law == []
+
+
+def test_rn105_excluded_mp_descendants_are_counted_in_the_report() -> None:
+    """RN-105: a source provision that does not go to the base is accounted for in the report,
+    its descendants included."""
+    suppressed = _version("Suppression_Version", "(Suprimido)")
+    child = {
+        "legislationIdentifier": "x!art2_par1,mpv-1-2020-01-01",
+        "legislationType": _type("paragrafo"),
+        "workExample": [_version("Suppression_Version", "(Suprimido)", name="§ 1º")],
+    }
+    mp_node = _article(
+        "art2,mpv-1-2020-01-01",
+        [_caput("art2_cpt,mpv-1-2020-01-01", [suppressed], children=[child])],
+        article_versions=[_version("Suppression_Version", "", name="Art. 2º")],
+    )
+    r = convert_tree(_synthetic_tree(mp_node), CC)
+    assert r.report.errors == [] and r.provisions == []
+    assert r.report.excluded_mp == ["art2,mpv-1-2020-01-01", "art2_par1,mpv-1-2020-01-01"]

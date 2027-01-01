@@ -1,10 +1,12 @@
 """Versioned base, SQLite repository and ingestion pipeline (RN-104, RN-109, RN-303)."""
 
+import hashlib
 import json
 from datetime import date
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 from ipsis.base.files import read_amendment_blocks, read_provisions, read_statutes, write_statute
@@ -18,14 +20,15 @@ from ipsis.domain import (
     Statute,
     StatuteType,
 )
-from ipsis.ingestion.catalog import CATALOG
+from ipsis.ingestion import __main__ as ingestion_cli
+from ipsis.ingestion.catalog import CATALOG, CatalogEntry
 from ipsis.ingestion.collection import (
     FetchedSource,
     InvalidCache,
     cache_metadata_path,
     download,
 )
-from ipsis.ingestion.common import DivergentMetadata
+from ipsis.ingestion.common import DivergentMetadata, IngestionReport
 from ipsis.ingestion.pipeline import IngestionWithErrors, ingest
 from ipsis.official_sources import UnofficialSource, require_official_source
 
@@ -308,3 +311,80 @@ def test_rn104_cache_without_metadata_or_from_another_url_fails(tmp_path: Path) 
     )
     with pytest.raises(InvalidCache):
         download("https://normas.leg.br/api/x", cache, use_cache=True)
+
+
+# --- Surviving mutants of RN-1xx ---------------------------------------------------------------
+
+
+def test_rn104_download_does_not_follow_a_redirect_off_the_official_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-104: "Só valem fontes oficiais ... NÃO DEVE usar sites privados". The URL is checked
+    before the request, so a redirect to another site must not be followed."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "normas.leg.br":
+            return httpx.Response(302, headers={"location": "https://exemplo.invalid/x"})
+        return httpx.Response(200, content=b"conteudo de outro site")
+
+    def get(url: str, *, timeout: float, follow_redirects: bool) -> httpx.Response:
+        with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+            return client.get(url, follow_redirects=follow_redirects)
+
+    monkeypatch.setattr("ipsis.ingestion.collection.httpx.get", get)
+    with pytest.raises(httpx.HTTPStatusError):
+        download("https://normas.leg.br/api/x", tmp_path / "X.json")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_rn104_cache_of_another_url_is_refused_even_with_the_right_hash(tmp_path: Path) -> None:
+    """RN-104: the registered `url` is the source of the content; a cache fetched from another
+    URL cannot be recorded under this one."""
+    cache = tmp_path / "X.json"
+    cache.write_bytes(b"conteudo sintetico")
+    sidecar = {
+        "url": "https://normas.leg.br/api/outra",
+        "data_coleta": "2026-11-30",
+        "hash_sha256": hashlib.sha256(b"conteudo sintetico").hexdigest(),
+    }
+    cache_metadata_path(cache).write_text(json.dumps(sidecar), encoding="utf-8")
+    with pytest.raises(InvalidCache):
+        download("https://normas.leg.br/api/x", cache, use_cache=True)
+
+
+def test_rn109_single_command_for_every_statute(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RN-109 ("reconstruível por um único comando") and RN-101: `--todos` runs every statute of
+    the catalog, even after one with errors, which makes the command fail (exit code 2).
+    `--usar-cache` reaches the ingestion, and the dates looked up on LexML (RN-107) are stored, so
+    the next rebuild gives the same base."""
+    calls: list[tuple[str, bool]] = []
+
+    def fake_ingest(
+        entry: CatalogEntry, *args: Any, use_cache: bool, lexml_dates: Any, **kwargs: Any
+    ) -> IngestionReport:
+        calls.append((entry.id, use_cache))
+        lexml_dates("lei", "3333", 2020)
+        report = IngestionReport(statute_id=entry.id)
+        if len(calls) == 1:
+            report.errors.append("zorbo")
+            raise IngestionWithErrors(report)
+        return report
+
+    class _Resolver:
+        def __init__(self, **kwargs: Any) -> None: ...
+
+        def title(self, urn: str) -> str:
+            return "Lei nº 3.333 de 04/03/2020 - x"
+
+    dates_file = tmp_path / "datas_normas.json"
+    monkeypatch.setattr(ingestion_cli, "ingest", fake_ingest)
+    monkeypatch.setattr(ingestion_cli, "LexmlResolver", _Resolver)
+    monkeypatch.setattr(ingestion_cli, "LEXML_DATES", dates_file)
+
+    assert ingestion_cli.main(["--todos", "--usar-cache"]) == 2
+    assert calls == [(statute_id, True) for statute_id in sorted(CATALOG)]
+    assert list(json.loads(dates_file.read_text(encoding="utf-8"))) == [
+        "urn:lex:br:federal:lei:2020;3333"
+    ]
