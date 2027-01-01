@@ -8,27 +8,29 @@ Updated on 2027-01-01.
 
 - The implementation order of `CLAUDE.md` is finished. The current track, from the owner's plan, is harder tests of citations and validation paths that need no owner decision and do not change the evaluation.
 - Done on this track and merged: #60/#62, #67, #70 (#68, #69), #71, #75 (#72 to #74), #77 (RN-403), #78 (RN-506) and #79 (working rules and this file).
-- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81), the RN-405 real-base tests (#82), the RN-501 guard (#83), and the tests for mutants that survived the whole suite in the validator (#84), in extraction and normalization (#85), in corrections, explanations and the API (#86), in privacy, limits and the cost cap (#87), and in the evaluation (#88); the fix of the RN-804 wrongful-rate denominator (#89); and the tests for mutants that survived in ingestion (#90).
+- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81), the RN-405 real-base tests (#82), the RN-501 guard (#83), and the tests for mutants that survived the whole suite in the validator (#84), in extraction and normalization (#85), in corrections, explanations and the API (#86), in privacy, limits and the cost cap (#87), and in the evaluation (#88); the fix of the RN-804 wrongful-rate denominator (#89); the tests for mutants that survived in ingestion (#90); and two ingestion fixes the RN settles: LexML asked before a same-year tie is refused (#91, RN-107), and `--todos` going on after a statute whose source stops it (#92, RN-103).
 
 ## Next step
 
-1. Next, stacked on #90. Six mutant sweeps are done: #84 (validator, 15 of 53 survived), #85 (extraction, 34 of 50), #86 (corrections and API, 17 of 28), #87 (privacy, limits and cost cap, 25 of 36), #88 (evaluation, 33 of 51) and #90 (ingestion and base, 58 of 121). #89 fixed the RN-804 denominator that #88 found. Candidates: ingestion fixes that #90's review found where the RN seems to settle the behaviour (check the RN text first; each its own PR with a test that fails first, and the rebuilt base must stay identical byte for byte): `--todos` stops at the first statute with divergent metadata or an invalid cache, though RN-103 interrupts only that statute; `_latest` refuses a same-year tie before asking LexML (RN-107); an article and caput with different status are listed only when the article is not in force (RN-106). Or the frontend sweep.
+1. Next, stacked on #92. Six mutant sweeps are done: #84 (validator, 15 of 53 survived), #85 (extraction, 34 of 50), #86 (corrections and API, 17 of 28), #87 (privacy, limits and cost cap, 25 of 36), #88 (evaluation, 33 of 51) and #90 (ingestion and base, 58 of 121). Fixes the RN settled: #89 (RN-804 denominator), #91 (RN-107) and #92 (RN-103). Candidates: the frontend sweep (`frontend/src`, with `npm test`), or the article-caput listing in both directions (RN-106, see #90), checked against the RN text first.
 
 ## Open PRs and merge order
 
 #79 merged on 2026-12-31.
 
-1. #80 (stack 2 of 12): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
-2. #81 (stack 3 of 12): RN-404 tests on the real base. Base: #80's branch.
-3. #82 (stack 4 of 12): RN-405 tests on the real base. Base: #81's branch.
-4. #83 (stack 5 of 12): RN-501 guard. Base: #82's branch.
-5. #84 (stack 6 of 12): tests for the RN-402 mutants that survived the suite. Base: #83's branch.
-6. #85 (stack 7 of 12): the same for extraction and normalization. Base: #84's branch.
-7. #86 (stack 8 of 12): the same for corrections, explanations and the API. Base: #85's branch.
-8. #87 (stack 9 of 12): the same for privacy, limits and the cost cap. Base: #86's branch.
-9. #88 (stack 10 of 12): the same for the evaluation. Base: #87's branch.
-10. #89 (stack 11 of 12): the RN-804 wrongful-rate denominator counts every CORRIGIDA. Base: #88's branch.
-11. #90 (stack 12 of 12): tests for the ingestion and base mutants that survived the suite. Base: #89's branch.
+1. #80 (stack 2 of 14): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
+2. #81 (stack 3 of 14): RN-404 tests on the real base. Base: #80's branch.
+3. #82 (stack 4 of 14): RN-405 tests on the real base. Base: #81's branch.
+4. #83 (stack 5 of 14): RN-501 guard. Base: #82's branch.
+5. #84 (stack 6 of 14): tests for the RN-402 mutants that survived the suite. Base: #83's branch.
+6. #85 (stack 7 of 14): the same for extraction and normalization. Base: #84's branch.
+7. #86 (stack 8 of 14): the same for corrections, explanations and the API. Base: #85's branch.
+8. #87 (stack 9 of 14): the same for privacy, limits and the cost cap. Base: #86's branch.
+9. #88 (stack 10 of 14): the same for the evaluation. Base: #87's branch.
+10. #89 (stack 11 of 14): the RN-804 wrongful-rate denominator counts every CORRIGIDA. Base: #88's branch.
+11. #90 (stack 12 of 14): tests for the ingestion and base mutants that survived the suite. Base: #89's branch.
+12. #91 (stack 13 of 14): RN-107, LexML asked before a same-year tie is refused. Base: #90's branch.
+13. #92 (stack 14 of 14): RN-103, `--todos` goes on after a statute whose source stops it. Base: #91's branch.
 
 After each merge, the next PR's base goes to `main` at once.
 
@@ -90,3 +92,8 @@ After each merge, the next PR's base goes to `main` at once.
   - the two-digit year pivot (30) differs from RN-205 (current year mod 100) for 27 to 30;
   - an impossible date also drops the year, so LexML is not asked;
   - the restoration of the CLT art. 532 compares only the year, though the table records the DL 8.987-A dates.
+- Raised by #91 and #92 (ingestion fixes):
+  - two different amending norms with the same full date: the code takes the first annotation (RN-107 does not say which is "a mais recente"); with a date still missing after LexML, the adapter refuses, and what the fields would hold is not written;
+  - whether the repeal path (`revogado_por`, RN-106) should also ask LexML before refusing a same-year tie;
+  - whether a network failure or a corrupt source file in one statute should also stop only that statute under `--todos`;
+  - whether a statute stopped under `--todos` should be recorded in `relatorio_ingestao.json`, which today keeps that statute's previous clean report (a contract change).
