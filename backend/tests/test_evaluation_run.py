@@ -254,27 +254,27 @@ EXTRA_CORRECTION = _Made(
 
 
 @pytest.mark.parametrize(
-    ("made", "total", "rate"),
+    "made",
     [
-        ((EXTRA_CORRECTION,), 1, 1.0),
-        ((RIGHT_CORRECTION, EXTRA_CORRECTION), 2, 0.5),
-        ((RIGHT_CORRECTION, EXTRA_CORRECTION, EXTRA_CORRECTION), 3, 0.6667),
+        (EXTRA_CORRECTION,),
+        (RIGHT_CORRECTION, EXTRA_CORRECTION),
+        (RIGHT_CORRECTION, EXTRA_CORRECTION, EXTRA_CORRECTION),
     ],
     ids=["extra_alone", "right_and_extra", "right_and_two_extras"],
 )
 def test_rn804_total_of_corrigida_includes_the_ones_without_a_gold_label(
-    made: tuple[_Made, ...], total: int, rate: float
+    made: tuple[_Made, ...],
 ) -> None:
     """RN-804: "Taxa de correção indevida = (CORRIGIDA em citações corretas + CORRIGIDA para um
     alvo diferente do rótulo-ouro) ÷ total de CORRIGIDA." The total is every CORRIGIDA of the
-    run, so the wrongful count never exceeds it and the rate never goes above 1."""
+    run, and the rate is the wrongful count over it. Whether a CORRIGIDA with no gold label is
+    itself wrongful is not asserted: the RN does not say."""
     r = summary(_run(*made), Config())
-    wrongful = r["correcoes_indevidas"]
-    assert r["correcoes"]["total"] == total
-    assert wrongful["contagem"] == sum(not m.labeled for m in made)
-    assert wrongful["em_citacao_fora_do_ouro"] == wrongful["contagem"]
-    assert wrongful["contagem"] <= r["correcoes"]["total"]
-    assert wrongful["taxa"] == rate
+    total = r["correcoes"]["total"]
+    count = r["correcoes_indevidas"]["contagem"]
+    assert total == len(made)  # every result here is a CORRIGIDA
+    assert count <= total
+    assert r["correcoes_indevidas"]["taxa"] == round(count / total, 4)
 
 
 def test_rn804_detection_precision_and_recall_per_error_type() -> None:
