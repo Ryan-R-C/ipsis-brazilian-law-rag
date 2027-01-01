@@ -7,7 +7,9 @@ import pytest
 from ipsis.base.files import read_statutes
 from ipsis.base.rn_statutes import RN_STATUTES
 from ipsis.citations.normalization import NormalizedCitation, WrittenNorm, normalize_citation
+from ipsis.citations.writing import write_id
 from ipsis.domain import Citation, CitationType, ExtractionMethod, StatuteType
+from ipsis.validator.index import BaseIndex
 
 from .conftest import BASE_DIR
 
@@ -126,3 +128,40 @@ def test_rn305_impossible_hierarchy(provision: str, written: str, alternative: s
 def test_rn207_generic_has_no_provision() -> None:
     n = norm("CC", None)
     assert (n.statute_id, n.path, n.provision_id) == ("CC", None, None)
+
+
+# --- Surviving mutants of RN-2xx/RN-3xx ---
+
+
+def test_rn301_lc_is_a_complementary_law() -> None:
+    """RN-301: "tipo + número + ano". "LC" is the form RN-302 itself uses ("LC 95/1998")."""
+    n = norm("LC 95/1998")
+    assert (n.norm, n.unknown_alias) == (
+        WrittenNorm(StatuteType.COMPLEMENTARY_LAW, 95, 1998),
+        False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("provision_id", "written"),
+    [
+        ("CC:art9", "art. 9º do CC"),
+        ("CC:art10", "art. 10 do CC"),
+        ("CF:art37.par9", "§ 9º do art. 37 da CF"),
+        ("CF:art37.par10", "§ 10 do art. 37 da CF"),
+    ],
+)
+def test_rn302_written_numbers_are_ordinal_up_to_the_ninth(
+    base_index: BaseIndex, provision_id: str, written: str
+) -> None:
+    """RN-302: "numeração ordinal até o nono e cardinal a partir do décimo", in the text a
+    correction writes."""
+    assert provision_id in base_index.provisions
+    assert write_id(provision_id) == written
+
+
+def test_rn304_invalid_roman_in_a_paragraph() -> None:
+    """RN-304: "Um romano inválido torna a normalização impossível e a citação recebe T2", also
+    where the numeral is written after "§" (RN-305)."""
+    n = norm("CF", "§ IIII do art. 5º")
+    assert (n.invalid_roman, n.path, n.alternative_path) == (True, None, None)

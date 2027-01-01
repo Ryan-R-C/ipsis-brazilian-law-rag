@@ -8,21 +8,22 @@ Updated on 2027-01-01.
 
 - The implementation order of `CLAUDE.md` is finished. The current track, from the owner's plan, is harder tests of citations and validation paths that need no owner decision and do not change the evaluation.
 - Done on this track and merged: #60/#62, #67, #70 (#68, #69), #71, #75 (#72 to #74), #77 (RN-403), #78 (RN-506) and #79 (working rules and this file).
-- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81), the RN-405 real-base tests (#82), the RN-501 guard (#83) and the tests for mutants that survived the whole suite (#84).
+- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81), the RN-405 real-base tests (#82), the RN-501 guard (#83), and the tests for mutants that survived the whole suite in the validator (#84) and in extraction and normalization (#85).
 
 ## Next step
 
-1. The next test gap, checked first against the tests on `main`, stacked on #84. The RN-402 mutant sweep is done (#84: 53 mutants, 15 survived). A sweep of the same kind over extraction and normalization (RN-2xx, RN-3xx) is the natural next one.
+1. The next test gap, checked first against the tests on `main`, stacked on #85. The mutant sweeps are done for the validator (#84: 53 mutants, 15 survived) and for extraction and normalization (#85: 50 mutants, 34 survived, none caught by the evaluation). Candidates: the same sweep over the API serialization and limits (RN-6xx, RN-704), or over `validator/corrections.py` (RN-505, RN-506).
 
 ## Open PRs and merge order
 
 #79 merged on 2026-12-31.
 
-1. #80 (stack 2 of 6): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
-2. #81 (stack 3 of 6): RN-404 tests on the real base. Base: #80's branch.
-3. #82 (stack 4 of 6): RN-405 tests on the real base. Base: #81's branch.
-4. #83 (stack 5 of 6): RN-501 guard. Base: #82's branch.
-5. #84 (stack 6 of 6): tests for the RN-402 mutants that survived the suite. Base: #83's branch.
+1. #80 (stack 2 of 7): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
+2. #81 (stack 3 of 7): RN-404 tests on the real base. Base: #80's branch.
+3. #82 (stack 4 of 7): RN-405 tests on the real base. Base: #81's branch.
+4. #83 (stack 5 of 7): RN-501 guard. Base: #82's branch.
+5. #84 (stack 6 of 7): tests for the RN-402 mutants that survived the suite. Base: #83's branch.
+6. #85 (stack 7 of 7): the same for extraction and normalization. Base: #84's branch.
 
 After each merge, the next PR's base goes to `main` at once.
 
@@ -45,3 +46,15 @@ After each merge, the next PR's base goes to `main` at once.
 - Raised by #82 (RN-405, not settled by the RN or in conflict with the code): whether `MAX_CANDIDATOS` also cuts the candidates that RN-406, RN-402 1e, the amendment-block lock and the two readings require (today it does: a tie of 13 shows 3); steps 1b, 2 and 4 show no candidates; the similarity band scores only a preselection of 20, so it can miss the highest similarity, even in the cited statute; similarity over every statute, repealed ones included, and over own text, not full text; whether a quote too short for 3b and 5b enters that band; the neighbors' order, and the article left out of the neighbors of a missing provision inside it; the search and the neighbors do not drop provisions out of force.
 - Raised by #83 (RN-501 guard): A1, whether "vigente" covers provisions of repealed statutes (stored as VIGENTE) and whether a match there ties with one in force (3c suggests not); A2, whether ancestors count for "vigente"; A3, whether the `original` of T3, T4 and T7 is the whole span; A4, whose `alterado_por` counts in 5c; A5, matching by character or by word; A6, what "nenhum outro dispositivo bate" covers in 5c; "§ I" with a sole paragraph; step 4 on the provision's own status or its line; the `_step_3a` docstring does not cite the two-readings rule.
 - Raised by #84 (RN-402 mutant sweep): whose `revogado_por` the step 4 explanation gives when the repeal comes from an ancestor; a quote that normalizes to nothing gives CONFERIDA, as if there were no quote; whether an amendment exactly `DIAS_ALTERACAO_RECENTE` days before the base date counts, or one after it; which occurrence `dispositivo_trecho_id` points to when there are several in 5a; which provision 5c reports when the quote is in a descendant.
+- Raised by #85 (extraction and normalization sweep), the first one a risk of wrongful correction already on `main`:
+  - with two quotes after a citation, the first one is taken. When the first matches another provision and the second the cited one, the result is a T3 CORRIGIDA towards the first (RN-206 does not cover several quotes);
+  - "Código Civil anterior/revogado" (the code treats them like "antigo"), and old years outside the RN-110 table;
+  - forms outside the RN-202 table: "inc.", "al.", "par.", "5o", "Del";
+  - "inciso II dos arts. 1º e 3º" applied to each article;
+  - a hint only inside quotes;
+  - anaphora ("desta Constituição", "CF, art. 5º desta Lei");
+  - "Cf." with a capital read as the CF;
+  - a range with a suffixed end;
+  - a statute name as an RN-201 hint;
+  - a quote ending in "?" or "!" followed by lowercase;
+  - Unicode line separators in RN-204.

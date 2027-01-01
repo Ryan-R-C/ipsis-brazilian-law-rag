@@ -3,14 +3,17 @@
 The texts use only the form of the citations (RN-202 table) and neutral sentences; no law text.
 """
 
+import re
 from collections.abc import Sequence
 from datetime import date
 
 import pytest
 
+from ipsis.base.aliases import statute_expressions
 from ipsis.citations.extraction import LLMCitation, extract_by_rule, extract_citations
 from ipsis.citations.normalization import normalize_citation
 from ipsis.domain import Citation, CitationType, ExtractionMethod
+from ipsis.validator.index import BaseIndex
 
 TODAY = date(2026, 12, 1)
 
@@ -672,3 +675,210 @@ def test_rn208_llm_provision_outside_the_span_ignores_the_sentence(
     )
     assert r.llm_failures == 1
     assert all(c.extraction_method is ExtractionMethod.RULE for c in r.citations)
+
+
+# --- Surviving mutants of RN-2xx/RN-3xx ---
+
+
+def assert_in_base(index: BaseIndex, *provision_ids: str) -> None:
+    missing = [i for i in provision_ids if i not in index.provisions]
+    assert not missing, missing
+
+
+class PerSentenceExtractor(FakeExtractor):
+    """A fake whose response depends on the sentence it receives."""
+
+    def __init__(self, responses: dict[str, list[LLMCitation]], fail_on: str | None = None) -> None:
+        super().__init__(response=[])
+        self.responses = responses
+        self.fail_on = fail_on
+
+    def extract(self, span: str) -> Sequence[LLMCitation]:
+        self.spans.append(span)
+        if span == self.fail_on:
+            raise RuntimeError("provider failure")
+        return self.responses.get(span, [])
+
+
+@pytest.mark.parametrize("hint", ["art", "artigo", "§", "inciso", "alínea", "lei", "decreto"])
+def test_rn201_each_hint_word_sends_the_sentence_to_the_llm(hint: str) -> None:
+    """RN-201: "O LLM só entra nos trechos que têm indício de citação (palavras como "art", "§",
+    "inciso", "alínea", "lei", "decreto" ou um nome de diploma) e que as regras não
+    reconheceram"."""
+    llm = FakeExtractor(response=[])
+    sentence = f"Veja o {hint} citado."
+    extract_citations(sentence, llm_extractor=llm)
+    assert llm.spans == [sentence]
+
+
+def test_rn201_llm_does_not_repeat_a_citation_the_rules_recognized() -> None:
+    """RN-201: the LLM only enters on what "as regras não reconheceram"."""
+    sentence = "O art. 186 do CC vale, e o artigo quinto da CF também."
+    llm = FakeExtractor(response=[LLMCitation("art. 186 do CC", "CC", "art. 186", None)])
+    r = extract_citations(sentence, llm_extractor=llm)
+    assert llm.spans == [sentence]
+    assert r.llm_failures == 0, "precondition: the LLM item was rejected, not dropped as a repeat"
+    assert [c.extraction_method for c in r.citations if c.span == "art. 186 do CC"] == [
+        ExtractionMethod.RULE
+    ]
+
+
+@pytest.mark.parametrize(("separator", "statute"), [(" ", "CC"), ("\n", None)])
+def test_rn204_llm_citation_inherits_only_within_its_paragraph(
+    separator: str, statute: str | None
+) -> None:
+    """RN-204: "Um dispositivo sem diploma explícito herda o último diploma citado no mesmo
+    parágrafo", also for a citation from the LLM."""
+    sentence = "Veja o artigo quinto."
+    llm = FakeExtractor(response=[LLMCitation("artigo quinto", None, "art. 5º", None)])
+    r = extract_citations(f"O art. 186 do CC vale.{separator}{sentence}", llm_extractor=llm)
+    assert llm.spans == [sentence]
+    (c,) = [c for c in r.citations if c.extraction_method is ExtractionMethod.LLM]
+    assert c.written_statute == statute
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r\n", "\r"])
+def test_rn204_lf_crlf_and_cr_end_the_paragraph(line_break: str) -> None:
+    """RN-204: inheritance is "no mesmo parágrafo"; a paragraph is the text between line
+    breaks (user decision at stage 4, in `citations/text.py`), whatever the line-break
+    convention."""
+    assert ids(f"O art. 186 do CC vale.{line_break}O art. 187 também.") == ["CC:art186", None]
+
+
+def test_rn204_statute_outside_the_dictionary_after_das_is_not_inherited_over(
+    base_index: BaseIndex,
+) -> None:
+    """RN-204 / RN-301: a provision with an explicit statute does not inherit, and a name
+    outside the dictionary is not resolved, also after the plural preposition. Otherwise the
+    article of another statute would be checked as the CF's, where the number exists."""
+    assert_in_base(base_index, "CF:art10")
+    text = "Segundo a CF, o art. 10 das Disposições Constitucionais Transitórias vale."
+    (c,) = [c for c in extract_by_rule(text) if c.type is CitationType.SPECIFIC]
+    n = normalize_citation(c, today=TODAY)
+    assert (n.statute_id, n.unknown_alias) == (None, True)
+
+
+@pytest.mark.parametrize("statute", ["CF/1967", "CC/2003", "CPC de 2016"])
+def test_rn301_year_outside_the_dictionary_is_not_resolved_nor_inherited_as_the_alias(
+    base_index: BaseIndex, statute: str
+) -> None:
+    """RN-301: "Um apelido que não está no dicionário não é resolvido". An alias followed by a
+    year the RN-110 table lacks is not the alias, also when a later provision inherits it. The
+    RN-110 rule "com ano antigo [...] para o revogado" is only for "Código Civil" and "CPC", and
+    the years used for those are later than the codes themselves."""
+    assert_in_base(base_index, "CF:art5", "CC:art5", "CPC:art5")
+    cits = extract_by_rule(f"O texto de {statute} é outro. O art. 5º também.")
+    (c,) = [c for c in cits if c.type is CitationType.SPECIFIC]
+    assert c.written_statute == statute
+    n = normalize_citation(c, today=TODAY)
+    assert (n.statute_id, n.unknown_alias) == (None, True)
+
+
+# The RN-110 names of several words, as written and, for those without an acronym, in lowercase.
+SPACED_NAMES = [
+    (written.replace(" ", "  "), statute_id)
+    for statute_id in ("CF", "CC", "CPC", "CPP", "CLT", "CDC", "CTN", "ECA", "LGPD")
+    for name in statute_expressions(statute_id)
+    if " " in name
+    for written in ([name] if re.search("[A-Z]{2}", name) else [name, name.lower()])
+]
+
+
+@pytest.mark.parametrize(("statute", "expected"), SPACED_NAMES)
+def test_rn110_extra_spaces_in_a_name_are_ignored_in_the_text(statute: str, expected: str) -> None:
+    """RN-110: "A comparação ignora maiúsculas, acentos e espaços extras"."""
+    (c,) = extract_by_rule(f"Veja o art. 5º do {statute}.")
+    assert normalize_citation(c, today=TODAY).statute_id == expected
+
+
+def test_rn203_list_joined_by_ou(base_index: BaseIndex) -> None:
+    """RN-203: "Listas DEVEM virar uma citação por dispositivo". A list joined by "ou" is a
+    stage 4 implementation rule (`docs/memoria/etapa-4.md`, "Regras de implementação (fora das
+    RN)")."""
+    assert_in_base(base_index, "CC:art186", "CC:art187")
+    assert ids("Veja os arts. 186 ou 187 do CC.") == ["CC:art186", "CC:art187"]
+
+
+def test_rn202_rn203_clause_before_a_list_of_articles_is_not_dropped(
+    base_index: BaseIndex,
+) -> None:
+    """RN-202 ("nível inferior antes do artigo") with RN-203: the clause written before a list
+    of articles is not dropped, so no whole article is cited in its place. Whether the clause
+    applies to each article of the list is not written in the RN, and is not asserted here."""
+    assert_in_base(base_index, "CF:art1", "CF:art3")
+    found = ids("Veja o inciso II dos arts. 1º e 3º da CF.")
+    assert found
+    assert not {"CF:art1", "CF:art3"} & set(found)
+
+
+def test_rn202_lowercase_letter_after_a_clause_is_a_subclause_not_a_roman_numeral(
+    base_index: BaseIndex,
+) -> None:
+    """RN-303: a subclause is a letter (``ali{letra}``). "c" is also a Roman numeral; a subclause
+    without the word "alínea" after a clause, and a Roman clause only in capitals, are stage 4
+    implementation rules (`docs/memoria/etapa-4.md`, "Regras de implementação (fora das RN)")."""
+    assert_in_base(base_index, "CP:art7.inc1.alic")
+    assert ids("Veja o art. 7º, I, c, do CP.") == ["CP:art7.inc1.alic"]
+
+
+@pytest.mark.parametrize("mark", ["!", "?"])
+def test_rn206_exclamation_and_question_marks_end_the_sentence(mark: str) -> None:
+    """RN-206: the quoted text must be "na mesma frase da citação". A sentence ends at ".", "!"
+    or "?" followed by a space, a stage 4 implementation rule (`docs/memoria/etapa-4.md`,
+    "Regras de implementação (fora das RN)")."""
+    c = single(f"Veja o art. 186 do CC{mark} Ele diz “frase qualquer”.")
+    assert c.quoted_text is None
+
+
+@pytest.mark.parametrize("mark", ["!", "?"])
+def test_rn206_quotes_that_end_their_sentence_do_not_go_to_the_next_one(mark: str) -> None:
+    """RN-206: "na mesma frase da citação". Punctuation inside quotes does not split a
+    sentence, but a quote that ends in ".", "!" or "?", followed here by a new sentence with a
+    capital, ends its own: the citation after it is in another sentence (`_assign_quotes`)."""
+    c = single(f"Ele diz: “frase qualquer{mark}” O art. 186 do CC trata disso.")
+    assert c.quoted_text is None
+
+
+def test_rn206_llm_quoted_text_of_another_sentence_is_rejected() -> None:
+    """RN-206: "na mesma frase da citação"; RN-208: an invalid response ignores the sentence."""
+    sentence = "O artigo quinto da CF vale."
+    llm = FakeExtractor(
+        response=[LLMCitation("artigo quinto da CF", "CF", "art. 5º", "frase qualquer")]
+    )
+    r = extract_citations(f"Ele diz “frase qualquer”. {sentence}", llm_extractor=llm)
+    assert llm.spans == [sentence]
+    assert r.llm_failures == 1
+    assert all(c.extraction_method is ExtractionMethod.RULE for c in r.citations)
+
+
+def test_rn208_llm_span_of_another_sentence_is_rejected() -> None:
+    """RN-208: a response that is not about the sentence the LLM received is invalid."""
+    first, second = "O artigo quinto da CF vale.", "Veja a lei citada."
+    llm = PerSentenceExtractor(
+        {second: [LLMCitation("artigo quinto da CF", "CF", "art. 5º", None)]}
+    )
+    r = extract_citations(f"{first} {second}", llm_extractor=llm)
+    assert llm.spans == [first, second]
+    assert r.llm_failures == 1
+    assert all(c.extraction_method is ExtractionMethod.RULE for c in r.citations)
+
+
+def test_rn208_llm_citation_without_statute_nor_provision_is_rejected() -> None:
+    """RN-208: an invalid format ignores the sentence; an item that names neither a statute nor
+    a provision is not a citation."""
+    llm = FakeExtractor(response=[LLMCitation("lei citada", None, None, None)])
+    r = extract_citations("Veja a lei citada.", llm_extractor=llm)
+    assert (r.citations, r.llm_failures) == ((), 1)
+
+
+def test_rn208_a_failure_ignores_only_its_own_sentence() -> None:
+    """RN-208: "Se o LLM falhar ou devolver formato inválido, o trecho é ignorado"; the next
+    sentences still go to the LLM."""
+    first, second = "Veja a lei citada.", "O artigo quinto da CF vale."
+    llm = PerSentenceExtractor(
+        {second: [LLMCitation("artigo quinto da CF", "CF", "art. 5º", None)]}, fail_on=first
+    )
+    r = extract_citations(f"{first} {second}", llm_extractor=llm)
+    assert llm.spans == [first, second]
+    assert r.llm_failures == 1
+    assert [c.span for c in r.citations] == ["artigo quinto da CF"]
