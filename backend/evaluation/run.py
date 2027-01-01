@@ -145,6 +145,7 @@ def summary(k: Counts, config: Config) -> dict[str, Any]:
     """The run's deterministic metrics (RN-804), without latency. The keys are those of
     `resumo.json`, compared in CI."""
     wrongful = k.wrongful_in_correct + k.wrongful_wrong_target + k.extras_corrected
+    total_corrected = k.corrected + k.extras_corrected  # RN-804: "total de CORRIGIDA"
     detection = {
         t: {
             "precisao": _ratio(c["vp"], c["vp"] + c["fp"]),
@@ -163,7 +164,7 @@ def summary(k: Counts, config: Config) -> dict[str, Any]:
         "acuracia_estado": _ratio(k.right_state, k.gold_citations),
         "deteccao": detection,
         "correcoes": {
-            "total": k.corrected,
+            "total": total_corrected,
             "esperadas": k.expected_corrections,
             "corretas": k.right_corrections,
             "taxa_acerto": _ratio(k.right_corrections, k.expected_corrections),
@@ -171,7 +172,7 @@ def summary(k: Counts, config: Config) -> dict[str, Any]:
         },
         "correcoes_indevidas": {
             "contagem": wrongful,
-            "taxa": _ratio(wrongful, k.corrected) if k.corrected else 0.0,
+            "taxa": _ratio(wrongful, total_corrected) if total_corrected else 0.0,
             "em_citacao_correta": k.wrongful_in_correct,
             "alvo_diferente_do_ouro": k.wrongful_wrong_target,
             "em_citacao_fora_do_ouro": k.extras_corrected,
