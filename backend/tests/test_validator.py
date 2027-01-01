@@ -26,6 +26,7 @@ from ipsis.domain import (
     StatuteType,
     ValidationWarning,
 )
+from ipsis.validator import validation
 from ipsis.validator.explanations import LIMIT, templates
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
@@ -686,3 +687,44 @@ def test_rn402_v16_review_cases_on_the_real_base(base_index: BaseIndex) -> None:
         r = v.validate(normalize_citation(c, today=BASE))
         assert (r.state, r.errors, r.correction) == (state, errors, None), (written, text)
         assert r.candidates[: len(candidates)] == candidates, (written, text)
+
+
+# --- Surviving mutants of RN-5xx/RN-6xx ---------------------------------------------------------
+
+
+def test_rn503_exception_in_normalization_is_divergente_only_for_that_citation(
+    index: BaseIndex, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """RN-503: "Qualquer exceção (...) durante a validação de uma citação resulta em DIVERGENTE,
+    nunca em CORRIGIDA ou CONFERIDA." Normalization is part of it; the other citation of the
+    text is still validated."""
+    normalize = validation.normalize_citation
+
+    def fail_on_art2(c: Citation, **kw: object) -> NormalizedCitation:
+        if "2" in c.span:
+            raise RuntimeError("segredo do usuário")
+        return normalize(c, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(validation, "normalize_citation", fail_on_art2)
+    with caplog.at_level(logging.WARNING):
+        first, second = _validator(index).validate_text("O art. 1º do CC. O art. 2º do CC.")
+    assert first.state is C.CONFERIDA
+    assert (second.state, second.correction) == (C.DIVERGENTE, None)
+    assert "segredo" not in caplog.text  # RN-701
+
+
+def test_rn608_rn402_7_recent_amendment_supplement_keeps_the_200_limit() -> None:
+    """RN-608: "têm até 200 caracteres por citação", also after RN-402, step 7, adds the recent
+    amendment to an explanation that is already at the limit."""
+    repo = _repo()
+    recent = {"amended_by": "Lei nº 1/2000 " * 30, "last_amended_on": date(2026, 6, 1)}
+    repo.provisions = [
+        replace(d, **recent) if d.id == "CC:art2" else d  # type: ignore[arg-type]
+        for d in repo.provisions
+    ]
+    words = F_ART2.split()
+    light = " ".join(words[:3] + words[4:])  # one inner word removed: 5c
+    r = _r(BaseIndex(repo), _cit("CC", "art2", light))
+    assert r.state is C.CORRIGIDA
+    assert ValidationWarning.ALTERACAO_RECENTE in r.warnings
+    assert len(r.explanation) <= LIMIT

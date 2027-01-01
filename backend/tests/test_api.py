@@ -23,7 +23,7 @@ from ipsis.validator.explanations import ERROR_NAMES, WARNING_NAMES
 from ipsis.validator.index import BaseIndex
 from ipsis.validator.validation import Validator
 from tests.conftest import FakeLookup
-from tests.test_validator import BASE, F_ART1, F_ART2, _repo
+from tests.test_validator import BASE, F_ART1, F_ART2, F_REPEATED, _repo
 
 PROVIDER = "ProvedorDeTeste"
 SENTINEL = "frase sentinela que nao pode aparecer em log"
@@ -349,3 +349,62 @@ def test_rn703_reports_have_a_per_ip_limit(tmp_path: Path, clock: Clock) -> None
     assert client.post("/api/reportes", json=request).status_code == 204
     assert client.post("/api/reportes", json=request).status_code == 429
     assert len(ctx.reports.list_all()) == 1
+
+
+# --- Surviving mutants of RN-5xx/RN-6xx ---------------------------------------------------------
+
+
+def test_rn407_rn607_fora_da_base_is_not_counted_as_divergente(client: TestClient) -> None:
+    """RN-407: "Esse estado não conta como divergência na interface". RN-607: the top of the
+    result shows the count of citations by state."""
+    v = _verify(client, "Veja o art. 1º da Lei nº 9.999/1999.")
+    (c,) = v["citacoes"]
+    assert (c["estado"], c["rotulo"]) == ("FORA_DA_BASE", "Fora da base")
+    assert v["resumo"]["FORA_DA_BASE"] == 1 and v["resumo"]["DIVERGENTE"] == 0
+
+
+def test_rn502_rn602_t5_response_has_original_new_errors_and_warning(client: TestClient) -> None:
+    """RN-502: the correction keeps `original` and `novo`. RN-602: the user sees the errors and
+    the correction. RN-402, step 5c: with `alterado_por`, "entram também T6 e o aviso
+    REDACAO_ALTERADA"."""
+    words = F_ART2.split()
+    light = " ".join(words[:3] + words[4:])  # one inner word removed; CC:art2 has amended_by
+    text = f"O art. 2º do CC diz “{light}”."
+    v = _verify(client, text)
+    (c,) = v["citacoes"]
+    corr = c["correcao"]
+    assert (corr["original"], corr["novo"], corr["dispositivo_id"]) == (light, F_ART2, "CC:art2")
+    assert v["texto_corrigido"] == f"O art. 2º do CC diz “{F_ART2}”."
+    assert [e["codigo"] for e in c["erros"]] == ["T5", "T6"]
+    assert [w["codigo"] for w in c["avisos"]] == ["REDACAO_ALTERADA"]
+
+
+def test_rn602_error_names_are_the_ones_of_the_types_of_error_table() -> None:
+    """RN-602: "erros em linguagem simples"; section 2 of the RN names each code."""
+    assert ERROR_NAMES == {
+        "T1": "Diploma inexistente",
+        "T2": "Dispositivo inexistente",
+        "T3": "Número trocado",
+        "T4": "Diploma trocado",
+        "T5": "Texto citado divergente",
+        "T6": "Revogado ou alterado",
+        "T7": "Hierarquia errada",
+        "T8": "Afirmação sem suporte",
+        "T9": "Referência ambígua",
+    }
+
+
+def test_rn406_rn602_response_shows_every_provision_that_matches(client: TestClient) -> None:
+    """RN-406: "Se dois ou mais atenderem, o resultado é DIVERGENTE, com esses dispositivos como
+    candidatos." RN-602: the user sees the candidates. F_REPEATED is in CC:art3 and CC:art5."""
+    v = _verify(client, f"Veja o art. 99 do CC, “{F_REPEATED}”.")
+    (c,) = v["citacoes"]
+    assert c["estado"] == "DIVERGENTE"
+    assert [x["id"] for x in c["candidatos"]][:2] == ["CC:art3", "CC:art5"]
+
+
+def test_rn602_official_text_keeps_the_order_of_the_source(client: TestClient) -> None:
+    """RN-602: the official text of the provision; RN-105 keeps each child's order."""
+    v = _verify(client, "Veja o art. 1º do CC.")
+    lines = v["citacoes"][0]["dispositivo"]["linhas"]
+    assert [x["id"] for x in lines] == ["CC:art1", "CC:art1.inc1", "CC:art1.inc2"]

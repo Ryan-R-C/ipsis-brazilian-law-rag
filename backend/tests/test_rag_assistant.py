@@ -192,3 +192,29 @@ def test_rn504_regeneration_failure_keeps_the_first(index: BaseIndex) -> None:
     events = _events(a)
     final = events[-1]
     assert isinstance(final, Final) and final.version == 1 and final.result.text == WRONG
+
+
+# --- Surviving mutants of RN-5xx/RN-6xx ---------------------------------------------------------
+
+OUT_OF_BASE = "art. 1º da Lei nº 9.999/1999"
+
+
+def test_rn407_rn504_fora_da_base_does_not_regenerate(index: BaseIndex) -> None:
+    """RN-504: regenerates with "ao menos uma citação DIVERGENTE"; RN-407: FORA_DA_BASE "não
+    conta como divergência"."""
+    model = FakeModel([f"Segundo o {OUT_OF_BASE}, vale a regra.", RIGHT])
+    events = _events(_assistant(index, model))
+    (r,) = [e for e in events if isinstance(e, Result)]
+    assert [x.state for x in r.checked.results] == [C.FORA_DA_BASE]
+    assert len(model.calls) == 1 and not any(isinstance(e, Regenerating) for e in events)
+
+
+def test_rn407_rn504_feedback_lists_only_the_divergentes(index: BaseIndex) -> None:
+    """RN-504: "O LLM recebe a lista de citações divergentes"; RN-407: FORA_DA_BASE is not
+    one."""
+    model = FakeModel([f"{WRONG} Veja o {OUT_OF_BASE}.", RIGHT])
+    events = _events(_assistant(index, model))
+    first = next(e for e in events if isinstance(e, Result))
+    assert [x.state for x in first.checked.results] == [C.DIVERGENTE, C.FORA_DA_BASE]
+    _, (_, returned) = model.calls[1][1][1:]
+    assert "art. 99 do CC" in returned and "9.999" not in returned
