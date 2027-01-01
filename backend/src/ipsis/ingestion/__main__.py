@@ -31,8 +31,8 @@ CACHE_DIR = ROOT / "dados" / "cache"
 PLANALTO_SOURCES_DIR = ROOT / "dados" / "fontes" / "planalto"
 LEXML_DATES = ROOT / "dados" / "fontes" / "lexml" / "datas_normas.json"
 
-# Failures that concern one statute's source (RN-103, RN-104). Anything else is a programming
-# error and stops the command.
+# Failures that concern one statute's source (RN-103, RN-104). Anything else stops the command:
+# a programming error, and also a network failure or a corrupt source file.
 STATUTE_STOPS = (DivergentMetadata, InvalidCache, InvalidLocalSource, UnofficialSource)
 
 
