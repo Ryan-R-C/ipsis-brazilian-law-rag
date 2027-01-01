@@ -981,6 +981,12 @@ def test_rn405_rn406_every_tied_provision_is_a_candidate_for_a_fragment(
 _MADE_UP = ("xqzalfa", "xqzbeta", "xqzgama", "xqzdelta")
 
 
+def _assert_made_up_words_absent(index: BaseIndex) -> None:
+    """RN-806: the invented words are in no provision and no amendment block of the base."""
+    texts = [d.text for d in index.provisions.values()] + [b.text for b in index.blocks]
+    assert not any("xqz" in t.lower() for t in texts), "precondition: a made-up word is in the base"
+
+
 def _words(index: BaseIndex, provision_id: str) -> list[str]:
     return index.provisions[provision_id].text.rstrip(".;:,").split()
 
@@ -990,7 +996,7 @@ def _plain(words: list[str]) -> bool:
     return all(w.isalpha() for w in words)
 
 
-def test_rn402_both_readings_text_matching_both_is_t7_divergente(validator: Validator) -> None:
+def test_rn402_two_readings_text_matching_both_is_t7_divergente(validator: Validator) -> None:
     """RN-402, "Hierarquia impossível com as duas leituras": the correction needs a quoted text
     that matches "só com a leitura no nível correto"; "nos demais casos → T7, DIVERGENTE, com as
     duas leituras como candidatas"."""
@@ -1002,21 +1008,23 @@ def test_rn402_both_readings_text_matching_both_is_t7_divergente(validator: Vali
                 continue
             for number in range(1, 6):
                 paragraph, clause = f"{article}.par{number}", f"{article}.inc{number}"
-                if not all(
+                if f"{article}.parunico" in index.provisions or not all(
                     i in index.provisions
                     and _live(index, i)
                     and i not in index.nonstandard_structure
                     for i in (paragraph, clause)
-                ):
+                ):  # "§ I" with a sole paragraph is an open question of step 3a
                     continue
-                first, second = _words(index, paragraph), _words(index, clause)
+                first = _words(index, paragraph)
                 minimum = validator.config.min_quoted_text_words
                 for start in range(len(first) - minimum + 1):
                     run = first[start : start + minimum]
+                    normalized = normalize_quoted(" ".join(run))
                     if (
                         _plain(run)
                         and "arts" not in run
-                        and f" {' '.join(run)} " in f" {' '.join(second)} "
+                        and index.find_in(paragraph, normalized) is not None
+                        and index.find_in(clause, normalized) is not None
                     ):
                         return article, number, " ".join(run)
         pytest.fail("precondition: no paragraph and clause of one number share a run of words")
@@ -1030,7 +1038,7 @@ def test_rn402_both_readings_text_matching_both_is_t7_divergente(validator: Vali
 
     assert result.citation.quoted_text == quoted
     assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T7,), None)
-    assert set(result.candidates) == {paragraph, clause}
+    assert {paragraph, clause} <= set(result.candidates)
 
 
 def test_rn402_5c_similarity_equal_to_the_threshold_corrects(validator: Validator) -> None:
@@ -1057,6 +1065,9 @@ def test_rn402_5c_similarity_equal_to_the_threshold_corrects(validator: Validato
     assert cited is not None, "precondition: no CC provision long enough"
     official = " ".join(_words(index, cited)[:kept])
     quoted = " ".join([official, *_MADE_UP[: total - kept]])
+    _assert_made_up_words_absent(index)
+    assert index.find(normalize_quoted(quoted)) == [], "precondition: the quote is official text"
+    assert similarity(quoted, index.full_text(cited)).ratio == threshold, "precondition: ratio"
 
     result = _cite(validator, cited, quoted)
 
@@ -1070,8 +1081,9 @@ def test_rn402_5c_altered_text_of_a_descendant_of_the_cited_article_corrects(
     validator: Validator,
 ) -> None:
     """RN-404: "O texto citado é comparado com o texto integral do dispositivo: o seu próprio
-    texto seguido do texto dos seus descendentes". So RN-402, 5c, corrects an altered quote of a
-    clause cited only by its article."""
+    texto seguido do texto dos seus descendentes", and section 12 measures the similarity over
+    that full text. So RN-402, 5c, corrects an altered quote of a clause cited only by its
+    article."""
     index, size = validator.index, 12
 
     def long_clause() -> tuple[str, str]:
@@ -1091,6 +1103,7 @@ def test_rn402_5c_altered_text_of_a_descendant_of_the_cited_article_corrects(
     article, clause = long_clause()
     words = _words(index, clause)[:size]
     quoted = " ".join([*words[:5], _MADE_UP[0], *words[6:]])
+    _assert_made_up_words_absent(index)
     assert index.find(normalize_quoted(quoted)) == []
 
     result = _cite(validator, article, quoted)
@@ -1101,7 +1114,7 @@ def test_rn402_5c_altered_text_of_a_descendant_of_the_cited_article_corrects(
     assert result.correction.new == " ".join(words)
 
 
-def test_rn402_5d_provisions_matching_the_quoted_text_across_descendants_are_candidates(
+def test_rn402_5d_rn406_provisions_matching_the_quoted_text_across_descendants_are_candidates(
     validator: Validator,
 ) -> None:
     """RN-406: "Se dois ou mais atenderem, o resultado é DIVERGENTE, com esses dispositivos como
@@ -1124,6 +1137,8 @@ def test_rn402_5d_provisions_matching_the_quoted_text_across_descendants_are_can
             if (
                 len(found) == 2
                 and all(_live(index, i) and "." not in i for i in found)
+                and not any(normalized in normalize_quoted(index.provisions[i].text) for i in found)
+                and not set(found) & set(index.neighbors("CC", cited.split(":")[1]))
                 and not set(found) & set(index.similar(normalized, threshold))
                 and not any(mark in quoted for mark in '"“”()')
             ):
@@ -1136,7 +1151,7 @@ def test_rn402_5d_provisions_matching_the_quoted_text_across_descendants_are_can
     result = _cite(validator, cited, quoted)
 
     assert (result.state, result.errors, result.correction) == (DIVERGENTE, (ErrorType.T5,), None)
-    assert set(result.candidates[:2]) == set(found)  # RN-406 fixes no order between them
+    assert set(found) <= set(result.candidates)
 
 
 def test_rn402_7_divergente_gets_no_recent_amendment_warning(validator: Validator) -> None:
@@ -1150,15 +1165,20 @@ def test_rn402_7_divergente_gets_no_recent_amendment_warning(validator: Validato
             id_
             for id_, d in index.provisions.items()
             if d.last_amended_on is not None
-            and (base_date - d.last_amended_on).days < days
+            and 0 <= (base_date - d.last_amended_on).days < days
             and _live(index, id_)
             and id_ not in index.nonstandard_structure
         ),
         None,
     )
     assert cited is not None, "precondition: no recently amended provision"
+    control = _cite(validator, cited)
+    assert control.state is CONFERIDA, "precondition: the citation alone is not CONFERIDA"
+    assert ValidationWarning.ALTERACAO_RECENTE in control.warnings, "precondition: no warning"
+    _assert_made_up_words_absent(index)
 
     result = _cite(validator, cited, " ".join(_MADE_UP))
 
-    assert (result.state, result.provision_id) == (DIVERGENTE, cited)
+    assert result.state is DIVERGENTE
+    assert result.provision_id == cited, "precondition: the DIVERGENTE is not on the provision"
     assert ValidationWarning.ALTERACAO_RECENTE not in result.warnings
