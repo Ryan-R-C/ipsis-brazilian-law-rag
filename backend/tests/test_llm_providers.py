@@ -188,11 +188,12 @@ def test_create_client_picks_the_provider_class() -> None:
 @pytest.mark.parametrize(
     ("provider_id", "key_env"), [("openai", "OPENAI_API_KEY"), ("kimi", "MOONSHOT_API_KEY")]
 )
-def test_rn702_each_provider_gets_only_its_own_key(
+def test_each_provider_gets_only_its_own_key(
     provider_id: str, key_env: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """RN-702: the text goes to the named provider; CLAUDE.md: "the provider key:
-    ANTHROPIC_API_KEY, OPENAI_API_KEY or MOONSHOT_API_KEY". Dummy keys and a fake SDK."""
+    """CLAUDE.md: "the provider key: ANTHROPIC_API_KEY, OPENAI_API_KEY or MOONSHOT_API_KEY", and
+    secrets are the provider's own. With the wrong variable, one provider's key would be sent
+    to another. Dummy keys and a fake SDK."""
     monkeypatch.setenv("OPENAI_API_KEY", "dummy-OPENAI_API_KEY")
     monkeypatch.setenv("MOONSHOT_API_KEY", "dummy-MOONSHOT_API_KEY")
     built: list[dict[str, Any]] = []

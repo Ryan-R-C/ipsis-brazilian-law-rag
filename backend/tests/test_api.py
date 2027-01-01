@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 from ipsis.api import texts
 from ipsis.api.limits import PerIPLimit
-from ipsis.api.main import ApiContext, create_app
+from ipsis.api.main import BODY_SLACK_BYTES, ApiContext, create_app
 from ipsis.api.middleware import ErrorsWithoutText
 from ipsis.api.report_store import Action, ReportStore
 from ipsis.api.serialization import VerificationSerializer
@@ -430,12 +430,15 @@ def test_rn701_failure_after_the_response_starts_keeps_the_text_out_of_the_log(
     async def receive() -> Any:
         return {"type": "http.disconnect"}
 
+    sent: list[Any] = []
+
     async def send(message: Any) -> None:
-        return None
+        sent.append(message)
 
     with caplog.at_level(logging.DEBUG):
         asyncio.run(ErrorsWithoutText(app)({"type": "http"}, receive, send))  # nothing escapes
     assert "ValueError" in caplog.text and SENTINEL not in caplog.text
+    assert [m["type"] for m in sent] == ["http.response.start"]  # no second start
 
 
 def test_rn703_report_keeps_every_error_type(client: TestClient, ctx: ApiContext) -> None:
@@ -465,6 +468,7 @@ def test_rn704_the_proxy_address_is_the_same_ip_with_or_without_earlier_ones(
         return client.post("/api/verificar", json={"texto": "a"}, headers=h).status_code
 
     assert post("1.1.1.1") == 200
+    assert post("9.9.9.9, 2.2.2.2") == 200, "precondition: the header is not read"
     assert post("9.9.9.9, 1.1.1.1") == 429
 
 
@@ -487,11 +491,14 @@ def test_rn704_input_at_the_limit_is_accepted_however_the_json_escapes_it(
     tmp_path: Path, clock: Clock
 ) -> None:
     """RN-704: "cada entrada tem até `LIMITE_CARACTERES_ENTRADA` caracteres". A character outside
-    the basic plane takes 12 bytes in escaped JSON; the body limit must leave room for it."""
-    ctx = _context(tmp_path, clock, max_input_characters=200)
+    the basic plane takes 12 bytes in escaped JSON; the body limit must leave room for it. The
+    limit is large enough that the body's fixed slack cannot make up for fewer bytes per
+    character."""
+    limit = 2000
+    ctx = _context(tmp_path, clock, max_input_characters=limit)
     client = TestClient(create_app(ctx))
-    body = json.dumps({"texto": "\U0001f600" * 200}, ensure_ascii=True).encode()
-    assert len(body) > 200 * 12
+    body = json.dumps({"texto": "\U0001f600" * limit}, ensure_ascii=True).encode()
+    assert len(body) > limit * 11 + BODY_SLACK_BYTES, "precondition: 11 bytes would be enough"
     r = client.post("/api/verificar", content=body, headers={"content-type": "application/json"})
     assert r.status_code == 200, r.text
 

@@ -115,11 +115,13 @@ def test_rn706_price_variables_are_read() -> None:
 
 
 def _built_context(
-    tmp_path: Path, monkeypatch: Any, config: Config, **environment: Any
+    tmp_path: Path, monkeypatch: Any, config: Config, base_index: BaseIndex, **environment: Any
 ) -> ApiContext:
-    """The context `build_api` wires, with no network, no embeddings and no provider call."""
+    """The context `build_api` wires, with no network, no embeddings and no provider call. The
+    index is the session one, which `build_api` only reads."""
     captured: list[ApiContext] = []
     monkeypatch.setattr(api_main, "create_app", lambda ctx: captured.append(ctx) or ctx)
+    monkeypatch.setattr(assembly, "build_index", lambda _: base_index)
     env = Environment(
         "Anthropic",
         llm_model="modelo",
@@ -138,12 +140,12 @@ def _built_context(
 
 
 def test_rn704_rn706_build_api_uses_the_configured_limit_and_cap(
-    tmp_path: Path, monkeypatch: Any
+    tmp_path: Path, monkeypatch: Any, base_index: BaseIndex
 ) -> None:
     """RN-704 and RN-706: `LIMITE_REQUISICOES_POR_IP_DIA` and `TETO_CUSTO_MENSAL_USD` are the
     configured parameters."""
     config = Config(max_requests_per_ip_per_day=1, monthly_cost_cap_usd=10.0)
-    ctx = _built_context(tmp_path, monkeypatch, config, llm_extraction_model="modelo")
+    ctx = _built_context(tmp_path, monkeypatch, config, base_index, llm_extraction_model="modelo")
     assert ctx.limit.register("1.1.1.1") and not ctx.limit.register("1.1.1.1")
     assert ctx.cost is not None and ctx.cost.available()
     ctx.cost.record("modelo", Usage(10_000_000, 0))  # 10 dollars
@@ -151,28 +153,43 @@ def test_rn704_rn706_build_api_uses_the_configured_limit_and_cap(
 
 
 def test_rn706_build_api_extraction_model_without_price_keeps_the_llm_off(
-    tmp_path: Path, monkeypatch: Any
+    tmp_path: Path, monkeypatch: Any, base_index: BaseIndex
 ) -> None:
     """RN-706; CLAUDE.md: "no cap or no price → rules only, with Perguntar turned off". The
     price of the generation model is not the price of another extraction model."""
     config = Config(monthly_cost_cap_usd=10.0)
-    ctx = _built_context(tmp_path, monkeypatch, config, llm_extraction_model="outro")
+    ctx = _built_context(tmp_path, monkeypatch, config, base_index, llm_extraction_model="outro")
     assert ctx.cost is not None and not ctx.cost.available()
 
 
 def test_rn706_build_api_counts_the_month_by_the_date_in_brazil(
-    tmp_path: Path, monkeypatch: Any
+    tmp_path: Path, monkeypatch: Any, base_index: BaseIndex
 ) -> None:
     """RN-706; CLAUDE.md: the date is the one in Brazil's time zone (`clock.py`)."""
     day = [date(2001, 1, 31)]
     monkeypatch.setattr(assembly, "today_in_brazil", lambda: day[0])
     config = Config(monthly_cost_cap_usd=10.0)
-    ctx = _built_context(tmp_path, monkeypatch, config, llm_extraction_model="modelo")
+    ctx = _built_context(tmp_path, monkeypatch, config, base_index, llm_extraction_model="modelo")
     assert ctx.cost is not None
     ctx.cost.record("modelo", Usage(10_000_000, 0))  # 10 dollars
     assert not ctx.cost.available()
     day[0] = date(2001, 2, 1)
     assert ctx.cost.available()
+
+
+def test_rn704_build_api_turns_the_ip_day_by_the_date_in_brazil(
+    tmp_path: Path, monkeypatch: Any, base_index: BaseIndex
+) -> None:
+    """RN-704: "até `LIMITE_REQUISICOES_POR_IP_DIA` requisições por dia". The day follows
+    Brazil's time zone, a stage 6 decision (`docs/memoria/etapa-6.md`)."""
+    day = [date(2001, 1, 31)]
+    monkeypatch.setattr(assembly, "today_in_brazil", lambda: day[0])
+    config = Config(max_requests_per_ip_per_day=1)
+    ctx = _built_context(tmp_path, monkeypatch, config, base_index)
+    assert ctx.limit.register("1.1.1.1")
+    assert not ctx.limit.register("1.1.1.1")
+    day[0] = date(2001, 2, 1)
+    assert ctx.limit.register("1.1.1.1")
 
 
 def test_rn706_input_and_output_prices_go_to_their_own_side() -> None:
