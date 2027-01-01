@@ -217,6 +217,75 @@ def test_rn107_planalto_year_only_date_comes_from_lexml() -> None:
 
 
 @pytest.mark.parametrize(
+    ("first", "second", "from_lexml", "chosen", "chosen_date"),
+    [
+        # Neither has the full date in the source.
+        (
+            "Lei nº 1.111, de 2020",
+            "Lei nº 2.222, de 2020",
+            {"1111": date(2020, 9, 8), "2222": date(2020, 3, 4)},
+            "Lei nº 1.111, de 2020",
+            date(2020, 9, 8),
+        ),
+        # Only one lacks it, and LexML shows it is the more recent.
+        (
+            "Lei nº 1.111, de 2020",
+            "Lei nº 2.222, de 5.6.2020",
+            {"1111": date(2020, 9, 8)},
+            "Lei nº 1.111, de 2020",
+            date(2020, 9, 8),
+        ),
+        # Only one lacks it, and LexML shows it is the older.
+        (
+            "Lei nº 1.111, de 2020",
+            "Lei nº 2.222, de 5.6.2020",
+            {"1111": date(2020, 3, 4)},
+            "Lei nº 2.222, de 5.6.2020",
+            date(2020, 6, 5),
+        ),
+    ],
+)
+def test_rn107_planalto_same_year_tie_is_settled_by_lexml(
+    first: str, second: str, from_lexml: dict[str, date], chosen: str, chosen_date: date
+) -> None:
+    """RN-107: "Havendo mais de uma, vale a mais recente. Se a fonte não trouxer a data completa
+    da norma, ela é buscada nos metadados do LexML"."""
+    requested: list[str] = []
+
+    def dates(type_: str, number: str, year: int) -> date | None:
+        requested.append(number)
+        return from_lexml.get(number)
+
+    r = _convert_with_dates(
+        dates, f"Art. 1º Zorbo. (Incluído pela {first}) (Redação dada pela {second})"
+    )
+    assert not r.report.errors
+    d = _by_id(r)["TESTE:art1"]
+    assert (d.amended_by, d.last_amended_on) == (chosen, chosen_date)
+    assert requested == list(from_lexml)  # each missing date once; the source's own never
+    assert sorted(r.report.dates_from_lexml.values()) == sorted(
+        v.isoformat() for v in from_lexml.values()
+    )
+    assert r.report.no_amendment_date == []
+
+
+@pytest.mark.parametrize("from_lexml", [{}, {"1111": date(2020, 9, 8)}])
+def test_rn107_planalto_same_year_tie_without_lexml_date_is_refused(
+    from_lexml: dict[str, date],
+) -> None:
+    """RN-107: "Havendo mais de uma, vale a mais recente". With a date still missing after
+    LexML, the most recent cannot be known, and the adapter refuses rather than guess, as it
+    did before LexML was asked. Which norm and date the fields would hold then is not written
+    in the RN."""
+    r = _convert_with_dates(
+        lambda _type, number, _year: from_lexml.get(number),
+        "Art. 1º Zorbo. (Incluído pela Lei nº 1.111, de 2020) "
+        "(Redação dada pela Lei nº 2.222, de 2020)",
+    )
+    assert any("mesmo ano sem data completa (RN-107)" in e for e in r.report.errors)
+
+
+@pytest.mark.parametrize(
     ("response", "annotation"),
     [
         (None, "(Redação dada pela Lei nº 3.333, de 2020)"),  # LexML without a conclusive answer
