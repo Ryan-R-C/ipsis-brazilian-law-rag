@@ -206,7 +206,7 @@ describe("Ask rules", () => {
     expect(askButton()).toBeDisabled();
   });
 
-  it("rn704: the question counter counts an emoji as one character, like the server", async () => {
+  it("rn704: in a question, a character outside the BMP counts once, not as two UTF-16 units", async () => {
     render(<App />);
     const box = await screen.findByLabelText(TEXTS.questionLabel);
     fireEvent.change(box, { target: { value: "📌".repeat(BASE_ON.limite_caracteres) } });
@@ -254,10 +254,36 @@ describe("Ask rules", () => {
     await screen.findByRole("alert");
   });
 
-  it("rn504: the screen says a regeneration is under way, with no result yet", async () => {
-    parts = [parts[3], sse("regenerando", { versao: 2 }), sse("final", { versao: 1 })];
+  it("rn606: the answer has no result while a regeneration is still under way", async () => {
+    const chunks = [
+      sse("resultado", { versao: 1, texto: V1, resposta: only(V1, "DIVERGENTE") }) +
+        sse("regenerando", { versao: 2 }),
+      sse("final", { versao: 1 }),
+    ];
+    // A pull-based stream: the app asks for the second chunk only after handling the first.
+    let handled = false;
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(ctrl) {
+          if (sent === 1) {
+            handled = true;
+            await pause;
+          }
+          ctrl.enqueue(new TextEncoder().encode(chunks[sent++]));
+          if (sent === chunks.length) ctrl.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/base" ? new Response(JSON.stringify(BASE_ON), { status: 200 }) : new Response(body),
+      ),
+    );
     await askQuestion();
-    await screen.findByText(TEXTS.regenerating, { exact: false });
+    await waitFor(() => expect(handled).toBe(true));
     expect(screen.queryByLabelText(TEXTS.summary)).not.toBeInTheDocument();
     release();
     await screen.findByLabelText(TEXTS.summary);

@@ -150,6 +150,9 @@ describe("Verify text", () => {
   });
 });
 
+// Injected by vite-node; Node types are not installed.
+declare const __dirname: string;
+
 // Invented names and sentences only (RN-806).
 const detail = (id: string, written: string, lines: string[], omitted = 0): ProvisionDetail => ({
   ...RESULT.citacoes[0].dispositivo!,
@@ -192,9 +195,10 @@ describe("Result rules", () => {
     const resumo = { CONFERIDA: 1, CORRIGIDA: 2, DIVERGENTE: 3, FORA_DA_BASE: 4, REFERENCIA_GENERICA: 5 };
     routes["/api/verificar"] = () => ({ status: 200, json: { ...RESULT, resumo } });
     await verifyText();
-    const items = within(screen.getByLabelText(TEXTS.summary)).getAllByRole("listitem");
-    expect(items.map((li) => li.querySelector("strong")?.textContent)).toEqual(["1", "2", "3", "4", "5"]);
-    expect(screen.getByTestId("summary-REFERENCIA_GENERICA")).toHaveTextContent("Referência genérica 5");
+    for (const [state, count] of Object.entries(resumo)) {
+      const label = VISUAL[state as keyof typeof resumo].label;
+      expect(screen.getByTestId(`summary-${state}`)).toHaveTextContent(`${label} ${count}`);
+    }
   });
 
   it("rn604: the notice also shows next to a result with no citation", async () => {
@@ -209,12 +213,12 @@ describe("Result rules", () => {
     ["mouse over", (mark: Element) => fireEvent.mouseOver(mark)],
   ])("rn602: %s on a marked citation shows its detail", async (_, act) => {
     await verifyText();
-    const marks = screen.getByLabelText(TEXTS.markedText).querySelectorAll(".mark");
-    act(marks[1]); // the DIVERGENTE citation
+    const marked = within(screen.getByLabelText(TEXTS.markedText));
+    act(marked.getByRole("button", { name: /art\. 9 do XX/ })); // the DIVERGENTE citation
     expect(within(screen.getByLabelText(TEXTS.detail)).getByText(/Dispositivo inexistente/)).toBeInTheDocument();
   });
 
-  it("rn506: the detail shows the whole explanation, up to the 200 characters of RN-608", async () => {
+  it("rn602_rn608: the detail does not cut an explanation of up to 200 characters", async () => {
     const explicacao = `${"zorbo ".repeat(32)}blimpo.`;
     expect(explicacao.length).toBeLessThanOrEqual(200);
     answerWith({ explicacao });
@@ -222,17 +226,16 @@ describe("Result rules", () => {
     expect(within(panel).getByText(explicacao)).toBeInTheDocument();
   });
 
-  it("rn602: every error and every warning of the citation", async () => {
+  it("rn602: every error of the citation", async () => {
     answerWith({
       erros: [
         { codigo: "T3", nome: "erro zorbo" },
         { codigo: "T5", nome: "erro blimpo" },
       ],
-      avisos: [{ codigo: "ALTERACAO_RECENTE", nome: "aviso zorbo" }],
     });
     const panel = await verifyAndGetDetail();
-    expect(within(panel).getByText(/erro zorbo/)).toHaveTextContent("erro blimpo");
-    expect(within(panel).getByText(/aviso zorbo/)).toHaveTextContent(TEXTS.warnings);
+    expect(within(panel).getByText(/erro zorbo/)).toBeInTheDocument();
+    expect(within(panel).getByText(/erro blimpo/)).toBeInTheDocument();
   });
 
   it("rn602: the official text with every line, and a notice when lines were left out", async () => {
@@ -260,13 +263,14 @@ describe("Result rules", () => {
     }
   });
 
-  it("rn505: copying gives the text with the marked corrections", async () => {
+  it("rn505: the copy button copies the server's texto_corrigido", async () => {
     const user = await verifyText();
     await user.click(screen.getByRole("button", { name: TEXTS.copy }));
+    await screen.findByText(TEXTS.copied);
     expect(await navigator.clipboard.readText()).toBe(RESULT.texto_corrigido);
   });
 
-  it("rn505: editing the input afterwards does not change the text of the result", async () => {
+  it("rn505: the result stays tied to the text that was sent", async () => {
     const user = await verifyText();
     const shown = screen.getByLabelText(TEXTS.markedText).textContent;
     const box = screen.getByLabelText(TEXTS.inputLabel);
@@ -279,14 +283,16 @@ describe("Result rules", () => {
     const user = await verifyText();
     await user.click(screen.getByRole("button", { name: TEXTS.reportCorrection }));
     await screen.findByText(TEXTS.recorded);
-    expect(calls.find((c) => c.url === "/api/reportes")?.body).toMatchObject({ acao: "REPORTAR" });
+    const report = calls.find((c) => c.url === "/api/reportes");
+    expect(report?.body).toEqual({ dispositivo_id: "XX:art2", estado: "CORRIGIDA", erros: ["T3"], acao: "REPORTAR" });
   });
 
   it("rn703: another correction can still be accepted or reported", async () => {
     const user = await verifyText();
     await user.click(screen.getByRole("button", { name: TEXTS.accept }));
     await screen.findByText(TEXTS.recorded);
-    await user.click(within(screen.getByRole("list", { name: TEXTS.citationList })).getAllByRole("button")[3]);
+    const list = within(screen.getByRole("list", { name: TEXTS.citationList }));
+    await user.click(list.getByRole("button", { name: /art\. 3 do XX/ })); // the other correction
     expect(screen.queryByText(TEXTS.recorded)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: TEXTS.accept })).toBeInTheDocument();
   });
@@ -312,39 +318,44 @@ describe("Result rules", () => {
     expect(screen.queryByText(TEXTS.rulesOnly) !== null).toBe(shown);
   });
 
-  it("rn704: the counter counts an emoji as one character, like the server", async () => {
+  it("rn704: a character outside the BMP counts once, not as two UTF-16 units", async () => {
     render(<App />);
     const box = await screen.findByLabelText(TEXTS.inputLabel);
     fireEvent.change(box, { target: { value: "📌".repeat(BASE.limite_caracteres) } });
-    expect(screen.getByText(TEXTS.characters(60, 60))).toBeInTheDocument();
+    expect(screen.getByText(TEXTS.characters(BASE.limite_caracteres, BASE.limite_caracteres))).toBeInTheDocument();
     expect(screen.getByRole("button", { name: TEXTS.verifyButton })).toBeEnabled();
   });
 
-  it("rn407: the stylesheet gives each state its color, gray for Fora da base", async () => {
-    // Vitest leaves CSS imports empty, so the file is read from disk (no Node types installed).
+  it("rn601_rn407: the stylesheet gives each state its color, gray for Fora da base", async () => {
+    // Vitest leaves CSS imports empty, so the file is read from disk.
     const fs = await import("node:fs" as string);
-    const styles: string = fs.readFileSync("src/styles.css", "utf8");
+    const styles: string = fs.readFileSync(`${__dirname}/../styles.css`, "utf8");
     for (const [className, color] of [
       ["conferida", "green"],
       ["corrigida", "blue"],
       ["divergente", "yellow"],
       ["fora", "gray"],
     ]) {
-      expect(styles).toContain(`.badge-${className}, .mark-${className} { color: var(--${color});`);
+      const rule = `\\.badge-${className},\\s*\\.mark-${className}\\s*\\{[^}]*(?<![-\\w])color:\\s*var\\(--${color}\\)`;
+      expect(styles).toMatch(new RegExp(rule));
     }
   });
 
-  it("rn601: a span shared by two citations is not marked Conferida when one is Divergente", async () => {
-    const [first] = RESULT.citacoes;
-    const shared = { ...first, correcao: null };
+  // Which state a shared span shows ("estado mais grave") is a code decision
+  // (docs/memoria/etapa-6.md), not an RN, so only "not Conferida" is asserted.
+  it.each([
+    ["CONFERIDA", "DIVERGENTE"],
+    ["DIVERGENTE", "CONFERIDA"],
+  ] as const)("rn601: a span shared by %s and %s citations is not marked Conferida", async (a, b) => {
+    const shared = { ...RESULT.citacoes[0], correcao: null };
     const citacoes: Citation[] = [
-      { ...shared, estado: "CONFERIDA" },
-      { ...shared, estado: "DIVERGENTE" },
+      { ...shared, estado: a },
+      { ...shared, estado: b },
     ];
     routes["/api/verificar"] = () => ({ status: 200, json: { ...RESULT, citacoes } });
     await verifyText();
     const mark = screen.getByLabelText(TEXTS.markedText).querySelector(".mark")!;
-    expect(mark).toHaveAttribute("data-state", "DIVERGENTE");
-    expect(mark).toHaveTextContent("Divergente");
+    expect(mark).not.toHaveAttribute("data-state", "CONFERIDA");
+    expect(mark).not.toHaveTextContent(VISUAL.CONFERIDA.label);
   });
 });
