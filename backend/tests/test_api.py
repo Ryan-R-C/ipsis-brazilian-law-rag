@@ -3,6 +3,8 @@
 Synthetic base from `test_validator` (made-up sentences, no law text, RN-806).
 """
 
+import asyncio
+import json
 import logging
 import re
 from datetime import date, timedelta
@@ -15,6 +17,7 @@ from fastapi.testclient import TestClient
 from ipsis.api import texts
 from ipsis.api.limits import PerIPLimit
 from ipsis.api.main import ApiContext, create_app
+from ipsis.api.middleware import ErrorsWithoutText
 from ipsis.api.report_store import Action, ReportStore
 from ipsis.api.serialization import VerificationSerializer
 from ipsis.config import Config
@@ -408,3 +411,93 @@ def test_rn602_official_text_keeps_the_order_of_the_source(client: TestClient) -
     v = _verify(client, "Veja o art. 8º do CC.")
     lines = v["citacoes"][0]["dispositivo"]["linhas"]
     assert [x["id"] for x in lines] == ["CC:art8", "CC:art8.parunico", "CC:art8.inc1"]
+
+
+# --- Surviving mutants of RN-7xx -----------------------------------------------------------------
+
+
+def test_rn701_failure_after_the_response_starts_keeps_the_text_out_of_the_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """RN-701: "Textos enviados e respostas geradas NÃO DEVEM ser persistidos, nem em log". An
+    exception that escapes the app is logged by the server with its message, so none may escape,
+    even when the response has already started."""
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        raise ValueError(SENTINEL)
+
+    async def receive() -> Any:
+        return {"type": "http.disconnect"}
+
+    async def send(message: Any) -> None:
+        return None
+
+    with caplog.at_level(logging.DEBUG):
+        asyncio.run(ErrorsWithoutText(app)({"type": "http"}, receive, send))  # nothing escapes
+    assert "ValueError" in caplog.text and SENTINEL not in caplog.text
+
+
+def test_rn703_report_keeps_every_error_type(client: TestClient, ctx: ApiContext) -> None:
+    """RN-703: "o sistema guarda só `dispositivo_id`, estado, tipos de erro, ação e data"."""
+    request = {
+        "dispositivo_id": "CC:art2",
+        "estado": "CORRIGIDA",
+        "erros": ["T3", "T5"],
+        "acao": "REPORTAR",
+    }
+    assert client.post("/api/reportes", json=request).status_code == 204
+    (r,) = ctx.reports.list_all()
+    assert r.errors == ("T3", "T5")
+
+
+def test_rn704_the_proxy_address_is_the_same_ip_with_or_without_earlier_ones(
+    tmp_path: Path, clock: Clock
+) -> None:
+    """RN-704: "Cada IP pode fazer até `LIMITE_REQUISICOES_POR_IP_DIA` requisições por dia". The
+    proxy appends ", <address>" to what the client sent, and that space is not part of the IP."""
+    ctx = _context(tmp_path, clock, max_requests_per_ip_per_day=1)
+    ctx.environment = Environment(PROVIDER, trust_proxy=True, frontend_dir=tmp_path / "sem")
+    client = TestClient(create_app(ctx))
+
+    def post(forwarded: str) -> int:
+        h = {"X-Forwarded-For": forwarded}
+        return client.post("/api/verificar", json={"texto": "a"}, headers=h).status_code
+
+    assert post("1.1.1.1") == 200
+    assert post("9.9.9.9, 1.1.1.1") == 429
+
+
+def test_rn704_the_input_limit_counts_characters_not_bytes(tmp_path: Path, clock: Clock) -> None:
+    """RN-704: "cada entrada tem até `LIMITE_CARACTERES_ENTRADA` caracteres"."""
+    ctx = _context(tmp_path, clock, max_input_characters=20)
+    client = TestClient(create_app(ctx))
+    assert client.post("/api/verificar", json={"texto": "é" * 20}).status_code == 200
+
+
+def test_rn704_surrounding_spaces_are_characters_of_the_input(tmp_path: Path, clock: Clock) -> None:
+    """RN-704: "cada entrada tem até `LIMITE_CARACTERES_ENTRADA` caracteres"."""
+    ctx = _context(tmp_path, clock, max_input_characters=20)
+    client = TestClient(create_app(ctx))
+    text = " " + "x" * 19 + " "
+    assert client.post("/api/verificar", json={"texto": text}).status_code == 413
+
+
+def test_rn704_input_at_the_limit_is_accepted_however_the_json_escapes_it(
+    tmp_path: Path, clock: Clock
+) -> None:
+    """RN-704: "cada entrada tem até `LIMITE_CARACTERES_ENTRADA` caracteres". A character outside
+    the basic plane takes 12 bytes in escaped JSON; the body limit must leave room for it."""
+    ctx = _context(tmp_path, clock, max_input_characters=200)
+    client = TestClient(create_app(ctx))
+    body = json.dumps({"texto": "\U0001f600" * 200}, ensure_ascii=True).encode()
+    assert len(body) > 200 * 12
+    r = client.post("/api/verificar", content=body, headers={"content-type": "application/json"})
+    assert r.status_code == 200, r.text
+
+
+def test_rn704_the_interface_gets_the_configured_input_limit(tmp_path: Path, clock: Clock) -> None:
+    """RN-704: the limit is the parameter `LIMITE_CARACTERES_ENTRADA`, not its initial value."""
+    ctx = _context(tmp_path, clock, max_input_characters=20)
+    client = TestClient(create_app(ctx))
+    assert client.get("/api/base").json()["limite_caracteres"] == 20

@@ -172,3 +172,12 @@ def test_rn701_llm_failure_becomes_error_event_without_text(
 def test_rn605_new_texts_without_forbidden_vocabulary() -> None:
     for t in (texts.ASK_DISABLED, texts.ASK_ERROR):
         assert not any(p in t.lower() for p in texts.FORBIDDEN_WORDS)
+
+
+# --- Surviving mutants of RN-7xx -----------------------------------------------------------------
+
+
+def test_rn704_ask_input_limit_counts_characters_not_bytes(tmp_path: Path) -> None:
+    """RN-704: "cada entrada tem até `LIMITE_CARACTERES_ENTRADA` caracteres"."""
+    client = _client(_context(tmp_path, FakeModel([RIGHT]), max_input_characters=5))
+    assert client.post("/api/perguntar", json={"pergunta": "é" * 5}).status_code == 200

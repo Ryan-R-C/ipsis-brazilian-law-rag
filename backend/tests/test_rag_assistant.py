@@ -4,6 +4,7 @@ The LLM is fake and returns scripted answers. Synthetic base from `test_validato
 sentences, no law text, RN-806).
 """
 
+import logging
 from collections.abc import Iterator, Sequence
 from typing import Any
 
@@ -221,3 +222,25 @@ def test_rn504_feedback_lists_only_the_divergentes(index: BaseIndex) -> None:
     role, returned = messages[2]
     assert role == "user"
     assert "art. 99 do CC" in returned and "9.999" not in returned
+
+
+# --- Surviving mutants of RN-7xx -----------------------------------------------------------------
+
+
+def test_rn701_regeneration_failure_keeps_the_text_out_of_the_log(
+    index: BaseIndex, caplog: pytest.LogCaptureFixture
+) -> None:
+    """RN-701: "Textos enviados e respostas geradas NÃO DEVEM ser persistidos, nem em log". A
+    provider error can carry the text it was sent."""
+    sentinel = "frase sentinela que nao pode aparecer em log"
+
+    class FailsOnRegeneration(FakeModel):
+        def generate(self, system: str, messages: Sequence[Message]) -> Iterator[str]:
+            if self.calls:
+                raise RuntimeError(sentinel)
+            return super().generate(system, messages)
+
+    with caplog.at_level(logging.DEBUG):
+        events = _events(_assistant(index, FailsOnRegeneration([WRONG])))
+    assert isinstance(events[-1], Final)
+    assert "RuntimeError" in caplog.text and sentinel not in caplog.text
