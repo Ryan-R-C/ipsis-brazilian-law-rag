@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from evaluation import run
-from evaluation.model import Case, CaseSource, GoldCitation, Transformation
+from evaluation.model import NONEXISTENT, Case, CaseSource, GoldCitation, Transformation
 from evaluation.run import Counts, evaluate, make_validator, report_md, summary
 from ipsis.assembly import build_validator
 from ipsis.config import Config
@@ -193,17 +193,20 @@ def _run(*made: _Made) -> Counts:
 
 
 RIGHT_CORRECTION = _Made(
-    CORRIGIDA, "CC:art1", (ErrorType.T3,), CORRIGIDA, (ErrorType.T3,), "CC:art1"
+    CORRIGIDA, "zorbo:art1", (ErrorType.T3,), CORRIGIDA, (ErrorType.T3,), "zorbo:art1"
 )
-WRONG_TARGET = _Made(CORRIGIDA, "CC:art1", (ErrorType.T3,), CORRIGIDA, (ErrorType.T3,), "CC:art2")
-UNTOUCHED = _Made(CONFERIDA, "CC:art1", (), CONFERIDA)
+WRONG_TARGET = _Made(
+    CORRIGIDA, "zorbo:art1", (ErrorType.T3,), CORRIGIDA, (ErrorType.T3,), "zorbo:art2"
+)
+UNTOUCHED = _Made(CONFERIDA, "zorbo:art1", (), CONFERIDA)
+CORRECTED_CORRECT = _Made(CONFERIDA, "zorbo:art1", (), CORRIGIDA, (ErrorType.T3,), "zorbo:art2")
 
 
 def test_rn804_correcting_a_correct_citation_is_wrongful_even_to_the_gold_provision() -> None:
     """RN-804: "Taxa de correção indevida = (CORRIGIDA em citações corretas + CORRIGIDA para um
     alvo diferente do rótulo-ouro) ÷ total de CORRIGIDA." A correct citation counts whatever the
     target."""
-    k = _run(_Made(CONFERIDA, "CC:art1", (), CORRIGIDA, (ErrorType.T3,), "CC:art1"))
+    k = _run(_Made(CONFERIDA, "zorbo:art1", (), CORRIGIDA, (ErrorType.T3,), "zorbo:art1"))
     r = summary(k, Config())
     assert r["correcoes_indevidas"]["contagem"] == 1
     assert r["correcoes_indevidas"]["em_citacao_correta"] == 1
@@ -213,17 +216,19 @@ def test_rn804_correcting_a_correct_citation_is_wrongful_even_to_the_gold_provis
 def test_rn804_another_target_is_wrongful_when_the_gold_expects_divergente() -> None:
     """RN-804: "CORRIGIDA para um alvo diferente do rótulo-ouro", whatever state the gold label
     expects (here, a provision that does not exist)."""
-    k = _run(_Made(DIVERGENTE, "inexistente", (ErrorType.T2,), CORRIGIDA, (), "CC:art2"))
+    k = _run(_Made(DIVERGENTE, NONEXISTENT, (ErrorType.T2,), CORRIGIDA, (), "zorbo:art2"))
     r = summary(k, Config())
     assert r["correcoes_indevidas"]["contagem"] == 1
     assert r["correcoes_indevidas"]["alvo_diferente_do_ouro"] == 1
 
 
-def test_rn801_correction_where_the_gold_expects_divergente_is_not_a_right_correction() -> None:
+def test_rn801_rn804_correction_where_the_gold_expects_divergente_is_not_a_right_correction() -> (
+    None
+):
     """RN-801: the gold label gives the "estado esperado". Where it is DIVERGENTE, a CORRIGIDA is
     not a right correction (RN-804), even to the gold provision."""
     gold_divergent = _Made(
-        DIVERGENTE, "CC:art1", (ErrorType.T3,), CORRIGIDA, (ErrorType.T3,), "CC:art1"
+        DIVERGENTE, "zorbo:art1", (ErrorType.T3,), CORRIGIDA, (ErrorType.T3,), "zorbo:art1"
     )
     r = summary(_run(gold_divergent), Config())
     assert r["correcoes"]["total"] == 1
@@ -231,20 +236,22 @@ def test_rn801_correction_where_the_gold_expects_divergente_is_not_a_right_corre
 
 
 def test_rn804_wrongful_rate_is_divided_by_the_corrections_made() -> None:
-    """RN-804: "÷ total de CORRIGIDA", not by the citations of the set."""
-    r = summary(_run(RIGHT_CORRECTION, WRONG_TARGET, UNTOUCHED, UNTOUCHED), Config())
-    assert r["correcoes"]["total"] == 2
-    assert r["correcoes_indevidas"]["contagem"] == 1
-    assert r["correcoes_indevidas"]["taxa"] == 0.5
+    """RN-804: "÷ total de CORRIGIDA", not by the citations of the set nor by the corrections
+    the gold labels expect: 3 made, 2 expected and 4 citations give three different rates."""
+    made = (RIGHT_CORRECTION, WRONG_TARGET, CORRECTED_CORRECT, UNTOUCHED)
+    r = summary(_run(*made), Config())
+    assert (r["correcoes"]["total"], r["correcoes"]["esperadas"]) == (3, 2)
+    assert r["correcoes_indevidas"]["contagem"] == 2
+    assert r["correcoes_indevidas"]["taxa"] == 0.6667
 
 
 def test_rn804_detection_precision_and_recall_per_error_type() -> None:
     """RN-804: "precisão e recall da detecção, por tipo de erro". One hit, one false alarm and two
     misses of T5 keep the two ratios apart."""
     t5 = (ErrorType.T5,)
-    hit = _Made(DIVERGENTE, "CC:art1", t5, DIVERGENTE, t5)
-    alarm = _Made(CONFERIDA, "CC:art1", (), DIVERGENTE, t5)
-    miss = _Made(DIVERGENTE, "CC:art1", t5, CONFERIDA)
+    hit = _Made(DIVERGENTE, "zorbo:art1", t5, DIVERGENTE, t5)
+    alarm = _Made(CONFERIDA, "zorbo:art1", (), DIVERGENTE, t5)
+    miss = _Made(DIVERGENTE, "zorbo:art1", t5, CONFERIDA)
     r = summary(_run(hit, alarm, miss, miss), Config())
     assert r["deteccao"]["T5"] == {
         "precisao": 0.5,
@@ -264,9 +271,9 @@ def test_rn805_summary_carries_the_configured_limit() -> None:
 
 def test_rn804_report_gives_the_absolute_count_of_wrongful_corrections(tmp_path: Path) -> None:
     """RN-804: "taxa e contagem absoluta de correções indevidas"."""
-    k = _run(RIGHT_CORRECTION, WRONG_TARGET, RIGHT_CORRECTION)
+    k = _run(RIGHT_CORRECTION, WRONG_TARGET, CORRECTED_CORRECT)  # 3 made, 2 expected
     text = report_md(summary(k, Config()), k, "2000-01-01", tmp_path / "casos.jsonl")
-    assert "| **Correções indevidas** | **1** (taxa 33.3%;" in text
+    assert "| **Correções indevidas** | **2** (taxa 66.7%;" in text
 
 
 def test_rn804_report_gives_latency_p50_p95_and_cost_per_answer(tmp_path: Path) -> None:
