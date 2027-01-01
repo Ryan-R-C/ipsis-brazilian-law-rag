@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
@@ -179,6 +179,100 @@ describe("Ask", () => {
     expect(await screen.findByText(BASE.aviso_llm!)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("tab", { name: /Perguntar/ })).toBeDisabled());
     expect(screen.getByText(TEXTS.rulesOnly)).toBeInTheDocument();
+  });
+});
+
+describe("Ask rules", () => {
+  const typeQuestion = async (text: string) => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByLabelText(TEXTS.questionLabel), text);
+  };
+  const askButton = () => screen.getByRole("button", { name: TEXTS.askButton });
+
+  it("rn702: privacy notice next to the question", async () => {
+    render(<App />);
+    await screen.findByLabelText(TEXTS.questionLabel);
+    expect(screen.getByText(BASE_ON.aviso_privacidade)).toBeInTheDocument();
+  });
+
+  it("rn704: a question of exactly the limit is accepted", async () => {
+    await typeQuestion("x".repeat(BASE_ON.limite_caracteres));
+    expect(askButton()).toBeEnabled();
+  });
+
+  it("rn704: a question one character above the limit is blocked", async () => {
+    await typeQuestion("x".repeat(BASE_ON.limite_caracteres + 1));
+    expect(askButton()).toBeDisabled();
+  });
+
+  it("rn704: the question counter counts an emoji as one character, like the server", async () => {
+    render(<App />);
+    const box = await screen.findByLabelText(TEXTS.questionLabel);
+    fireEvent.change(box, { target: { value: "📌".repeat(BASE_ON.limite_caracteres) } });
+    expect(askButton()).toBeEnabled();
+  });
+
+  it.each([
+    ["rn704", 429, "Limite diário zorbo."],
+    ["rn706", 503, "Perguntar desligado zorbo."],
+  ])("%s: a %i refusal shows the server's message", async (_, status, detalhe) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/base"
+          ? new Response(JSON.stringify(BASE_ON), { status: 200 })
+          : new Response(JSON.stringify({ detalhe }), { status }),
+      ),
+    );
+    await askQuestion();
+    expect(await screen.findByRole("alert")).toHaveTextContent(detalhe);
+  });
+
+  it("rn606: the text streams in, piece after piece", async () => {
+    parts = [sse("texto", { versao: 1, delta: "zorbo " }), sse("texto", { versao: 1, delta: "blimpo" })];
+    parts.push(sse("erro", { detalhe: "fim" })); // held back by the pause
+    await askQuestion();
+    await waitFor(() => expect(screen.getByLabelText(TEXTS.markedText)).toHaveTextContent("zorbo blimpo"));
+    release();
+    await screen.findByRole("alert");
+  });
+
+  it("rn606: the Conferindo mark sits on the cited span after an emoji", async () => {
+    // Positions are in code points, and the emoji takes two UTF-16 units.
+    parts = [
+      sse("texto", { versao: 1, delta: "📌 zorbo blimpo fim" }),
+      sse("conferindo", { versao: 1, trechos: [[2, 7]] }),
+      sse("erro", { detalhe: "fim" }),
+    ];
+    await askQuestion();
+    await waitFor(() => {
+      const mark = document.querySelector(".mark[data-state=CONFERINDO]");
+      expect(mark?.textContent?.endsWith(" zorbo")).toBe(true);
+    });
+    release();
+    await screen.findByRole("alert");
+  });
+
+  it("rn504: the screen says a regeneration is under way, with no result yet", async () => {
+    parts = [parts[3], sse("regenerando", { versao: 2 }), sse("final", { versao: 1 })];
+    await askQuestion();
+    await screen.findByText(TEXTS.regenerating, { exact: false });
+    expect(screen.queryByLabelText(TEXTS.summary)).not.toBeInTheDocument();
+    release();
+    await screen.findByLabelText(TEXTS.summary);
+  });
+
+  it("rn606: a new question takes the previous result off the screen while it streams", async () => {
+    release();
+    const user = await askQuestion();
+    await screen.findByLabelText(TEXTS.summary);
+    pause = new Promise((r) => (release = r));
+    await user.click(screen.getByRole("button", { name: TEXTS.askButton }));
+    await screen.findByText(TEXTS.generating, { selector: "p" });
+    expect(screen.queryByLabelText(TEXTS.summary)).not.toBeInTheDocument();
+    release();
+    await screen.findByLabelText(TEXTS.summary);
   });
 });
 

@@ -1,7 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import type { Citation, ProvisionDetail, VerifyResponse } from "../api";
 import { TEXTS } from "../texts";
 import { VISUAL } from "../states";
 import { BASE, RESULT, RESULTS_NOTICE, TEXT } from "./fixtures";
@@ -146,5 +147,204 @@ describe("Verify text", () => {
   it("Ask tab still disabled", async () => {
     render(<App />);
     expect(await screen.findByRole("tab", { name: /Perguntar/ })).toBeDisabled();
+  });
+});
+
+// Invented names and sentences only (RN-806).
+const detail = (id: string, written: string, lines: string[], omitted = 0): ProvisionDetail => ({
+  ...RESULT.citacoes[0].dispositivo!,
+  id,
+  escrito: written,
+  linhas: lines.map((texto, i) => ({ id: `${id}.${i}`, rotulo: `R${i}`, texto, nivel: i })),
+  linhas_omitidas: omitted,
+});
+
+/** The verification answers with the fixture's first citation, changed by `extra`. */
+function answerWith(extra: Partial<Citation>) {
+  const citacoes = [{ ...RESULT.citacoes[0], ...extra }];
+  routes["/api/verificar"] = () => ({ status: 200, json: { ...RESULT, citacoes } });
+}
+
+async function verifyAndGetDetail() {
+  await verifyText();
+  return screen.getByLabelText(TEXTS.detail);
+}
+
+describe("Result rules", () => {
+  it("rn601: each state has its label, its color class and an icon", async () => {
+    const table = [
+      ["CONFERIDA", "Conferida", "conferida"],
+      ["CORRIGIDA", "Corrigida", "corrigida"],
+      ["DIVERGENTE", "Divergente", "divergente"],
+      ["FORA_DA_BASE", "Fora da base", "fora"],
+    ] as const;
+    await verifyText();
+    // The stylesheet colors each class: green, blue, yellow and gray.
+    for (const [state, label, className] of table) {
+      const badge = screen.getByTestId(`summary-${state}`).querySelector(".badge")!;
+      expect(badge.querySelector(".badge-label")?.textContent).toBe(label);
+      expect(badge.querySelector(".badge-icon")?.textContent?.trim()).toBeTruthy();
+      expect(badge).toHaveClass(`badge-${className}`);
+    }
+  });
+
+  it("rn607: one count for each state, each with its own number", async () => {
+    const resumo = { CONFERIDA: 1, CORRIGIDA: 2, DIVERGENTE: 3, FORA_DA_BASE: 4, REFERENCIA_GENERICA: 5 };
+    routes["/api/verificar"] = () => ({ status: 200, json: { ...RESULT, resumo } });
+    await verifyText();
+    const items = within(screen.getByLabelText(TEXTS.summary)).getAllByRole("listitem");
+    expect(items.map((li) => li.querySelector("strong")?.textContent)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(screen.getByTestId("summary-REFERENCIA_GENERICA")).toHaveTextContent("Referência genérica 5");
+  });
+
+  it("rn604: the notice also shows next to a result with no citation", async () => {
+    const empty: VerifyResponse = { ...RESULT, resumo: {}, citacoes: [] };
+    routes["/api/verificar"] = () => ({ status: 200, json: empty });
+    await verifyText();
+    expect(screen.getByText(RESULTS_NOTICE)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["click", (mark: Element) => fireEvent.click(mark)],
+    ["mouse over", (mark: Element) => fireEvent.mouseOver(mark)],
+  ])("rn602: %s on a marked citation shows its detail", async (_, act) => {
+    await verifyText();
+    const marks = screen.getByLabelText(TEXTS.markedText).querySelectorAll(".mark");
+    act(marks[1]); // the DIVERGENTE citation
+    expect(within(screen.getByLabelText(TEXTS.detail)).getByText(/Dispositivo inexistente/)).toBeInTheDocument();
+  });
+
+  it("rn506: the detail shows the whole explanation, up to the 200 characters of RN-608", async () => {
+    const explicacao = `${"zorbo ".repeat(32)}blimpo.`;
+    expect(explicacao.length).toBeLessThanOrEqual(200);
+    answerWith({ explicacao });
+    const panel = await verifyAndGetDetail();
+    expect(within(panel).getByText(explicacao)).toBeInTheDocument();
+  });
+
+  it("rn602: every error and every warning of the citation", async () => {
+    answerWith({
+      erros: [
+        { codigo: "T3", nome: "erro zorbo" },
+        { codigo: "T5", nome: "erro blimpo" },
+      ],
+      avisos: [{ codigo: "ALTERACAO_RECENTE", nome: "aviso zorbo" }],
+    });
+    const panel = await verifyAndGetDetail();
+    expect(within(panel).getByText(/erro zorbo/)).toHaveTextContent("erro blimpo");
+    expect(within(panel).getByText(/aviso zorbo/)).toHaveTextContent(TEXTS.warnings);
+  });
+
+  it("rn602: the official text with every line, and a notice when lines were left out", async () => {
+    answerWith({ dispositivo: detail("zorbo:art1", "zorbo um", ["linha zorbo", "linha blimpo"], 1) });
+    const panel = await verifyAndGetDetail();
+    expect(within(panel).getByText("linha zorbo")).toBeInTheDocument();
+    expect(within(panel).getByText("linha blimpo")).toBeInTheDocument();
+    expect(within(panel).getByText(TEXTS.omitted(1))).toBeInTheDocument();
+  });
+
+  it("rn602: every candidate, each with its official text", async () => {
+    answerWith({
+      candidatos: [
+        detail("zorbo:art2", "zorbo dois", ["texto do primeiro candidato"]),
+        detail("zorbo:art3", "zorbo três", ["texto do segundo candidato"]),
+      ],
+    });
+    const panel = await verifyAndGetDetail();
+    for (const [written, text] of [
+      ["zorbo dois", "texto do primeiro candidato"],
+      ["zorbo três", "texto do segundo candidato"],
+    ]) {
+      const candidate = within(panel).getByText(written, { selector: "summary" }).closest("details")!;
+      expect(candidate).toHaveTextContent(text);
+    }
+  });
+
+  it("rn505: copying gives the text with the marked corrections", async () => {
+    const user = await verifyText();
+    await user.click(screen.getByRole("button", { name: TEXTS.copy }));
+    expect(await navigator.clipboard.readText()).toBe(RESULT.texto_corrigido);
+  });
+
+  it("rn505: editing the input afterwards does not change the text of the result", async () => {
+    const user = await verifyText();
+    const shown = screen.getByLabelText(TEXTS.markedText).textContent;
+    const box = screen.getByLabelText(TEXTS.inputLabel);
+    await user.clear(box);
+    await user.type(box, "outro texto inventado");
+    expect(screen.getByLabelText(TEXTS.markedText).textContent).toBe(shown);
+  });
+
+  it("rn703: reporting a correction sends the report action", async () => {
+    const user = await verifyText();
+    await user.click(screen.getByRole("button", { name: TEXTS.reportCorrection }));
+    await screen.findByText(TEXTS.recorded);
+    expect(calls.find((c) => c.url === "/api/reportes")?.body).toMatchObject({ acao: "REPORTAR" });
+  });
+
+  it("rn703: another correction can still be accepted or reported", async () => {
+    const user = await verifyText();
+    await user.click(screen.getByRole("button", { name: TEXTS.accept }));
+    await screen.findByText(TEXTS.recorded);
+    await user.click(within(screen.getByRole("list", { name: TEXTS.citationList })).getAllByRole("button")[3]);
+    expect(screen.queryByText(TEXTS.recorded)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: TEXTS.accept })).toBeInTheDocument();
+  });
+
+  it("rn704: an input of exactly the limit is accepted", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByLabelText(TEXTS.inputLabel), "x".repeat(BASE.limite_caracteres));
+    expect(screen.getByRole("button", { name: TEXTS.verifyButton })).toBeEnabled();
+  });
+
+  it.each([
+    [true, false],
+    [false, true],
+  ])("rn706: with LLM extraction %s, the rules-only message shows: %s", async (extracao_llm, shown) => {
+    // The flag that counts is the extraction one, whatever the Ask tab says.
+    routes["/api/base"] = () => ({
+      status: 200,
+      json: { ...BASE, extracao_llm, perguntar_disponivel: false },
+    });
+    render(<App />);
+    await screen.findByLabelText(TEXTS.inputLabel);
+    expect(screen.queryByText(TEXTS.rulesOnly) !== null).toBe(shown);
+  });
+
+  it("rn704: the counter counts an emoji as one character, like the server", async () => {
+    render(<App />);
+    const box = await screen.findByLabelText(TEXTS.inputLabel);
+    fireEvent.change(box, { target: { value: "📌".repeat(BASE.limite_caracteres) } });
+    expect(screen.getByText(TEXTS.characters(60, 60))).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: TEXTS.verifyButton })).toBeEnabled();
+  });
+
+  it("rn407: the stylesheet gives each state its color, gray for Fora da base", async () => {
+    // Vitest leaves CSS imports empty, so the file is read from disk (no Node types installed).
+    const fs = await import("node:fs" as string);
+    const styles: string = fs.readFileSync("src/styles.css", "utf8");
+    for (const [className, color] of [
+      ["conferida", "green"],
+      ["corrigida", "blue"],
+      ["divergente", "yellow"],
+      ["fora", "gray"],
+    ]) {
+      expect(styles).toContain(`.badge-${className}, .mark-${className} { color: var(--${color});`);
+    }
+  });
+
+  it("rn601: a span shared by two citations is not marked Conferida when one is Divergente", async () => {
+    const [first] = RESULT.citacoes;
+    const shared = { ...first, correcao: null };
+    const citacoes: Citation[] = [
+      { ...shared, estado: "CONFERIDA" },
+      { ...shared, estado: "DIVERGENTE" },
+    ];
+    routes["/api/verificar"] = () => ({ status: 200, json: { ...RESULT, citacoes } });
+    await verifyText();
+    const mark = screen.getByLabelText(TEXTS.markedText).querySelector(".mark")!;
+    expect(mark).toHaveAttribute("data-state", "DIVERGENTE");
+    expect(mark).toHaveTextContent("Divergente");
   });
 });
