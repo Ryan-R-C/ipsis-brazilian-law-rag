@@ -155,6 +155,7 @@ class _Made:
     state: CitationState
     errors: tuple[ErrorType, ...] = ()
     target: str | None = None  # where a CORRIGIDA goes
+    labeled: bool = True  # False: an extra, whose result matches no gold citation
 
 
 class _FakeValidator:
@@ -172,11 +173,12 @@ def _run(*made: _Made) -> Counts:
     for word, m in zip(words, made, strict=True):
         start = text.index(word)
         end = start + len(word)
-        golds.append(
-            GoldCitation(
-                start, end, word, None, m.gold_provision, m.gold_state, m.gold_errors, None
+        if m.labeled:
+            golds.append(
+                GoldCitation(
+                    start, end, word, None, m.gold_provision, m.gold_state, m.gold_errors, None
+                )
             )
-        )
         citation = Citation(
             start, end, word, CitationType.SPECIFIC, None, None, None, ExtractionMethod.RULE
         )
@@ -243,6 +245,36 @@ def test_rn804_wrongful_rate_is_divided_by_the_corrections_made() -> None:
     assert (r["correcoes"]["total"], r["correcoes"]["esperadas"]) == (3, 2)
     assert r["correcoes_indevidas"]["contagem"] == 2
     assert r["correcoes_indevidas"]["taxa"] == 0.6667
+
+
+# An extracted citation with no gold label: its gold fields are not read.
+EXTRA_CORRECTION = _Made(
+    CONFERIDA, "zorbo:art1", (), CORRIGIDA, (ErrorType.T3,), "zorbo:art2", labeled=False
+)
+
+
+@pytest.mark.parametrize(
+    ("made", "total", "rate"),
+    [
+        ((EXTRA_CORRECTION,), 1, 1.0),
+        ((RIGHT_CORRECTION, EXTRA_CORRECTION), 2, 0.5),
+        ((RIGHT_CORRECTION, EXTRA_CORRECTION, EXTRA_CORRECTION), 3, 0.6667),
+    ],
+    ids=["extra_alone", "right_and_extra", "right_and_two_extras"],
+)
+def test_rn804_total_of_corrigida_includes_the_ones_without_a_gold_label(
+    made: tuple[_Made, ...], total: int, rate: float
+) -> None:
+    """RN-804: "Taxa de correção indevida = (CORRIGIDA em citações corretas + CORRIGIDA para um
+    alvo diferente do rótulo-ouro) ÷ total de CORRIGIDA." The total is every CORRIGIDA of the
+    run, so the wrongful count never exceeds it and the rate never goes above 1."""
+    r = summary(_run(*made), Config())
+    wrongful = r["correcoes_indevidas"]
+    assert r["correcoes"]["total"] == total
+    assert wrongful["contagem"] == sum(not m.labeled for m in made)
+    assert wrongful["em_citacao_fora_do_ouro"] == wrongful["contagem"]
+    assert wrongful["contagem"] <= r["correcoes"]["total"]
+    assert wrongful["taxa"] == rate
 
 
 def test_rn804_detection_precision_and_recall_per_error_type() -> None:
