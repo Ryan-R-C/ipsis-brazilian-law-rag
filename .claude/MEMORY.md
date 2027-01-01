@@ -8,20 +8,20 @@ Updated on 2027-01-01.
 
 - The implementation order of `CLAUDE.md` is finished. The current track, from the owner's plan, is harder tests of citations and validation paths that need no owner decision and do not change the evaluation.
 - Done on this track and merged: #60/#62, #67, #70 (#68, #69), #71, #75 (#72 to #74), #77 (RN-403), #78 (RN-506) and #79 (working rules and this file).
-- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81) and the RN-405 real-base tests (#82).
+- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81), the RN-405 real-base tests (#82) and the RN-501 guard (#83).
 
 ## Next step
 
-1. The next test gap, checked first against the tests on `main`, stacked on #82. Candidates:
-   - RN-501: no path outside the RN-402 CORRIGIDA steps produces CORRIGIDA.
+1. The next test gap, checked first against the tests on `main`, stacked on #83. Look for mutants that survive the whole suite (as the 5c excerpt swap did before #83), starting with the RN-402 steps that have only synthetic-base tests.
 
 ## Open PRs and merge order
 
 #79 merged on 2026-12-31.
 
-1. #80 (stack 2 of 4): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
-2. #81 (stack 3 of 4): RN-404 tests on the real base. Base: #80's branch.
-3. #82 (stack 4 of 4): RN-405 tests on the real base. Base: #81's branch.
+1. #80 (stack 2 of 5): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
+2. #81 (stack 3 of 5): RN-404 tests on the real base. Base: #80's branch.
+3. #82 (stack 4 of 5): RN-405 tests on the real base. Base: #81's branch.
+4. #83 (stack 5 of 5): RN-501 guard. Base: #82's branch.
 
 After each merge, the next PR's base goes to `main` at once.
 
@@ -42,3 +42,4 @@ After each merge, the next PR's base goes to `main` at once.
 - Raised on 2026-12-31: a range above `MAX_INTERVALO` validates only its ends with no warning that the middle went unchecked (#77); a T2 result has no `dispositivo_id`, not written in the RN (#77); RN-608 against RN-506: the 200-character cut takes from the end, where the notice is, with a margin of 10 characters today (#78).
 - Raised by #81 (RN-404, not settled by the RN): A, a quote in an article's own text and in its clause, where the code counts the article for RN-406 (DIVERGENTE); B, whether the caput of the cited clause's article counts as "another provision" in 5b; C, which descendant `dispositivo_trecho_id` points to when the quote is in several; D, quotes that cross a provision boundary.
 - Raised by #82 (RN-405, not settled by the RN or in conflict with the code): whether `MAX_CANDIDATOS` also cuts the candidates that RN-406, RN-402 1e, the amendment-block lock and the two readings require (today it does: a tie of 13 shows 3); steps 1b, 2 and 4 show no candidates; the similarity band scores only a preselection of 20, so it can miss the highest similarity, even in the cited statute; similarity over every statute, repealed ones included, and over own text, not full text; whether a quote too short for 3b and 5b enters that band; the neighbors' order, and the article left out of the neighbors of a missing provision inside it; the search and the neighbors do not drop provisions out of force.
+- Raised by #83 (RN-501 guard): A1, whether "vigente" covers provisions of repealed statutes (stored as VIGENTE) and whether a match there ties with one in force (3c suggests not); A2, whether ancestors count for "vigente"; A3, whether the `original` of T3, T4 and T7 is the whole span; A4, whose `alterado_por` counts in 5c; A5, matching by character or by word; A6, what "nenhum outro dispositivo bate" covers in 5c; "§ I" with a sole paragraph; step 4 on the provision's own status or its line; the `_step_3a` docstring does not cite the two-readings rule.
