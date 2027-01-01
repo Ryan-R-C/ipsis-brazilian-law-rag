@@ -4,6 +4,7 @@ The behavior cases use synthetic HTML with generic text ("Texto A"), never law t
 (RN-806). The rebuild of the 8 statutes uses the versioned files in `dados/fontes/`.
 """
 
+import hashlib
 import json
 import re
 import shutil
@@ -26,7 +27,7 @@ from ipsis.domain import ProvisionLevel, ProvisionStatus, StatuteType
 from ipsis.ingestion import __main__ as ingestion_cli
 from ipsis.ingestion.catalog import CATALOG, Adapter, CatalogEntry
 from ipsis.ingestion.collection import InvalidLocalSource, read_local_source
-from ipsis.ingestion.common import DivergentMetadata, SourceMetadata
+from ipsis.ingestion.common import DivergentMetadata, SourceMetadata, roman_to_int
 from ipsis.ingestion.pipeline import ingest
 from ipsis.ingestion.planalto_html import (
     UNLABELED,
@@ -36,7 +37,8 @@ from ipsis.ingestion.planalto_html import (
     page_lines,
     read_label,
 )
-from ipsis.ingestion.planalto_html.tables import CHECKED_OUT
+from ipsis.ingestion.planalto_html.tables import CHECKED_OUT, LABEL_CORRECTIONS
+from ipsis.official_sources import UnofficialSource
 
 from .conftest import BASE_DIR, ROOT
 
@@ -1089,3 +1091,285 @@ def test_rn303_planalto_double_suffix_ends_at_the_next_heading() -> None:
     d = _by_id(r)
     assert list(d) == ["TESTE:art1", "TESTE:art2"]
     assert d["TESTE:art2"].amended_by is None and not r.report.errors
+
+
+# --- Surviving mutants of RN-1xx ---------------------------------------------------------------
+# Synthetic pages with invented words (RN-806); the norm numbers are made up.
+
+
+def _local_sources(
+    folder: Path, *, legal_force: str | None = None, metadata_url: str | None = None
+) -> Path:
+    """A synthetic `dados/fontes/planalto/` for INPUT: page, metadata and manifest."""
+    folder.mkdir()
+    metadata: dict[str, str] = {"legislationIdentifier": META.urn, "legislationDate": "2000-01-02"}
+    if legal_force:
+        metadata["legislationLegalForce"] = legal_force
+    files = {
+        "teste.htm": _page("Art. 1º Zorbo blimpo."),
+        "teste.json": json.dumps(metadata).encode(),
+    }
+    for name, content in files.items():
+        (folder / name).write_bytes(content)
+
+    def record(name: str, url: str) -> dict[str, str]:
+        return {
+            "arquivo": name,
+            "url": url,
+            "data_coleta": "2026-12-03",
+            "sha256": hashlib.sha256(files[name]).hexdigest(),
+        }
+
+    statute = record("teste.htm", INPUT.url)
+    manifest = {
+        "diplomas": {
+            "TESTE": {
+                **statute,
+                "metadados": record("teste.json", metadata_url or INPUT.metadata_url),
+            }
+        }
+    }
+    (folder / "manifesto.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return folder
+
+
+def test_rn103_planalto_page_without_the_heading_stops() -> None:
+    """RN-103: "o tipo, o número e a data de cada diploma DEVEM ser conferidos". The Planalto
+    adapter checks them in the page heading too, so a page without it cannot be accepted."""
+    page = "<html><body><p>Art. 1º Zorbo blimpo.</p></body></html>".encode("cp1252")
+    with pytest.raises(DivergentMetadata, match="epígrafe não encontrada"):
+        convert_planalto(page, INPUT, META)
+
+
+def test_rn103_planalto_ingestion_with_mismatched_metadata_does_not_write(tmp_path: Path) -> None:
+    """RN-103: "se houver divergência, a ingestão daquele diploma é interrompida". The heading
+    matches the catalog here; only the status in the metadata diverges."""
+    sources = _local_sources(tmp_path / "planalto", legal_force="NotInForce")
+    base = tmp_path / "base"
+    with pytest.raises(DivergentMetadata, match="revogado"):
+        ingest(INPUT, base, tmp_path / "cache", sources_dir=sources)
+    assert not base.exists()
+
+
+def test_rn103_planalto_urn_written_to_the_base_comes_from_the_source(tmp_path: Path) -> None:
+    """RN-103: "A URN LexML do diploma DEVE vir da fonte, nunca montada à mão". The catalog's
+    `query_urn` is only the lookup key; here it is written differently from the source's."""
+    entry = replace(INPUT, query_urn="chave-de-consulta-zorbo")
+    sources = _local_sources(tmp_path / "planalto")
+    ingest(entry, tmp_path / "base", tmp_path / "cache", sources_dir=sources)
+    (statute,) = read_statutes(tmp_path / "base")
+    assert statute.urn == META.urn
+
+
+def test_rn104_local_source_of_the_metadata_must_be_official(tmp_path: Path) -> None:
+    """RN-104: "Só valem fontes oficiais". The metadata file has its own URL in the manifest,
+    which no catalog comparison covers."""
+    sources = _local_sources(tmp_path / "planalto", metadata_url="https://exemplo.invalid/x")
+    with pytest.raises(UnofficialSource):
+        read_local_source(sources, "TESTE", INPUT.url)
+
+
+def test_rn105_planalto_amendment_block_links_to_the_provision_that_amends() -> None:
+    """RN-105: the text of another norm "fica guardado à parte, ligado ao dispositivo que
+    contém a alteração"; the source's annotation is not part of that norm's text."""
+    r = _convert(
+        "Art. 1º Zorbo blimpo:",
+        "I - a Lei nº 1, de 1990, passa a vigorar com a seguinte redação:",
+        "“Art. 9º Quaxo. (Incluído pela Lei nº 9.999, de 3.4.2010)",
+        "Parágrafo único. Quaxo blimpo.” (NR)",
+        "Art. 2º Zorbo.",
+    )
+    (block,) = r.blocks
+    assert block.provision_id == "TESTE:art1.inc1"
+    assert "Quaxo blimpo" in block.text and "Incluído" not in block.text
+    assert not r.report.errors
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        (
+            ("Art. 1º Zorbo:", "“Art. 9º Quaxo.", "Art. 2º Blimpo."),
+            "bloco de alteração sem aspas de fechamento",
+        ),
+        # Unquoted block that no later article of the statute ends.
+        (
+            (
+                "Art. 1º O Decreto-Lei nº 1, de 1940, passa a vigorar com as seguintes alterações:",
+                "1) Art. 9º Quaxo.",
+                "§ 4º Blimpo.",
+            ),
+            "bloco de alteração sem aspas não terminou",
+        ),
+    ],
+)
+def test_rn105_planalto_amendment_block_that_never_ends_becomes_error(
+    body: tuple[str, ...], message: str
+) -> None:
+    """RN-105: "Cada dispositivo DEVE ser armazenado separadamente". A block left open takes
+    in the lines that follow it, so the base must not be written."""
+    r = _convert(*body)
+    assert any(message in e for e in r.report.errors)
+
+
+def test_rn303_planalto_suffixed_clause_subclause_and_item_keep_the_letter() -> None:
+    """RN-105 and RN-303: each provision is stored separately, with its own canonical ID; an
+    added one ("I-A") is not the same provision as "I"."""
+    r = _convert(
+        "Art. 1º Zorbo:",
+        "I - blimpo;",
+        "I-A - quaxo:",
+        "a) zorbo;",
+        "a-A) blimpo:",
+        "1. quaxo;",
+        "1-A. zorbo.",
+        "Art. 2º Blimpo.",
+    )
+    assert r.report.errors == []
+    art1, inc1, inc1a, alia, alia_a, item1, item1a, art2 = r.provisions
+    ids = [d.id for d in r.provisions]
+    assert len(set(ids)) == len(ids)
+    # RN-303 writes the suffix only on articles; the base's convention for clauses is this one.
+    assert inc1a.id == "TESTE:art1.inc1A"
+    # The suffixed subclause and item keep their own IDs and parents (their format is not in
+    # RN-303, see #60).
+    assert [d.parent_id for d in (inc1, inc1a, alia, alia_a, item1, item1a)] == [
+        art1.id,
+        art1.id,
+        inc1a.id,
+        inc1a.id,
+        alia_a.id,
+        alia_a.id,
+    ]
+    assert art2.parent_id is None
+
+
+def test_rn105_planalto_gap_in_the_clauses_is_listed() -> None:
+    """RN-105: a missing sibling is a provision not stored. Only subclause letters skip k, w
+    and y; clause 11 is listed like any other."""
+    romans = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XII")
+    clauses = [f"{n} - zorbo;" for n in romans]
+    r = _convert("Art. 1º Blimpo:", *clauses)
+    assert r.report.sequence_gaps == ["TESTE:art1.inc11"]
+
+
+def test_rn105_planalto_unlabeled_line_after_item_ending_in_colon_becomes_error() -> None:
+    """RN-105, closed table `UNLABELED`: "Outside this table, the line after "…:" becomes an
+    error" (so the text is not truncated), at every level."""
+    r = _convert(
+        "Art. 1º Zorbo:", "I - blimpo:", "a) quaxo:", "1. zorbo:", "Quaxo blimpo sem rótulo."
+    )
+    assert any("linha sem rótulo" in e for e in r.report.errors)
+
+
+def test_rn107_planalto_unread_annotation_line_becomes_error() -> None:
+    """RN-107: the source's note that another norm touched the wording must be read; a verb
+    the adapter does not know is an error, not an epigraph."""
+    r = _convert("Art. 1º Zorbo.", "(Blimpado pela Lei nº 9.999, de 3.4.2010)", "Art. 2º Quaxo.")
+    assert any("anotação não reconhecida" in e for e in r.report.errors)
+
+
+def test_rn106_planalto_plural_vetoed_mark_of_a_collective_label() -> None:
+    """RN-106: "A ingestão DEVE reconhecer as marcações do texto oficial, como ... (VETADO)"."""
+    r = _convert("Art. 1º Zorbo.", "§§ 1º e 2º (VETADOS)", "Art. 2º Blimpo.")
+    d = _by_id(r)
+    assert [d[f"TESTE:art1.par{n}"].status for n in (1, 2)] == [ProvisionStatus.VETOED] * 2
+    assert not r.report.errors
+
+
+def test_rn106_planalto_repeal_written_without_parentheses_names_the_norm() -> None:
+    """RN-106: "Quando a fonte indicar a norma revogadora, ela vai em revogado_por"."""
+    r = _convert("Art. 1º Zorbo.", "Art. 2º Revogado pela Lei nº 9.999, de 3.4.2010.")
+    d = _by_id(r)["TESTE:art2"]
+    assert d.status is ProvisionStatus.REPEALED
+    assert d.repealed_by is not None and d.repealed_by.startswith("Lei nº 9.999, de 3.4.2010")
+
+
+def test_rn105_planalto_collective_range_with_suffix_is_not_expanded() -> None:
+    """RN-105: each provision is stored. What lies between "2-A" and "4" cannot be listed, so
+    the adapter refuses the label instead of keeping only its ends."""
+    r = _convert("Art. 1º Zorbo.", "Arts. 2-A a 4 (Revogados pela Lei nº 9.999, de 3.4.2010)")
+    assert any("rótulo não reconhecido" in e for e in r.report.errors)
+    assert list(_by_id(r)) == ["TESTE:art1"]
+
+
+def test_rn106_planalto_vetoed_par1_does_not_take_the_place_of_the_sole_paragraph() -> None:
+    """RN-106, decision of 04/12/2026: the sole paragraph is the previous position of § 1 only
+    when § 1 is neither vetoed nor repealed."""
+    r = _convert(
+        "Art. 1º Zorbo.",
+        "Parágrafo único. Blimpo.",
+        "§ 1º (VETADO) (Renumerado do parágrafo único pela Lei nº 9.999, de 3.4.2010)",
+    )
+    d = _by_id(r)
+    assert d["TESTE:art1.parunico"].status is ProvisionStatus.IN_FORCE
+    assert d["TESTE:art1.par1"].status is ProvisionStatus.VETOED
+    assert r.report.renumbered_sole_paragraphs == []
+
+
+@pytest.mark.parametrize(
+    "annotations",
+    [
+        # One of the two norms has no year.
+        "(Incluído pela Lei nº 1.111, de 5.6.2001) (Redação dada pela Lei nº 2.222)",
+        # Same year, one without the day and month.
+        "(Incluído pela Lei nº 1.111, de 2001) (Redação dada pela Lei nº 2.222, de 5.6.2001)",
+        # Rectified wording without saying which norm was rectified.
+        "(Retificado)",
+    ],
+)
+def test_rn107_planalto_undecidable_last_amendment_becomes_error(annotations: str) -> None:
+    """RN-107: "Havendo mais de uma, vale a mais recente", and a rectified wording counts as
+    given by the rectified norm. When the page does not settle it, the adapter does not pick."""
+    r = _convert(f"Art. 1º Zorbo. {annotations}")
+    assert any("RN-107" in e for e in r.report.errors)
+
+
+def test_rn107_planalto_restoration_rule_of_an_article_does_not_cover_the_added_one() -> None:
+    """RN-107, closed table `RESTORATIONS`: an entry is an ID prefix "which covers the
+    children". Art. 532-A is not a child of art. 532."""
+    r = _convert("Art. 1º Zorbo.", f"Art. 532-A. Blimpo. {_RESTORED}", input_=TEST_CLT)
+    d = _by_id(r)["CLT:art532A"]
+    assert (d.amended_by, d.last_amended_on) == (None, None)
+
+
+def test_rn107_planalto_amendment_of_the_year_of_the_restoration_becomes_error() -> None:
+    """RN-107: the restoration is of 1946 and the amendment gives only the year 1946, so which
+    one is the most recent cannot be known."""
+    r = _convert(
+        f"Art. 1º Zorbo. {_RESTORED} (Redação dada pela Lei nº 2.222, de 1946)",
+        input_=TEST_CLT,
+    )
+    assert any("restauração" in e for e in r.report.errors)
+
+
+def test_rn107_planalto_two_digit_year_of_the_1940s() -> None:
+    """RN-107: "a data dela em data_ultima_alteracao"; "46" on a page is 1946."""
+    r = _convert("Art. 1º Zorbo. (Redação dada pela Lei nº 1.111, de 3.4.46)")
+    assert _by_id(r)["TESTE:art1"].last_amended_on == date(1946, 4, 3)
+
+
+def test_rn107_planalto_impossible_date_leaves_the_field_empty_and_counts() -> None:
+    """RN-107: "se ainda assim faltar, o campo fica vazio e o caso é contado no relatório"."""
+    r = _convert("Art. 1º Zorbo. (Redação dada pela Lei nº 1.111, de 31.2.2010)")
+    d = _by_id(r)["TESTE:art1"]
+    assert d.amended_by is not None and d.last_amended_on is None
+    assert r.report.no_amendment_date == ["TESTE:art1"]
+
+
+def test_rn105_planalto_label_correction_only_applies_to_the_label() -> None:
+    """RN-105, closed table `LABEL_CORRECTIONS`: "Only the label is corrected; the provision
+    text stays as in the source". The wrong spelling in the middle of a line is not a label."""
+    wrong = next(iter(LABEL_CORRECTIONS["CP"]))
+    r = _convert(f"Art. 1º Zorbo {wrong} blimpo.", input_=replace(INPUT, id="CP"))
+    assert _by_id(r)["CP:art1"].text == f"Zorbo {wrong} blimpo."
+    assert r.report.corrected_labels == []
+
+
+def test_rn304_rn303_planalto_invalid_roman_label_is_not_read_as_a_clause() -> None:
+    """RN-304: "Um romano inválido torna a normalização impossível". In the ingestion there is
+    no canonical ID for it (RN-303), so the line is not stored as a clause and is reported
+    (RN-105)."""
+    assert roman_to_int("IIII") is None
+    r = _convert("Art. 1º Zorbo:", "IIII - blimpo;")
+    assert any("rótulo não reconhecido" in e for e in r.report.errors)
