@@ -9,7 +9,9 @@ In the Planalto statutes, the date of an amending norm written with the year onl
 LexML (RN-107). The answers are kept in dados/fontes/lexml/datas_normas.json, versioned, and only
 what is missing is looked up.
 
-Exits with code 2 if any statute has errors in its ingestion report.
+Exits with code 2 if any statute has errors in its ingestion report. With --todos, a statute
+whose source stops its ingestion (divergent metadata, invalid cache or local source, unofficial
+URL) is reported, the others are still rebuilt, and the command also exits with code 2.
 """
 
 import argparse
@@ -18,13 +20,20 @@ from pathlib import Path
 
 from ipsis.base.lexml import LexmlResolver, StoredDates
 from ipsis.ingestion.catalog import CATALOG
+from ipsis.ingestion.collection import InvalidCache, InvalidLocalSource
+from ipsis.ingestion.common import DivergentMetadata
 from ipsis.ingestion.pipeline import IngestionWithErrors, ingest
+from ipsis.official_sources import UnofficialSource
 
 ROOT = Path(__file__).resolve().parents[4]
 BASE_DIR = ROOT / "dados" / "base"
 CACHE_DIR = ROOT / "dados" / "cache"
 PLANALTO_SOURCES_DIR = ROOT / "dados" / "fontes" / "planalto"
 LEXML_DATES = ROOT / "dados" / "fontes" / "lexml" / "datas_normas.json"
+
+# Failures that concern one statute's source (RN-103, RN-104). Anything else is a programming
+# error and stops the command.
+STATUTE_STOPS = (DivergentMetadata, InvalidCache, InvalidLocalSource, UnofficialSource)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -61,6 +70,13 @@ def main(argv: list[str] | None = None) -> int:
         except IngestionWithErrors as e:
             report = e.report
             print(f"{statute_id}: base NOT updated; see relatorio_ingestao.json", file=sys.stderr)
+        except STATUTE_STOPS as e:
+            if not args.all_statutes:
+                raise
+            # RN-701: the type only. The detail comes with --diploma, which does not catch it.
+            print(f"{statute_id}: base NOT updated ({type(e).__name__})", file=sys.stderr)
+            exit_code = 2
+            continue
         print(
             f"{statute_id}: {report.total_provisions} provisions {report.by_status} | "
             f"excluded MP nodes: {len(report.excluded_mp)} | "
