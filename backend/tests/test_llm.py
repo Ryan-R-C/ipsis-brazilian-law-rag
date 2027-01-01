@@ -192,3 +192,26 @@ def test_rn208_model_refusal_in_extraction_ignores_the_span() -> None:
         "Conforme o primeiro artigo do CC, vale.", llm_extractor=LLMExtractor(_client(sdk, []))
     )
     assert r.llm_failures == 1
+
+
+# --- Surviving mutants of RN-7xx -----------------------------------------------------------------
+
+
+def test_rn706_cache_tokens_are_metered() -> None:
+    """RN-706: the cap counts what is spent, and cache reads and writes are billed."""
+    usages: list[tuple[str, Usage]] = []
+    sdk = _FakeSdk(json_=_json([]))
+    sdk.messages = SimpleNamespace(
+        create=lambda **_: SimpleNamespace(
+            content=[SimpleNamespace(type="text", text=_json([]))],
+            stop_reason="end_turn",
+            usage=SimpleNamespace(
+                input_tokens=100,
+                output_tokens=50,
+                cache_read_input_tokens=7,
+                cache_creation_input_tokens=11,
+            ),
+        )
+    )
+    _client(sdk, usages).generate_json("s", "t", {})
+    assert usages == [("modelo-x", Usage(100, 50, cache_read=7, cache_write=11))]

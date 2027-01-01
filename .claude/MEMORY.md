@@ -8,23 +8,24 @@ Updated on 2027-01-01.
 
 - The implementation order of `CLAUDE.md` is finished. The current track, from the owner's plan, is harder tests of citations and validation paths that need no owner decision and do not change the evaluation.
 - Done on this track and merged: #60/#62, #67, #70 (#68, #69), #71, #75 (#72 to #74), #77 (RN-403), #78 (RN-506) and #79 (working rules and this file).
-- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81), the RN-405 real-base tests (#82), the RN-501 guard (#83), and the tests for mutants that survived the whole suite in the validator (#84), in extraction and normalization (#85), and in corrections, explanations and the API (#86).
+- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81), the RN-405 real-base tests (#82), the RN-501 guard (#83), and the tests for mutants that survived the whole suite in the validator (#84), in extraction and normalization (#85), in corrections, explanations and the API (#86), and in privacy, limits and the cost cap (#87).
 
 ## Next step
 
-1. The next test gap, checked first against the tests on `main`, stacked on #85. The mutant sweeps are done for the validator (#84: 53 mutants, 15 survived) and for extraction and normalization (#85: 50 mutants, 34 survived, none caught by the evaluation). The third sweep, over corrections, explanations and the API, is #86 (28 mutants, 17 survived). Candidates: the same sweep over the API limits and privacy (RN-701, RN-704, RN-706), or over ingestion (RN-1xx).
+1. The next test gap, checked first against the tests on `main`, stacked on #85. The mutant sweeps are done for the validator (#84: 53 mutants, 15 survived) and for extraction and normalization (#85: 50 mutants, 34 survived, none caught by the evaluation). Four sweeps are done: #84 (validator, 15 of 53 survived), #85 (extraction, 34 of 50), #86 (corrections and API, 17 of 28) and #87 (privacy, limits and cost cap, 25 of 36). Candidates: ingestion (RN-1xx), the frontend, or the evaluation itself (RN-8xx).
 
 ## Open PRs and merge order
 
 #79 merged on 2026-12-31.
 
-1. #80 (stack 2 of 8): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
-2. #81 (stack 3 of 8): RN-404 tests on the real base. Base: #80's branch.
-3. #82 (stack 4 of 8): RN-405 tests on the real base. Base: #81's branch.
-4. #83 (stack 5 of 8): RN-501 guard. Base: #82's branch.
-5. #84 (stack 6 of 8): tests for the RN-402 mutants that survived the suite. Base: #83's branch.
-6. #85 (stack 7 of 8): the same for extraction and normalization. Base: #84's branch.
-7. #86 (stack 8 of 8): the same for corrections, explanations and the API. Base: #85's branch.
+1. #80 (stack 2 of 9): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
+2. #81 (stack 3 of 9): RN-404 tests on the real base. Base: #80's branch.
+3. #82 (stack 4 of 9): RN-405 tests on the real base. Base: #81's branch.
+4. #83 (stack 5 of 9): RN-501 guard. Base: #82's branch.
+5. #84 (stack 6 of 9): tests for the RN-402 mutants that survived the suite. Base: #83's branch.
+6. #85 (stack 7 of 9): the same for extraction and normalization. Base: #84's branch.
+7. #86 (stack 8 of 9): the same for corrections, explanations and the API. Base: #85's branch.
+8. #87 (stack 9 of 9): the same for privacy, limits and the cost cap. Base: #86's branch.
 
 After each merge, the next PR's base goes to `main` at once.
 
@@ -66,3 +67,8 @@ After each merge, the next PR's base goes to `main` at once.
   - an invented norm with LexML down is FORA_DA_BASE (step 1c), so Perguntar does not regenerate;
   - whether RN-503 covers normalization;
   - the evaluation measures `validate_text`, not `check_text`, so the demotions of `apply_corrections` are invisible to it.
+- Raised by #87 (privacy, limits and cost cap sweep):
+  - the raw body limit read chunk by chunk is only in docstrings and `etapa-6.md`, and is untested;
+  - whether LLM extraction may run after the cap is reached in the middle of a Perguntar answer (two sentences of `etapa-7.md` can be read as conflicting);
+  - whether RN-704 "caracteres" are code points or graphemes;
+  - whether the RN-706 month is the calendar month.

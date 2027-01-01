@@ -2,6 +2,7 @@
 API. Only `llm/` talks to the provider; the citation state never comes from the LLM (RN-401).
 The cost of each call goes to the meter (RN-706)."""
 
+import sys
 from collections.abc import Iterator
 from types import SimpleNamespace as NS
 from typing import Any
@@ -179,3 +180,40 @@ def test_create_client_picks_the_provider_class() -> None:
     assert isinstance(create_client("Anthropic", "m", "low", meter), AnthropicClient)
     c = create_client("OpenAI", "m", "", meter)
     assert isinstance(c, OpenAICompatibleClient) and c.provider.id == "openai"
+
+
+# --- Surviving mutants of RN-7xx -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("provider_id", "key_env"), [("openai", "OPENAI_API_KEY"), ("kimi", "MOONSHOT_API_KEY")]
+)
+def test_each_provider_gets_only_its_own_key(
+    provider_id: str, key_env: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CLAUDE.md: "the provider key: ANTHROPIC_API_KEY, OPENAI_API_KEY or MOONSHOT_API_KEY", and
+    secrets are the provider's own. With the wrong variable, one provider's key would be sent
+    to another. Dummy keys and a fake SDK."""
+    monkeypatch.setenv("OPENAI_API_KEY", "dummy-OPENAI_API_KEY")
+    monkeypatch.setenv("MOONSHOT_API_KEY", "dummy-MOONSHOT_API_KEY")
+    built: list[dict[str, Any]] = []
+    monkeypatch.setitem(sys.modules, "openai", NS(OpenAI=lambda **kw: built.append(kw) or NS()))
+    client = create_client(provider_id, "m", "", lambda m, u: None)
+    assert isinstance(client, OpenAICompatibleClient)
+    assert client.sdk is not None
+    assert [kw["api_key"] for kw in built] == [f"dummy-{key_env}"]
+
+
+@pytest.mark.parametrize(
+    ("response", "error"),
+    [
+        (_complete(None, refusal="não"), ModelRefusal),
+        (_complete('{"x"', end="length"), IncompleteResponse),
+    ],
+)
+def test_rn706_refused_or_truncated_json_is_still_metered(response: NS, error: type) -> None:
+    """RN-706: the cap counts what is spent, and a refused or cut answer is billed."""
+    c, _, measurements = _client(response)
+    with pytest.raises(error):
+        c.generate_json("s", "t", SCHEMA)
+    assert measurements == [("modelo-x", Usage(7, 3))]

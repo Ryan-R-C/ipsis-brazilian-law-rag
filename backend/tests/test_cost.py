@@ -1,9 +1,12 @@
 """RN-706: monthly cost cap. Stores only the month and the amount spent, no text."""
 
 import sqlite3
-from datetime import date
+from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
 
+import pytest
+
+from ipsis import clock
 from ipsis.api.cost import CostControl
 from ipsis.llm import Prices, Usage
 
@@ -57,3 +60,30 @@ def test_rn701_table_has_only_month_and_amount(tmp_path: Path) -> None:
     con = sqlite3.connect(tmp_path / "custo.sqlite")
     columns = [r[1] for r in con.execute("PRAGMA table_info(custo)")]
     assert columns == ["mes", "usd"]
+
+
+# --- Surviving mutants of RN-7xx -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("later", [date(2027, 1, 31), date(2027, 2, 1), date(2028, 1, 15)])
+def test_rn706_the_cap_is_for_one_month_of_one_year(tmp_path: Path, later: date) -> None:
+    """RN-706: "Ao atingir `TETO_CUSTO_MENSAL_USD`". The same month keeps the spending; the next
+    month, and the same month of the next year, start from zero."""
+    day = [date(2027, 1, 15)]
+    c = _control(tmp_path, 10.0, day)
+    c.record("m", Usage(2_500_000, 0))  # 10 dollars
+    day[0] = later
+    assert c.available() == ((later.year, later.month) != (2027, 1))
+
+
+def test_rn706_the_month_turns_at_midnight_in_brazil(monkeypatch: pytest.MonkeyPatch) -> None:
+    """RN-706; CLAUDE.md: the date is the one in Brazil's time zone (`clock.py`). At 01:00 UTC
+    on 1 January it is still 31 December in Brazil."""
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> datetime:
+            return datetime(2027, 1, 1, 1, 0, tzinfo=UTC).astimezone(tz)
+
+    monkeypatch.setattr(clock, "datetime", Frozen)
+    assert clock.today_in_brazil() == date(2026, 12, 31)
