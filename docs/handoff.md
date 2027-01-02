@@ -9,7 +9,7 @@ Written on 17/12/2026, when the project moved from Claude Code cloud sessions to
 | Rules, conventions, layers, glossary, commands | `CLAUDE.md` |
 | Project status, pending items and next step | `docs/STATUS.md` |
 | History of the project status (the old "Estado atual" of `CLAUDE.md`) | `docs/memoria/historico-estado.md` |
-| Specification (RN-xxx); change only on the owner's request | `docs/regras-de-negocio.md` |
+| Specification (RN-xxx); change only on the owner's request | `docs/rules/` (one file per area) |
 | Product decisions and their reasons | `docs/questoes-de-produto.md` |
 | Per-stage memory: decisions, traps, source quirks | `docs/memoria/etapa-*.md` |
 | Refactoring phases 1 to 8i and how each was verified | `docs/memoria/refactoring.md` |

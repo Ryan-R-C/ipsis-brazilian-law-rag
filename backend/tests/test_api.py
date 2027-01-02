@@ -387,8 +387,7 @@ def test_rn502_rn602_t5_response_has_original_new_errors_and_warning(client: Tes
 def test_rn602_error_names_are_the_ones_of_the_types_of_error_table() -> None:
     """RN-602: "erros em linguagem simples"; section 2 of the RN names each code. The table is
     read from the RN itself, so the test follows the document."""
-    rn = (Path(__file__).parents[2] / "docs" / "regras-de-negocio.md").read_text()
-    section = rn.split("## 2. Tipos de erro", 1)[1].split("\n## ", 1)[0]
+    section = (Path(__file__).parents[2] / "docs" / "rules" / "02-error-types.md").read_text()
     table = dict(re.findall(r"^\| (T[1-9]) \| ([^|]+?) \|", section, flags=re.M))
     assert len(table) == 9, "precondition: the section 2 table was not read"
     assert table == ERROR_NAMES

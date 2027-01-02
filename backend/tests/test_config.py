@@ -78,8 +78,7 @@ def test_rn805_wrongful_correction_limit_accepts_rate() -> None:
 
 def test_rn12_every_field_maps_to_a_parameter_of_the_rn_table() -> None:
     """The fields are in English; the `IPSIS_*` variables keep the names of RN section 12."""
-    rn = (Path(__file__).parents[2] / "docs" / "regras-de-negocio.md").read_text()
-    section = rn.split("## 12. Parâmetros", 1)[1].split("\n## ", 1)[0]
+    section = (Path(__file__).parents[2] / "docs" / "rules" / "12-parameters.md").read_text()
     table = set(re.findall(r"^\| `([A-Z0-9_]+)` \|", section, flags=re.M))
     assert set(RN_NAMES) == {f.name for f in fields(Config)}
     assert set(RN_NAMES.values()) == table
