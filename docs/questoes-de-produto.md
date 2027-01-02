@@ -159,7 +159,19 @@ O conjunto de teste deve existir antes do sistema, porque é ele que produz o n�
 
 Algumas escolhas técnicas mudam o que o produto promete; o fluxo abaixo mostra em que etapa cada uma entra.
 
-*[Diagrama no documento original: fluxo de validação · 2 entradas, 6 etapas, 4 estados. Não exportado para o repositório.]*
+```mermaid
+flowchart LR
+    T[Verificar texto<br/>pasted text] --> E[Extract citations]
+    Q[Perguntar<br/>question] --> R[RAG answer] --> E
+    E --> N[Normalize] --> L[Look up canonical ID] --> V[Existence and force] --> X[Compare quoted text] --> K[Decide state]
+    K --> S1[CONFERIDA]
+    K --> S2[CORRIGIDA]
+    K --> S3[DIVERGENTE]
+    K --> S4[FORA_DA_BASE]
+    S3 -.->|Perguntar only: regenerate once, COR-3| R
+```
+
+*(Redesenhado a partir da descrição do diagrama original. O caminho completo da validação está em [`docs/architecture/validation.md`](architecture/validation.md).)*
 
 As duas abas passam pelo mesmo validador; só o modo pergunta regenera a resposta quando uma citação diverge (COR-3).
 
