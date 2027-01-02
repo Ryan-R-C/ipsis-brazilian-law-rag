@@ -104,7 +104,7 @@ npm run gen:api                                 # regenerates openapi.json and s
 ## Conventions
 
 - **Code in English** (user decision on 2026-12-04): identifiers, docstrings and comments (`Provision`, `validate_citation()`, `CitationState.CONFERIDA`). The translation finished on 2026-12-13 (phases 8a to 8i): new code is born in English. Use the glossary below for the legal vocabulary.
-- **Names identical to the RN, untranslated.** The states (`CONFERIDA`, `CORRIGIDA`, `DIVERGENTE`, `FORA_DA_BASE`, `REFERENCIA_GENERICA`), the error types (`T1` to `T9`), the warnings (`VERIFICACAO_INCOMPLETA`, `ALTERACAO_RECENTE`…) and the `RN-xxx` IDs use exactly the names of the specification, which stays in Portuguese.
+- **Names identical to the RN, untranslated.** The states (`CONFERIDA`, `CORRIGIDA`, `DIVERGENTE`, `FORA_DA_BASE`, `REFERENCIA_GENERICA`), the error types (`T1` to `T9`), the warnings (`VERIFICACAO_INCOMPLETA`, `ALTERACAO_RECENTE`…) and the `RN-xxx` IDs use exactly the names of the specification, where they stay in Portuguese although the rules are in English.
 - **What does not change with the translation**, because it is a contract or data and the refactoring's safety net requires equality:
   - the texts shown to the user, which stay in Portuguese;
   - the canonical IDs (`CC:art5.par1.inc2`);
