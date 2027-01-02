@@ -19,6 +19,6 @@ Ipsis's rules existed before Trama and stay where they are: one file per area in
 | `docs/rules/12-parameters.md` | rules: parameters | `1691e85c161b2162ec27fb9c73e8a041778ad7c7237739a1fd524bedee76625e` |
 | `docs/rules/13-out-of-scope.md` | rules: out of scope | `3965f4fb85d176b2c991857b5380fe2b190ecf372180247aef73cadf5fe48945` |
 | `docs/rules/14-history.md` | rules: history | `19c8c45dc5b3e14be8d7732aa36345c996a68883596b1440e5fd4c91a800fc4d` |
-| `docs/questoes-de-produto.md` | product decisions | `3d91a72f3810e443f08e37345bf0205d452d6a0add584180cc6b819f0531290b` |
+| `docs/questoes-de-produto.md` | product decisions | `9fd7613fd9d611de69d82e3f869c6a7fc200fa426696abe45ddd97cec70b8bca` |
 
 Changed a source? Update its hash here in the same commit (`sha256sum <file>`). The spec approval stops being valid until the owner approves again, which is the point: no new rule gets in without the gate.
