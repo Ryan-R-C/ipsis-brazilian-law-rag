@@ -74,7 +74,7 @@ The sample text comes from the test set (cases `inj-correta-001`, `inj-t4-001`, 
 
 ### Decisions worth reading
 
-- **Specification before code.** [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md) has the numbered rules. Each function and each test cites its rule (`test_rn402_3b_...`). When a rule was ambiguous, it changed in the document first.
+- **Specification before code.** [`docs/rules/`](docs/rules/README.md) has the numbered rules, one file per area. Each function and each test cites its rule (`test_rn402_3b_...`). When a rule was ambiguous, it changed in the document first.
 - **Test set before the validator.** The error generator came in step 3; the validator, in step 5.
 - **No typed law text.** Tests, fixtures and examples are generated from the base, and a test checks that neither this README nor the evaluation questions copy passages of the law.
 - **Privacy.** User text goes neither to disk nor to logs.
@@ -147,7 +147,7 @@ docs/                specification, product decisions, status and step memory
 - [`docs/STATUS.md`](docs/STATUS.md): the project status today.
 - [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md): rules for coding agents (the full rules are in `CLAUDE.md`).
 - [`docs/architecture/validation.md`](docs/architecture/validation.md): components, the RN-402 validation order and the result states, as diagrams.
-- [`docs/regras-de-negocio.md`](docs/regras-de-negocio.md): the specification (Portuguese).
+- [`docs/rules/`](docs/rules/README.md): the specification (Portuguese), one file per area.
 - [`docs/questoes-de-produto.md`](docs/questoes-de-produto.md): product decisions and their reasons (Portuguese).
 - [`docs/memoria/`](docs/memoria/): what happened in each step and refactoring phase (Portuguese).
 

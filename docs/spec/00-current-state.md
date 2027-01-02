@@ -16,7 +16,7 @@ pytest, ruff and mypy in `backend/`; `npm run typecheck` and `npm test` (vitest)
 
 ## Sources of truth
 
-- `docs/regras-de-negocio.md`: business rules (RN-xxx)
+- `docs/rules/`: business rules (RN-xxx), one file per area
 - `docs/questoes-de-produto.md`: product decisions
 - Plan: the "Implementation order" section of `CLAUDE.md`, with the state in `docs/STATUS.md`.
 

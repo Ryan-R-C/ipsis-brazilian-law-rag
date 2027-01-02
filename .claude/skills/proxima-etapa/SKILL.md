@@ -8,7 +8,7 @@ disable-model-invocation: true
 Work on step $ARGUMENTS of the "Implementation order" in CLAUDE.md. If no number was given, use the step that `docs/STATUS.md` names as next.
 
 1. **Get your bearings.** Read `docs/STATUS.md` and the memory files of the previous steps in `docs/memoria/`, run `git log --oneline -15` and `git status`, and check what already exists in the code. If the written status does not match the code, say so before going on.
-2. **Read the step's rules.** Open in `docs/regras-de-negocio.md` every RN the step cites and the ones they reference (for example, RN-402 depends on RN-305, RN-404, RN-405 and RN-406). If you need context on why a rule exists, see `docs/questoes-de-produto.md`.
+2. **Read the step's rules.** Open in `docs/rules/` every RN the step cites and the ones they reference (for example, RN-402 depends on RN-305, RN-404, RN-405 and RN-406). If you need context on why a rule exists, see `docs/questoes-de-produto.md`.
 3. **Present a short plan and wait for my ok.** List the RN the step covers, the modules and files you will create, the planned tests (named `test_rnXXX_...`) and any point where an RN is ambiguous, incomplete or in conflict. Ambiguous points become questions; do not invent rules.
 4. **Implement in small slices, test first.** For each RN: write the test, watch it fail, implement, watch it pass. Docstrings cite the RN (`"""RN-402, step 3b."""`). Section 12 parameters come from `config.py`.
 5. **Law text only from the base.** If a test needs legal text or a real article number, generate it by script from `dados/base/` (RN-806). If the base does not have the statute yet, run the ingestion or stop and say what is missing. Never type law text.

@@ -13,8 +13,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-RULES = ROOT / "docs" / "regras-de-negocio.md"
-TABLE = ROOT / "docs" / "rules" / "traceability.md"
+RULES_DIR = ROOT / "docs" / "rules"
+TABLE = RULES_DIR / "traceability.md"
 
 DEFINITION = re.compile(r"^\*\*(RN-\d{3})\b", re.MULTILINE)
 MENTION = re.compile(r"\bRN-\d{3}\b")
@@ -26,8 +26,17 @@ GROUPS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
 )
 
 
+def _rule_files() -> list[Path]:
+    """The area files (`NN-<area>.md`), in section order; not the index or this table."""
+    return sorted(RULES_DIR.glob("[0-9][0-9]-*.md"))
+
+
 def _defined() -> list[str]:
-    return DEFINITION.findall(RULES.read_text(encoding="utf-8"))
+    return [
+        rule
+        for path in _rule_files()
+        for rule in DEFINITION.findall(path.read_text(encoding="utf-8"))
+    ]
 
 
 def _citations() -> dict[str, dict[str, set[str]]]:
@@ -54,7 +63,7 @@ def _render() -> str:
         "To rewrite: `IPSIS_WRITE_TRACEABILITY=1 uv run pytest tests/test_rule_traceability.py`",
         "(from `backend/`).",
         "",
-        f"{len(rules)} rules in `docs/regras-de-negocio.md`, {len(tested)} cited by a test.",
+        f"{len(rules)} rules in `docs/rules/`, {len(tested)} cited by a test.",
         "",
         "| Rule | " + " | ".join(group for group, _, _ in GROUPS) + " |",
         "| --- | " + " | ".join("---" for _ in GROUPS) + " |",
@@ -70,7 +79,7 @@ def _render() -> str:
 
 def test_every_cited_rule_exists() -> None:
     unknown = sorted(set(_citations()) - set(_defined()))
-    assert not unknown, f"Cited but not in docs/regras-de-negocio.md: {unknown}"
+    assert not unknown, f"Cited but not in docs/rules/: {unknown}"
 
 
 def test_traceability_table_is_current() -> None:

@@ -6,7 +6,7 @@ Short rules for any coding agent. The full rules are in `CLAUDE.md`; when this f
 
 Ipsis (`ipsis-brazilian-law-rag`, Python package `ipsis`) is a portfolio project with no real users. A RAG assistant answers questions about 10 Brazilian federal statutes (CF, CC, CPC, CP, CPP, CLT, CDC, CTN, ECA and LGPD) and, before showing the answer, checks every statute citation against an official, versioned base and labels it CONFERIDA, CORRIGIDA, DIVERGENTE or FORA_DA_BASE. The same validator checks text pasted from any LLM.
 
-The specification is `docs/regras-de-negocio.md` (rules with IDs `RN-xxx`, in Portuguese); implement exactly what it says. The reasons are in `docs/questoes-de-produto.md`; if it differs from the RN, the RN win.
+The specification is `docs/rules/` (one file per area, rules with IDs `RN-xxx`, in Portuguese); implement exactly what it says. The reasons are in `docs/questoes-de-produto.md`; if it differs from the RN, the RN win.
 
 ## Layout
 
@@ -44,7 +44,7 @@ If you change `backend/src/ipsis/api/schemas.py` or a route, run `npm run gen:ap
 3. A wrongful correction is the worst bug. When in doubt, DIVERGENTE (RN-503); only the RN-402 steps can produce CORRIGIDA.
 4. FORA_DA_BASE is not an error (RN-407).
 5. User text goes neither to disk nor to logs (RN-701); failures are logged through `ipsis.privacy.log_failure` with the exception type only.
-6. A rule changes in the document first. If an RN is ambiguous, incomplete or conflicts with the code, stop and ask. Don't edit `docs/regras-de-negocio.md`, `dados/base/` or `backend/evaluation/dados/` unless asked, and never to make a test pass.
+6. A rule changes in the document first. If an RN is ambiguous, incomplete or conflicts with the code, stop and ask. Don't edit the rule files in `docs/rules/`, `dados/base/` or `backend/evaluation/dados/` unless asked, and never to make a test pass.
 7. Write the test first; the test name and the docstring cite the RN (`test_rn402_3b_...`, `"""RN-402, step 3b."""`). RN parameters come from `config.py`.
 8. Code, docs, comments, commit messages and PR bodies are in English. User-facing texts, RN names (states, error types, warnings), canonical IDs, data files, `resumo.json` keys, `IPSIS_*` variables and API JSON fields stay as they are.
 9. Secrets live only in `.env`, outside git. Don't call a real LLM provider or run the baselines and T8 unless asked: they cost money.
