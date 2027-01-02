@@ -1,26 +1,28 @@
-## 9. Saída e interface
+## 9. Output and interface
 
-**RN-601 — Estados visíveis.** Cada citação é marcada com cor, ícone e rótulo; a cor nunca aparece sozinha.
+**RN-601 — Visible states.** Each citation is marked with a color, an icon and a label; color never appears alone. The labels are interface texts, in Portuguese, followed by their meaning in English.
 
-| Estado | Rótulo | Cor |
+| State | Label | Color |
 | --- | --- | --- |
-| CONFERIDA | Conferida | verde |
-| CORRIGIDA | Corrigida | azul |
-| DIVERGENTE | Divergente | amarelo |
-| FORA_DA_BASE | Fora da base | cinza |
-| REFERENCIA_GENERICA | Referência genérica | sem destaque; entra só na contagem |
-| CONFERINDO (transitório) | Conferindo… | neutro |
+| CONFERIDA | `Conferida` (verified) | green |
+| CORRIGIDA | `Corrigida` (corrected) | blue |
+| DIVERGENTE | `Divergente` (divergent) | yellow |
+| FORA_DA_BASE | `Fora da base` (outside the base) | gray |
+| REFERENCIA_GENERICA | `Referência genérica` (generic reference) | no highlight; only counted |
+| CONFERINDO (transient) | `Conferindo…` (checking…) | neutral |
 
-**RN-602 — Detalhe da citação.** Ao passar o mouse ou clicar, o usuário vê: texto oficial do dispositivo, link para a fonte, data da base, erros em linguagem simples, correção (se houver) e candidatos (se houver).
+**RN-602 — Citation detail.** On hover or click, the user sees: the official text of the provision, a link to the source, the base date, errors in plain language, the correction (if any) and the candidates (if any).
 
-**RN-603 — Data da base.** A data da base (RN-109) fica sempre visível.
+**RN-603 — Base date.** The base date (RN-109) is always visible.
 
-**RN-604 — Aviso fixo.** Este texto DEVE aparecer exatamente assim junto aos resultados: "Conferida significa que o dispositivo existe, está vigente na data da base e, quando há trecho entre aspas, que ele confere com o texto oficial. Não significa que o argumento esteja correto. A responsabilidade pela peça é de quem a assina."
+**RN-604 — Fixed notice.** This text MUST appear exactly like this next to the results: "Conferida significa que o dispositivo existe, está vigente na data da base e, quando há trecho entre aspas, que ele confere com o texto oficial. Não significa que o argumento esteja correto. A responsabilidade pela peça é de quem a assina."
 
-**RN-605 — Vocabulário proibido.** A interface NÃO DEVE usar "garantido", "100%", "validado juridicamente" ou "sem erros".
+*(In English, for reference only; the interface shows the Portuguese text above: "Verified means that the provision exists, is in force on the base date and, when there is a passage in quotation marks, that it matches the official text. It does not mean that the argument is correct. Responsibility for the document lies with whoever signs it.")*
 
-**RN-606 — Streaming.** No modo Perguntar, o texto aparece em streaming e as citações ficam como CONFERINDO até ter resultado. A resposta só é dada como concluída depois da validação e da eventual regeneração.
+**RN-605 — Forbidden vocabulary.** The interface MUST NOT use "garantido", "100%", "validado juridicamente" or "sem erros" ("guaranteed", "100%", "legally validated", "error-free").
 
-**RN-607 — Resumo.** O topo do resultado mostra a contagem de citações por estado.
+**RN-606 — Streaming.** In Ask mode, the text streams in and the citations stay as CONFERINDO until there is a result. The answer is only presented as complete after validation and any regeneration.
 
-**RN-608 — Explicações por template.** As explicações ao usuário vêm de templates, não de LLM, e têm até 200 caracteres por citação.
+**RN-607 — Summary.** The top of the result shows the count of citations per state.
+
+**RN-608 — Template explanations.** The explanations to the user come from templates, not from an LLM, and have at most 200 characters per citation.

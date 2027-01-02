@@ -1,6 +1,6 @@
 # How Ipsis validates a citation
 
-Three diagrams, drawn from the code and the rules. The rules are the source of truth: `docs/rules/` (RN-xxx, in Portuguese). When a diagram and a rule disagree, the rule wins; fix the diagram in the same PR. Values such as `CONFERIDA` are the names used in the code and in the API, kept as they are.
+Three diagrams, drawn from the code and the rules. The rules are the source of truth: `docs/rules/` (RN-xxx). When a diagram and a rule disagree, the rule wins; fix the diagram in the same PR. Values such as `CONFERIDA` are the names used in the code and in the API, kept as they are.
 
 ## Components
 

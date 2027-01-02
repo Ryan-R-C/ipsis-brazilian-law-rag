@@ -6,7 +6,7 @@ Short rules for any coding agent. The full rules are in `CLAUDE.md`; when this f
 
 Ipsis (`ipsis-brazilian-law-rag`, Python package `ipsis`) is a portfolio project with no real users. A RAG assistant answers questions about 10 Brazilian federal statutes (CF, CC, CPC, CP, CPP, CLT, CDC, CTN, ECA and LGPD) and, before showing the answer, checks every statute citation against an official, versioned base and labels it CONFERIDA, CORRIGIDA, DIVERGENTE or FORA_DA_BASE. The same validator checks text pasted from any LLM.
 
-The specification is `docs/rules/` (one file per area, rules with IDs `RN-xxx`, in Portuguese); implement exactly what it says. The reasons are in `docs/questoes-de-produto.md`; if it differs from the RN, the RN win.
+The specification is `docs/rules/` (one file per area, rules with IDs `RN-xxx`); implement exactly what it says. The reasons are in `docs/questoes-de-produto.md`; if it differs from the RN, the RN win.
 
 ## Layout
 
