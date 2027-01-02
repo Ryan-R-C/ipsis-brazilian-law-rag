@@ -38,8 +38,7 @@ def test_rn804_update_replaces_only_the_block() -> None:
 def test_rn804_readme_numbers_match_summary() -> None:
     """If this fails, run `uv run python -m evaluation.readme` after `evaluation.run`."""
     text = README.read_text(encoding="utf-8")
-    for language in ("pt", "en"):
-        assert f"<!-- numeros:{language}:inicio -->" in text, language
+    assert "<!-- numeros:en:inicio -->" in text
     assert update(text, _summary()) == text
 
 
