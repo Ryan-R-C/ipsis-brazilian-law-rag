@@ -55,13 +55,13 @@ The same goes for the T8 experiment (RN-408), in which an LLM judges whether the
 
 The interface is in Portuguese.
 
-![Page overview: the Verificar texto tab with pasted text, the summary by state and the detail of one citation](docs/imagens/visao-geral.png)
+![Page overview: the Verificar texto tab with pasted text, the summary by state and the detail of one citation](docs/assets/visao-geral.png)
 
-![Result: a paragraph with four citations marked Conferida (verified), Corrigida (corrected), Divergente (divergent) and Fora da base (outside the base)](docs/imagens/verificar-resultado.png)
+![Result: a paragraph with four citations marked Conferida (verified), Corrigida (corrected), Divergente (divergent) and Fora da base (outside the base)](docs/assets/verificar-resultado.png)
 
-![A corrected citation: the statute was swapped (Penal Code instead of the Labor Code), and the quoted text identified the right provision, shown next to the official text](docs/imagens/verificar-corrigida.png)
+![A corrected citation: the statute was swapped (Penal Code instead of the Labor Code), and the quoted text identified the right provision, shown next to the official text](docs/assets/verificar-corrigida.png)
 
-![A divergent citation: the provision does not exist in the statute, and the validator shows candidates without correcting](docs/imagens/verificar-divergente.png)
+![A divergent citation: the provision does not exist in the statute, and the validator shows candidates without correcting](docs/assets/verificar-divergente.png)
 
 The sample text comes from the test set (cases `inj-correta-001`, `inj-t4-001`, `inj-t2-001` and `inj-fora_da_base-001`), which is generated from the base. The screenshots come from `frontend/scripts/screenshots.cjs`, with the API running on rules only (no provider key) and with the search embeddings on, which is the default; without them, the candidates of the divergent citation change.
 
@@ -198,13 +198,13 @@ O mesmo vale para o experimento T8 (RN-408), em que um LLM julga se o artigo con
 
 ### Na tela
 
-![Visão geral da página: aba Verificar texto com o texto colado, o resumo por estado e o detalhe de uma citação](docs/imagens/visao-geral.png)
+![Visão geral da página: aba Verificar texto com o texto colado, o resumo por estado e o detalhe de uma citação](docs/assets/visao-geral.png)
 
-![Resultado: um parágrafo com quatro citações marcadas como Conferida, Corrigida, Divergente e Fora da base](docs/imagens/verificar-resultado.png)
+![Resultado: um parágrafo com quatro citações marcadas como Conferida, Corrigida, Divergente e Fora da base](docs/assets/verificar-resultado.png)
 
-![Detalhe de uma citação corrigida: o diploma estava trocado (Código Penal em vez da CLT), e o trecho entre aspas identificou o dispositivo certo, com o texto oficial ao lado](docs/imagens/verificar-corrigida.png)
+![Detalhe de uma citação corrigida: o diploma estava trocado (Código Penal em vez da CLT), e o trecho entre aspas identificou o dispositivo certo, com o texto oficial ao lado](docs/assets/verificar-corrigida.png)
 
-![Detalhe de uma citação divergente: o dispositivo não existe no diploma, e o validador mostra candidatos sem corrigir](docs/imagens/verificar-divergente.png)
+![Detalhe de uma citação divergente: o dispositivo não existe no diploma, e o validador mostra candidatos sem corrigir](docs/assets/verificar-divergente.png)
 
 O texto do exemplo vem do conjunto de teste (casos `inj-correta-001`, `inj-t4-001`, `inj-t2-001` e `inj-fora_da_base-001`), que é gerado a partir da base. As capturas saem de `frontend/scripts/screenshots.cjs`, com a API rodando só com regras (sem chave do provedor) e com os embeddings da busca ligados, que é o padrão; sem eles, os candidatos da citação divergente mudam.
 

@@ -2,38 +2,21 @@
 
 Where the work stopped. Read it at the start of every session (the start hook shows it), update it at the end of each step of the plan and commit it: a cloud session loses whatever is not in the repository. The project's state is in `docs/STATUS.md`; the rules are in `CLAUDE.md` ("Working rules").
 
-Updated on 2027-01-01.
+Updated on 2027-01-02.
 
 ## Current step
 
 - The implementation order of `CLAUDE.md` is finished. The current track, from the owner's plan, is harder tests of citations and validation paths that need no owner decision and do not change the evaluation.
 - Done on this track and merged: #60/#62, #67, #70 (#68, #69), #71, #75 (#72 to #74), #77 (RN-403), #78 (RN-506) and #79 (working rules and this file).
-- Open, waiting for the owner's merge: `docs/STATUS.md` for 2026-12-31 (#80), the RN-404 real-base tests (#81), the RN-405 real-base tests (#82), the RN-501 guard (#83), and the tests for mutants that survived the whole suite in the validator (#84), in extraction and normalization (#85), in corrections, explanations and the API (#86), in privacy, limits and the cost cap (#87), and in the evaluation (#88); the fix of the RN-804 wrongful-rate denominator (#89); the tests for mutants that survived in ingestion (#90); and two ingestion fixes the RN settles: LexML asked before a same-year tie is refused (#91, RN-107), and `--todos` going on after a statute whose source stops it (#92, RN-103); and the tests for frontend mutants that survived `npm test` (#93).
+- Merged on 2027-01-01: #80 to #93 (the 2026-12-31 status, the RN-404 and RN-405 real-base tests, the RN-501 guard, the seven mutant sweeps, and the RN-804, RN-107 and RN-103 fixes).
 
 ## Next step
 
-1. Next, stacked on #93. Seven mutant sweeps are done: #84 (validator, 15 of 53 survived), #85 (extraction, 34 of 50), #86 (corrections and API, 17 of 28), #87 (privacy, limits and cost cap, 25 of 36), #88 (evaluation, 33 of 51), #90 (ingestion and base, 58 of 121) and #93 (frontend, 42 of 52, the most uncovered). Fixes the RN settled: #89 (RN-804 denominator), #91 (RN-107) and #92 (RN-103). Every area now has a sweep; what is left mostly needs the owner's decisions listed below. Candidates without one: the article-caput listing in both directions (RN-106, see #90), checked against the RN text first.
+1. Next, from `main` (or on top of any open PR, stacked). Seven mutant sweeps are done: #84 (validator, 15 of 53 survived), #85 (extraction, 34 of 50), #86 (corrections and API, 17 of 28), #87 (privacy, limits and cost cap, 25 of 36), #88 (evaluation, 33 of 51), #90 (ingestion and base, 58 of 121) and #93 (frontend, 42 of 52, the most uncovered). Fixes the RN settled: #89 (RN-804 denominator), #91 (RN-107) and #92 (RN-103). Every area now has a sweep; what is left mostly needs the owner's decisions listed below. Candidates without one: the article-caput listing in both directions (RN-106, see #90), checked against the RN text first.
 
 ## Open PRs and merge order
 
-#79 merged on 2026-12-31.
-
-1. #80 (stack 2 of 15): `docs/STATUS.md` with the merges of 2026-12-31. Base `main`.
-2. #81 (stack 3 of 15): RN-404 tests on the real base. Base: #80's branch.
-3. #82 (stack 4 of 15): RN-405 tests on the real base. Base: #81's branch.
-4. #83 (stack 5 of 15): RN-501 guard. Base: #82's branch.
-5. #84 (stack 6 of 15): tests for the RN-402 mutants that survived the suite. Base: #83's branch.
-6. #85 (stack 7 of 15): the same for extraction and normalization. Base: #84's branch.
-7. #86 (stack 8 of 15): the same for corrections, explanations and the API. Base: #85's branch.
-8. #87 (stack 9 of 15): the same for privacy, limits and the cost cap. Base: #86's branch.
-9. #88 (stack 10 of 15): the same for the evaluation. Base: #87's branch.
-10. #89 (stack 11 of 15): the RN-804 wrongful-rate denominator counts every CORRIGIDA. Base: #88's branch.
-11. #90 (stack 12 of 15): tests for the ingestion and base mutants that survived the suite. Base: #89's branch.
-12. #91 (stack 13 of 15): RN-107, LexML asked before a same-year tie is refused. Base: #90's branch.
-13. #92 (stack 14 of 15): RN-103, `--todos` goes on after a statute whose source stops it. Base: #91's branch.
-14. #93 (stack 15 of 15): tests for the frontend mutants that survived `npm test`. Base: #92's branch.
-
-After each merge, the next PR's base goes to `main` at once.
+None of this session's PRs is open: #80 to #93 merged on 2027-01-01. Check the open PRs before starting; a documentation stack may be open, and new PRs go on top of the last open one.
 
 ## Owner decisions in force
 
@@ -43,6 +26,7 @@ After each merge, the next PR's base goes to `main` at once.
 - Orchestrator with planner, implementer (one git worktree per task) and reviewer agents; push before each review.
 - Code, docs, commits and PRs in English; talk with him in Portuguese; images with English text.
 - No real LLM provider calls, no new installs without his OK, no tags, force pushes or repository-settings changes.
+- 2027-01-01, the owner: two quotes after one citation that point to different provisions give DIVERGENTE. Write it in RN-206 (and the RN history) with a test that fails first, in its own PR. This settles the first item raised by #85 below.
 
 ## Waiting for the owner
 
