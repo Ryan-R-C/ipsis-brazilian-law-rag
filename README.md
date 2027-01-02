@@ -148,7 +148,7 @@ docs/                specification, product decisions, status and step memory
 - [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md): rules for coding agents (the full rules are in `CLAUDE.md`).
 - [`docs/architecture/validation.md`](docs/architecture/validation.md): components, the RN-402 validation order and the result states, as diagrams.
 - [`docs/rules/`](docs/rules/README.md): the specification, one file per area.
-- [`docs/questoes-de-produto.md`](docs/questoes-de-produto.md): product decisions and their reasons (Portuguese).
+- [`docs/questoes-de-produto.md`](docs/questoes-de-produto.md): product decisions and their reasons.
 - [`docs/memoria/`](docs/memoria/): what happened in each step and refactoring phase (Portuguese).
 
 ### License
