@@ -1,13 +1,15 @@
-## 2. Tipos de erro
+## 2. Error types
 
-| Código | Nome | Quando ocorre | Estados possíveis |
+The Name column holds the plain-language name the interface shows (RN-602), in Portuguese, followed by its meaning in English.
+
+| Code | Name | When it happens | Possible states |
 | --- | --- | --- | --- |
-| T1 | Diploma inexistente | O diploma citado não existe. | DIVERGENTE |
-| T2 | Dispositivo inexistente | O diploma existe, mas o dispositivo não. | DIVERGENTE |
-| T3 | Número trocado | O texto citado pertence a outro dispositivo do mesmo diploma. | CORRIGIDA, DIVERGENTE |
-| T4 | Diploma trocado | O texto citado pertence a um dispositivo de outro diploma. | CORRIGIDA, DIVERGENTE |
-| T5 | Texto citado divergente | O texto entre aspas não confere com a redação oficial do dispositivo citado. | CORRIGIDA, DIVERGENTE |
-| T6 | Revogado ou alterado | O dispositivo ou o diploma está revogado ou vetado, ou o texto citado é uma redação anterior. | DIVERGENTE, ou aviso junto de CORRIGIDA |
-| T7 | Hierarquia errada | O nível está trocado, como parágrafo escrito como inciso ou o contrário. | CORRIGIDA, DIVERGENTE |
-| T8 | Afirmação sem suporte | O dispositivo existe, mas não diz o que a resposta afirma. | Só experimental (RN-408) |
-| T9 | Referência ambígua | Não dá para saber a qual diploma a citação se refere. | DIVERGENTE |
+| T1 | `Diploma inexistente` (nonexistent statute) | The cited statute does not exist. | DIVERGENTE |
+| T2 | `Dispositivo inexistente` (nonexistent provision) | The statute exists, but the provision does not. | DIVERGENTE |
+| T3 | `Número trocado` (wrong number) | The quoted text belongs to another provision of the same statute. | CORRIGIDA, DIVERGENTE |
+| T4 | `Diploma trocado` (wrong statute) | The quoted text belongs to a provision of another statute. | CORRIGIDA, DIVERGENTE |
+| T5 | `Texto citado divergente` (quoted text differs) | The text in quotation marks does not match the official wording of the cited provision. | CORRIGIDA, DIVERGENTE |
+| T6 | `Revogado ou alterado` (repealed or amended) | The provision or the statute is repealed or vetoed, or the quoted text is an earlier wording. | DIVERGENTE, or a warning alongside CORRIGIDA |
+| T7 | `Hierarquia errada` (wrong hierarchy) | The level is swapped, such as a paragraph written as an *inciso* or the reverse. | CORRIGIDA, DIVERGENTE |
+| T8 | `Afirmação sem suporte` (unsupported claim) | The provision exists, but does not say what the answer claims. | Experimental only (RN-408) |
+| T9 | `Referência ambígua` (ambiguous reference) | It is not possible to tell which statute the citation refers to. | DIVERGENTE |

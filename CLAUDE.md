@@ -10,7 +10,7 @@ A portfolio project, with no real users. An assistant answers questions about 10
 
 The portfolio headline is a number: how many wrong citations the validator detects and corrects **without introducing any new error**.
 
-- **Specification:** `docs/rules/` (in Portuguese), one file per area, indexed in `docs/rules/README.md`. Rules have IDs `RN-xxx`; implement exactly what is written there.
+- **Specification:** `docs/rules/`, one file per area, indexed in `docs/rules/README.md`. Rules have IDs `RN-xxx`; implement exactly what is written there.
 - **Product decisions:** `docs/questoes-de-produto.md` (context and reasons; if it differs from the RN, the RN prevail).
 
 ## Golden rules
@@ -104,7 +104,7 @@ npm run gen:api                                 # regenerates openapi.json and s
 ## Conventions
 
 - **Code in English** (user decision on 2026-12-04): identifiers, docstrings and comments (`Provision`, `validate_citation()`, `CitationState.CONFERIDA`). The translation finished on 2026-12-13 (phases 8a to 8i): new code is born in English. Use the glossary below for the legal vocabulary.
-- **Names identical to the RN, untranslated.** The states (`CONFERIDA`, `CORRIGIDA`, `DIVERGENTE`, `FORA_DA_BASE`, `REFERENCIA_GENERICA`), the error types (`T1` to `T9`), the warnings (`VERIFICACAO_INCOMPLETA`, `ALTERACAO_RECENTE`…) and the `RN-xxx` IDs use exactly the names of the specification, which stays in Portuguese.
+- **Names identical to the RN, untranslated.** The states (`CONFERIDA`, `CORRIGIDA`, `DIVERGENTE`, `FORA_DA_BASE`, `REFERENCIA_GENERICA`), the error types (`T1` to `T9`), the warnings (`VERIFICACAO_INCOMPLETA`, `ALTERACAO_RECENTE`…) and the `RN-xxx` IDs use exactly the names of the specification, where they stay in Portuguese although the rules are in English.
 - **What does not change with the translation**, because it is a contract or data and the refactoring's safety net requires equality:
   - the texts shown to the user, which stay in Portuguese;
   - the canonical IDs (`CC:art5.par1.inc2`);
@@ -112,7 +112,7 @@ npm run gen:api                                 # regenerates openapi.json and s
   - the keys of `resumo.json` and the `IPSIS_*` variables;
   - the API's JSON fields. Translating them requires changing the frontend in the same PR, with a decision of its own.
   - This applies to the keys, not to the code: dataclass fields, properties and parameters go to English (user decision on 2026-12-09), and the Portuguese key stays in an explicit mapping where the data is read or written (e.g. a pydantic alias).
-- **Language of everything else:** this file, new documents, issues, PR titles, bodies and comments, and commit messages are in English. Documents that already exist in Portuguese (RN, product questions, `docs/memoria/`, the Portuguese half of the bilingual README) stay in Portuguese until someone translates them on purpose, in a PR of their own.
+- **Language of everything else:** this file, new documents, issues, PR titles, bodies and comments, and commit messages are in English. Documents that already exist in Portuguese (product questions, `docs/memoria/`, the Portuguese half of the bilingual README) stay in Portuguese until someone translates them on purpose, in a PR of their own.
 - **Validator without direct I/O.** It receives the citation and injected interfaces: `BaseRepository` and `NormLookup`, which queries LexML metadata for T1. In tests, these interfaces are replaced by fakes.
 - **Traceability.** The function that implements a rule cites the ID in its docstring (`"""RN-402, step 3b."""`), and so does the test, in its name: `test_rn402_3b_quoted_text_in_another_article_corrects`. Old tests in Portuguese are renamed when their module is translated.
 - **Parameters** (RN section 12) come from `config.py` and from environment variables, never hard-coded. The `Config` fields are in English; the variable stays `IPSIS_<name in the RN>`, through the `config.RN_NAMES` mapping.
@@ -197,7 +197,7 @@ Enum values written to data, such as `VIGENTE` and `ARTIGO`, stay as they are; o
 
 ### Fields of RN section 4 → fields in the code
 
-Section 4 of the RN stays in Portuguese. In the code, the fields are in English; the keys in `dados/base/` and in the API keep the RN names, mapped in `base/files.py` (`STATUTE_KEYS`, `PROVISION_KEYS`, `BLOCK_KEYS`) and in the API serialization.
+The field names of RN section 4 stay in Portuguese. In the code, the fields are in English; the keys in `dados/base/` and in the API keep the RN names, mapped in `base/files.py` (`STATUTE_KEYS`, `PROVISION_KEYS`, `BLOCK_KEYS`) and in the API serialization.
 
 | Model in the RN → in the code | Field in the RN → field in the code |
 | --- | --- |

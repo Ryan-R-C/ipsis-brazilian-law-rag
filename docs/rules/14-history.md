@@ -1,10 +1,10 @@
-## Histórico
+## History
 
-- 1.0 — 30/11/2026 — Versão inicial, a partir das decisões do documento de produto.
-- 1.1 — 30/11/2026 — RN-106 (versões por decisão judicial ignoradas), RN-107 (inclusão por outra norma, data da norma alteradora, mais recente), RN-110 (nomes completos e por extenso), RN-402/RN-404 (texto integral, descendentes, `dispositivo_trecho_id` e rótulos retirados na normalização).
-- 1.2 — 01/12/2026 — RN-106 (status do caput vigente prevalece sobre o do artigo), RN-107 (redação restaurada).
-- 1.3 — 01/12/2026 — RN-106 (supressão, deslocamento e MP repetida pela lei de conversão), RN-107 (deslocamento, veto rejeitado, retificação e alteração indireta), seção 13 (ADCT).
-- 1.4 — 01/12/2026 — RN-105 (texto de outra norma em bloco de alteração fica fora da base e guardado à parte), RN-402 (bloqueio da correção quando o texto citado bate com bloco de alteração).
-- 1.5 — 02/12/2026 — RN-402: o passo 3a exige que o texto citado bata com a leitura no nível correto e trata a leitura revogada; o passo 5c exige `MIN_PALAVRAS_TEXTO_CITADO`; diploma resolvido e ainda não ingerido vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA; hierarquia impossível com as duas leituras existentes. Seção 12: métrica de similaridade do T5 (M ÷ maior lado), com o trecho oficial num só dispositivo.
-- 1.6 — 03/12/2026 — RN-105 (dispositivo de estrutura fora do padrão listado no relatório), RN-302 (sufixo encadeado não é cortado), RN-402 (dispositivo sem ID canônico vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA; bloqueio da correção para dispositivo de estrutura fora do padrão).
-- 1.7 — 03/12/2026 — RN-105 (a lista guarda a posição na fonte), RN-402 (citação de estrutura fora do padrão vira FORA_DA_BASE com VERIFICACAO_INCOMPLETA; o bloqueio vale também para o achado com descendente listado e para o passo 3a).
+- 1.0 — 30/11/2026 — Initial version, from the decisions of the product document.
+- 1.1 — 30/11/2026 — RN-106 (versions produced by court decisions ignored), RN-107 (inclusion by another norm, date of the amending norm, most recent one), RN-110 (full and spelled-out names), RN-402/RN-404 (full text, descendants, `dispositivo_trecho_id` and labels removed in normalization).
+- 1.2 — 01/12/2026 — RN-106 (the status of the *caput* in force prevails over that of the article), RN-107 (restored wording).
+- 1.3 — 01/12/2026 — RN-106 (suppression, relocation and a provisional measure repeated by the conversion law), RN-107 (relocation, overridden veto, rectification and indirect amendment), section 13 (ADCT).
+- 1.4 — 01/12/2026 — RN-105 (text of another norm in an amendment block stays out of the base and is stored separately), RN-402 (correction blocked when the quoted text matches an amendment block).
+- 1.5 — 02/12/2026 — RN-402: step 3a requires the quoted text to match the reading at the correct level and handles the repealed reading; step 5c requires `MIN_PALAVRAS_TEXTO_CITADO`; a statute resolved but not yet ingested becomes FORA_DA_BASE with VERIFICACAO_INCOMPLETA; impossible hierarchy with both readings existing. Section 12: T5 similarity metric (M ÷ larger side), with the official passage within a single provision.
+- 1.6 — 03/12/2026 — RN-105 (provision of non-standard structure listed in the report), RN-302 (a chained suffix is not cut), RN-402 (a provision with no canonical ID becomes FORA_DA_BASE with VERIFICACAO_INCOMPLETA; correction blocked for a provision of non-standard structure).
+- 1.7 — 03/12/2026 — RN-105 (the list keeps the position in the source), RN-402 (citation of a non-standard structure becomes FORA_DA_BASE with VERIFICACAO_INCOMPLETA; the block also applies to a provision found with a listed descendant and to step 3a).

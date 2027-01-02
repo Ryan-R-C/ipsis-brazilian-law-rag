@@ -1,3 +1,3 @@
-## 13. Fora de escopo no MVP
+## 13. Out of scope in the MVP
 
-Ficam de fora: jurisprudência e súmulas; Ato das Disposições Constitucionais Transitórias (ADCT); legislação estadual e municipal; texto vigente na data dos fatos (multivigência); login e histórico no servidor; relatório exportável; T8 visível ao usuário.
+Left out: case law and *súmulas* (summaries of settled case law); the Ato das Disposições Constitucionais Transitórias (ADCT, the Act of Temporary Constitutional Provisions); state and municipal legislation; text in force on the date of the facts (multi-validity); login and history on the server; exportable report; T8 visible to the user.

@@ -1,13 +1,13 @@
-## 8. Correção e regeneração
+## 8. Correction and regeneration
 
-**RN-501 — Origem única de CORRIGIDA.** Só os passos da RN-402 marcados como CORRIGIDA podem produzir esse estado.
+**RN-501 — Single origin of CORRIGIDA.** Only the steps of RN-402 marked as CORRIGIDA can produce this state.
 
-**RN-502 — O original é preservado.** Toda correção guarda `original`, `novo`, `motivo` e `dispositivo_id`, e a interface mostra o original riscado.
+**RN-502 — The original is kept.** Every correction stores `original`, `novo`, `motivo` and `dispositivo_id`, and the interface shows the original struck through.
 
-**RN-503 — Na dúvida, DIVERGENTE.** Qualquer exceção, empate ou dado faltante durante a validação de uma citação resulta em DIVERGENTE, nunca em CORRIGIDA ou CONFERIDA.
+**RN-503 — When in doubt, DIVERGENTE.** Any exception, tie or missing data during the validation of a citation results in DIVERGENTE, never in CORRIGIDA or CONFERIDA.
 
-**RN-504 — Regeneração (só no modo Perguntar).** Se a resposta tiver ao menos uma citação DIVERGENTE, o sistema regenera até `MAX_REGENERACOES` vez(es). O LLM recebe a lista de citações divergentes, com explicações e os textos oficiais recuperados, e a nova resposta é validada. Fica a versão com menos citações DIVERGENTE; em caso de empate, a regenerada.
+**RN-504 — Regeneration (Ask mode only).** If the answer has at least one DIVERGENTE citation, the system regenerates up to `MAX_REGENERACOES` time(s). The LLM receives the list of divergent citations, with explanations and the official texts retrieved, and the new answer is validated. The version with fewer DIVERGENTE citations is kept; in case of a tie, the regenerated one.
 
-**RN-505 — Modo Verificar texto.** Nesse modo não há regeneração, e o texto do usuário só muda nas correções marcadas.
+**RN-505 — Verify text mode.** In this mode there is no regeneration, and the user's text changes only in the marked corrections.
 
-**RN-506 — Aviso quando o número muda.** Em uma correção T3 ou T4, a explicação DEVE dizer que o dispositivo foi identificado pelo texto citado e que o argumento precisa ser conferido.
+**RN-506 — Warning when the number changes.** In a T3 or T4 correction, the explanation MUST say that the provision was identified by the quoted text and that the argument needs to be checked.

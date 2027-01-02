@@ -1,21 +1,21 @@
-## 12. Parâmetros
+## 12. Parameters
 
-Os valores iniciais abaixo devem ser calibrados no conjunto de teste e, quando mudarem, atualizados aqui.
+The initial values below must be calibrated on the test set and, when they change, updated here.
 
-| Parâmetro | Valor inicial | Regra |
+| Parameter | Initial value | Rule |
 | --- | --- | --- |
 | `INTERVALO_ATUALIZACAO_DIAS` | 7 | RN-109 |
 | `MAX_INTERVALO` | 20 | RN-203 |
 | `MIN_PALAVRAS_TEXTO_CITADO` | 5 | RN-404 |
-| `LIMIAR_SIMILARIDADE_T5` | 0,6 (similaridade de 0 a 1; métrica abaixo) | RN-402 |
+| `LIMIAR_SIMILARIDADE_T5` | 0.6 (similarity from 0 to 1; metric below) | RN-402 |
 | `MAX_CANDIDATOS` | 3 | RN-405 |
 | `DIAS_ALTERACAO_RECENTE` | 365 | RN-402 |
-| `T8_EXPERIMENTAL` | falso | RN-408 |
+| `T8_EXPERIMENTAL` | false | RN-408 |
 | `MAX_REGENERACOES` | 1 | RN-504 |
 | `LIMITE_REQUISICOES_POR_IP_DIA` | 20 | RN-704 |
-| `LIMITE_CARACTERES_ENTRADA` | 10.000 | RN-704 |
-| `TETO_CUSTO_MENSAL_USD` | a definir | RN-706 |
+| `LIMITE_CARACTERES_ENTRADA` | 10,000 | RN-704 |
+| `TETO_CUSTO_MENSAL_USD` | to be defined | RN-706 |
 | `MIN_CASOS_POR_TIPO` | 20 | RN-802 |
 | `LIMITE_CORRECAO_INDEVIDA` | 0 | RN-805 |
 
-**Métrica de similaridade do T5 (RN-402, passo 5c).** Depois da normalização da RN-404, o texto citado e o texto integral do dispositivo citado são divididos em palavras. O texto citado é alinhado, palavra a palavra e na ordem (Ratcliff/Obershelp), ao trecho do texto oficial que melhor se alinha a ele; o trecho vai da primeira à última palavra casada. A similaridade é M ÷ max(palavras do texto citado, palavras do trecho), em que M é o número de palavras em comum. Assim, tanto palavras inventadas no texto citado quanto palavras omitidas do oficial baixam a nota. O texto oficial que substitui o citado na correção é esse trecho, e ele tem de estar inteiro no texto de um só dispositivo; senão não há correção (RN-503). Calibração em 02/12/2026 no conjunto injetado: alterações leves ficaram entre 0,90 e 0,94, e as pesadas entre 0,40 e 0,47.
+**T5 similarity metric (RN-402, step 5c).** After the normalization of RN-404, the quoted text and the full text of the cited provision are split into words. The quoted text is aligned, word by word and in order (Ratcliff/Obershelp), to the passage of the official text that best aligns with it; the passage runs from the first to the last matched word. The similarity is M ÷ max(words of the quoted text, words of the passage), where M is the number of words in common. This way, both words made up in the quoted text and words left out of the official text lower the score. The official text that replaces the quoted text in the correction is that passage, and it has to lie entirely within the text of a single provision; otherwise there is no correction (RN-503). Calibration on 02/12/2026 on the injected set: light alterations scored between 0.90 and 0.94, and heavy ones between 0.40 and 0.47.

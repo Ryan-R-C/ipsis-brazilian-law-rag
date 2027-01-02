@@ -1,57 +1,57 @@
-## 7. Validação
+## 7. Validation
 
-**RN-401 — Determinismo.** Com a mesma base e a mesma citação, o validador produz sempre o mesmo resultado. Nenhuma chamada a LLM decide o `estado`.
+**RN-401 — Determinism.** With the same base and the same citation, the validator always produces the same result. No LLM call decides the `estado`.
 
-**RN-402 — Ordem de verificação.** Para cada citação específica, a primeira condição atendida decide o resultado.
+**RN-402 — Order of checks.** For each specific citation, the first condition met decides the result.
 
-1. **O diploma não foi resolvido.**
-   - a. É uma norma identificada por tipo + número + ano, fora da base, que existe nos metadados do LexML → FORA_DA_BASE.
-   - b. É uma norma identificada por tipo + número + ano que não existe nos metadados do LexML → T1, DIVERGENTE.
-   - c. O LexML está indisponível → FORA_DA_BASE com aviso VERIFICACAO_INCOMPLETA.
-   - d. É um apelido fora do dicionário → FORA_DA_BASE.
-   - e. Não há diploma (RN-204), ou o apelido casa com mais de um diploma → T9, DIVERGENTE, com os diplomas possíveis como candidatos.
-2. **A citação aponta explicitamente um diploma revogado** (CPC_1973, CC_1916) → T6, DIVERGENTE, com explicação de que o diploma está revogado.
-3. **O dispositivo não existe no diploma.**
-   - a. Há hierarquia impossível (RN-305), a leitura no nível correto existe e é única e, se houver texto citado, ele bate (RN-404, mesmo curto) com essa leitura. Se essa leitura está vigente → T7, CORRIGIDA; se está REVOGADA ou VETADA → T7 + T6, DIVERGENTE, com ela como candidata. Se o texto citado não bate com ela, segue para o passo 3b.
-   - b. O texto citado bate (RN-404) com exatamente um dispositivo vigente da base → CORRIGIDA para ele: T3 se for do mesmo diploma, T4 se for de outro.
-   - c. O texto citado bate só com dispositivo de diploma revogado → T4 + T6, DIVERGENTE (ex.: "esse texto é do CPC/1973").
-   - d. Nenhum dos casos acima → T2, DIVERGENTE, com candidatos (RN-405).
-4. **O dispositivo existe, mas está REVOGADO ou VETADO** → T6, DIVERGENTE. A explicação inclui `revogado_por`, quando houver.
-5. **O dispositivo existe, está vigente e há texto citado.**
-   - a. O texto citado bate com o dispositivo citado, inclusive quando o trecho pertence a um descendente dele (ex.: trecho de um inciso citado só como "art. 5º") → CONFERIDA. O `dispositivo_id` é o do dispositivo citado, e `dispositivo_trecho_id` aponta o descendente mais profundo onde o trecho foi achado (ou o próprio dispositivo citado). Esse caso nunca produz CORRIGIDA.
-   - b. O texto citado bate com exatamente um outro dispositivo vigente, que não seja descendente do citado → CORRIGIDA: T3 se for do mesmo diploma, T4 se for de outro.
-   - c. O texto citado tem pelo menos `MIN_PALAVRAS_TEXTO_CITADO` palavras, a similaridade com o dispositivo citado é ≥ `LIMIAR_SIMILARIDADE_T5` e nenhum outro dispositivo bate → T5, CORRIGIDA: o texto citado é trocado pelo oficial. Se o dispositivo tiver `alterado_por`, entram também T6 e o aviso REDACAO_ALTERADA.
-   - d. Nenhum dos casos acima → T5, DIVERGENTE.
-6. **O dispositivo existe, está vigente e não há texto citado** → CONFERIDA. Aqui se confere só existência e vigência; um número trocado sem texto citado só aparece no experimento T8 (RN-408).
-7. **Aviso posterior:** uma citação CONFERIDA ou CORRIGIDA cujo dispositivo tem `data_ultima_alteracao` nos últimos `DIAS_ALTERACAO_RECENTE` dias recebe o aviso ALTERACAO_RECENTE.
+1. **The statute was not resolved.**
+   - a. It is a norm identified by type + number + year, outside the base, that exists in the LexML metadata → FORA_DA_BASE.
+   - b. It is a norm identified by type + number + year that does not exist in the LexML metadata → T1, DIVERGENTE.
+   - c. LexML is unavailable → FORA_DA_BASE with warning VERIFICACAO_INCOMPLETA.
+   - d. It is an alias outside the dictionary → FORA_DA_BASE.
+   - e. There is no statute (RN-204), or the alias matches more than one statute → T9, DIVERGENTE, with the possible statutes as candidates.
+2. **The citation explicitly points to a repealed statute** (CPC_1973, CC_1916) → T6, DIVERGENTE, with an explanation that the statute is repealed.
+3. **The provision does not exist in the statute.**
+   - a. There is an impossible hierarchy (RN-305), the reading at the correct level exists and is unique, and, if there is quoted text, it matches (RN-404, even if short) that reading. If that reading is in force → T7, CORRIGIDA; if it is REVOGADO or VETADO → T7 + T6, DIVERGENTE, with it as a candidate. If the quoted text does not match it, go on to step 3b.
+   - b. The quoted text matches (RN-404) exactly one provision of the base in force → CORRIGIDA to it: T3 if it is from the same statute, T4 if it is from another.
+   - c. The quoted text matches only a provision of a repealed statute → T4 + T6, DIVERGENTE (e.g.: "esse texto é do CPC/1973", "this text is from the CPC/1973").
+   - d. None of the cases above → T2, DIVERGENTE, with candidates (RN-405).
+4. **The provision exists, but is REVOGADO or VETADO** → T6, DIVERGENTE. The explanation includes `revogado_por`, when there is one.
+5. **The provision exists, is in force and there is quoted text.**
+   - a. The quoted text matches the cited provision, including when the passage belongs to one of its descendants (e.g.: a passage of an *inciso* cited only as "art. 5º") → CONFERIDA. The `dispositivo_id` is that of the cited provision, and `dispositivo_trecho_id` points to the deepest descendant where the passage was found (or to the cited provision itself). This case never produces CORRIGIDA.
+   - b. The quoted text matches exactly one other provision in force, which is not a descendant of the cited one → CORRIGIDA: T3 if it is from the same statute, T4 if it is from another.
+   - c. The quoted text has at least `MIN_PALAVRAS_TEXTO_CITADO` words, the similarity with the cited provision is ≥ `LIMIAR_SIMILARIDADE_T5` and no other provision matches → T5, CORRIGIDA: the quoted text is replaced by the official one. If the provision has `alterado_por`, T6 and the warning REDACAO_ALTERADA are added too.
+   - d. None of the cases above → T5, DIVERGENTE.
+6. **The provision exists, is in force and there is no quoted text** → CONFERIDA. Here only existence and being in force are checked; a wrong number with no quoted text shows up only in the T8 experiment (RN-408).
+7. **Later warning:** a CONFERIDA or CORRIGIDA citation whose provision has `data_ultima_alteracao` within the last `DIAS_ALTERACAO_RECENTE` days gets the warning ALTERACAO_RECENTE.
 
-**Hierarquia impossível com as duas leituras.** Antes do passo 4, se há hierarquia impossível (RN-305) e tanto o dispositivo escrito quanto a leitura no nível correto existem na base:
+**Impossible hierarchy with both readings.** Before step 4, if there is an impossible hierarchy (RN-305) and both the written provision and the reading at the correct level exist in the base:
 
-- sem texto citado → T7, DIVERGENTE, com as duas leituras como candidatas;
-- com texto citado que bate (RN-404, mesmo curto) só com a leitura no nível correto → como no passo 3a;
-- com texto citado que bate só com o dispositivo escrito → seguem os passos 4 a 6 com ele;
-- nos demais casos → T7, DIVERGENTE, com as duas leituras como candidatas.
+- no quoted text → T7, DIVERGENTE, with both readings as candidates;
+- quoted text that matches (RN-404, even if short) only the reading at the correct level → as in step 3a;
+- quoted text that matches only the written provision → steps 4 to 6 follow with it;
+- in all other cases → T7, DIVERGENTE, with both readings as candidates.
 
-**Diploma ainda não ingerido.** Depois do passo 2, se o diploma foi resolvido (RN-301) mas não está na base, o resultado é FORA_DA_BASE com aviso VERIFICACAO_INCOMPLETA. *(Caso dos diplomas da RN-101 cuja ingestão ainda não foi feita; não é erro de quem cita.)*
+**Statute not yet ingested.** After step 2, if the statute was resolved (RN-301) but is not in the base, the result is FORA_DA_BASE with warning VERIFICACAO_INCOMPLETA. *(This is the case of the RN-101 statutes whose ingestion has not been done yet; it is not an error of whoever cites.)*
 
-**Dispositivo sem ID canônico.** Depois do passo 2, se o dispositivo escrito tem sufixo encadeado (RN-302), o resultado é FORA_DA_BASE com aviso VERIFICACAO_INCOMPLETA. Esse caso nunca produz CONFERIDA nem CORRIGIDA.
+**Provision with no canonical ID.** After step 2, if the written provision has a chained suffix (RN-302), the result is FORA_DA_BASE with warning VERIFICACAO_INCOMPLETA. This case never produces CONFERIDA or CORRIGIDA.
 
-**Citação de estrutura fora do padrão.** Depois do passo 2, se o dispositivo citado é um dos listados como de estrutura fora do padrão (RN-105), ou é a posição que um deles tem na fonte (ex.: inciso da alínea a), o resultado é FORA_DA_BASE com aviso VERIFICACAO_INCOMPLETA, com ou sem texto citado.
+**Citation of a non-standard structure.** After step 2, if the cited provision is one of those listed as having a non-standard structure (RN-105), or is the position that one of them has in the source (e.g.: *inciso* of *alínea* a), the result is FORA_DA_BASE with warning VERIFICACAO_INCOMPLETA, with or without quoted text.
 
-**Bloqueio por estrutura fora do padrão.** Nos passos 3b e 5b, se o dispositivo achado está listado como de estrutura fora do padrão (RN-105), ou tem um descendente listado, não há correção. O resultado é DIVERGENTE, com o tipo de erro que a correção teria (T3 ou T4), e o dispositivo achado como candidato. No passo 3a e na hierarquia impossível com as duas leituras, se a leitura no nível correto está listada, não há correção: o resultado é T7, DIVERGENTE, com ela como candidata.
+**Correction blocked by a non-standard structure.** In steps 3b and 5b, if the provision found is listed as having a non-standard structure (RN-105), or has a listed descendant, there is no correction. The result is DIVERGENTE, with the error type the correction would have had (T3 or T4), and the provision found as a candidate. In step 3a and in the impossible hierarchy with both readings, if the reading at the correct level is listed, there is no correction: the result is T7, DIVERGENTE, with that reading as a candidate.
 
-**Bloqueio por bloco de alteração.** Nos passos 3b e 5b, se o texto citado também bater (RN-404) com um texto de outra norma reproduzido em dispositivo da base (RN-105), não há correção. O resultado é DIVERGENTE, com o tipo de erro que a correção teria (T3 ou T4), e os candidatos incluem o dispositivo achado e o dispositivo que reproduz o texto.
+**Correction blocked by an amendment block.** In steps 3b and 5b, if the quoted text also matches (RN-404) a text of another norm reproduced in a provision of the base (RN-105), there is no correction. The result is DIVERGENTE, with the error type the correction would have had (T3 or T4), and the candidates include the provision found and the provision that reproduces the text.
 
-**RN-403 — Listas e intervalos.** Cada citação expandida (RN-203) é validada separadamente.
+**RN-403 — Lists and ranges.** Each expanded citation (RN-203) is validated separately.
 
-**RN-404 — Quando o texto citado "bate".** Primeiro, os dois textos são normalizados: Unicode NFC, minúsculas, espaços colapsados, aspas e travessões unificados, pontuação final removida, anotações como "(Redação dada…)" retiradas e rótulos de dispositivo ("Art. 5º", "§ 1º", "Parágrafo único", "I –", "a)") retirados. O texto citado bate quando, depois disso, é um trecho contínuo do texto oficial e tem pelo menos `MIN_PALAVRAS_TEXTO_CITADO` palavras. Um texto citado mais curto pode confirmar o próprio dispositivo citado (passo 5a), mas NÃO DEVE ser usado para procurar outro dispositivo (passos 3b e 5b).
+**RN-404 — When the quoted text "matches".** First, both texts are normalized: Unicode NFC, lower case, collapsed spaces, unified quotation marks and dashes, final punctuation removed, annotations such as "(Redação dada…)" removed and provision labels ("Art. 5º", "§ 1º", "Parágrafo único", "I –", "a)") removed. The quoted text matches when, after that, it is a contiguous passage of the official text and has at least `MIN_PALAVRAS_TEXTO_CITADO` words. A shorter quoted text may confirm the cited provision itself (step 5a), but MUST NOT be used to look for another provision (steps 3b and 5b).
 
-O texto citado é comparado com o texto integral do dispositivo: o seu próprio texto seguido do texto dos seus descendentes, na ordem da base. Ao procurar outro dispositivo (passos 3b e 5b), conta só o dispositivo mais profundo cujo texto integral contém o texto citado; os ascendentes dele não contam como outro dispositivo para a RN-406.
+The quoted text is compared with the full text of the provision: its own text followed by the text of its descendants, in the order of the base. When looking for another provision (steps 3b and 5b), only the deepest provision whose full text contains the quoted text counts; its ancestors do not count as another provision for RN-406.
 
-**RN-405 — Candidatos.** Quando o resultado for DIVERGENTE, o sistema mostra até `MAX_CANDIDATOS` candidatos, nesta ordem de prioridade: maior similaridade com o texto citado; busca lexical e semântica da frase da afirmação no mesmo diploma; dispositivos vizinhos (dois artigos antes e dois depois). Um candidato nunca vira correção automática.
+**RN-405 — Candidates.** When the result is DIVERGENTE, the system shows up to `MAX_CANDIDATOS` candidates, in this order of priority: highest similarity with the quoted text; lexical and semantic search for the sentence of the claim in the same statute; neighboring provisions (two articles before and two after). A candidate never becomes an automatic correction.
 
-**RN-406 — Unicidade.** "Exatamente um" quer dizer que um único dispositivo vigente da base atende ao critério. Se dois ou mais atenderem, o resultado é DIVERGENTE, com esses dispositivos como candidatos.
+**RN-406 — Uniqueness.** "Exactly one" means that a single provision of the base in force meets the criterion. If two or more meet it, the result is DIVERGENTE, with those provisions as candidates.
 
-**RN-407 — FORA_DA_BASE não é erro.** Esse estado não conta como divergência na interface nem como falha de detecção na avaliação.
+**RN-407 — FORA_DA_BASE is not an error.** This state counts neither as a divergence in the interface nor as a detection failure in the evaluation.
 
-**RN-408 — T8 experimental.** Com `T8_EXPERIMENTAL` ativo, um juiz (LLM) avalia se o dispositivo conferido sustenta a afirmação. O resultado vai só para `experimental_t8` e para a avaliação. Ele NÃO DEVE mudar o `estado` e NÃO DEVE ser exibido no MVP.
+**RN-408 — Experimental T8.** With `T8_EXPERIMENTAL` on, a judge (LLM) assesses whether the checked provision supports the claim. The result goes only to `experimental_t8` and to the evaluation. It MUST NOT change the `estado` and MUST NOT be shown in the MVP.

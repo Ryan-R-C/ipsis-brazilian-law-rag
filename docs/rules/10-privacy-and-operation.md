@@ -1,13 +1,13 @@
-## 10. Privacidade e operação
+## 10. Privacy and operation
 
-**RN-701 — Nada de texto do usuário guardado.** Textos enviados e respostas geradas NÃO DEVEM ser persistidos, nem em log. Os logs guardam só métricas, IDs de dispositivos, estados e tipos de erro.
+**RN-701 — No user text stored.** Submitted texts and generated answers MUST NOT be persisted, not even in logs. Logs keep only metrics, provision IDs, states and error types.
 
-**RN-702 — Aviso de privacidade.** Junto à entrada, a interface mostra: "Não cole dados pessoais de clientes. O texto pode ser enviado ao provedor de LLM {provedor}."
+**RN-702 — Privacy notice.** Next to the input, the interface shows: "Não cole dados pessoais de clientes. O texto pode ser enviado ao provedor de LLM {provedor}." *(In English, for reference only: "Do not paste clients' personal data. The text may be sent to the LLM provider {provedor}.")*
 
-**RN-703 — Reportes.** Quando o usuário aceita ou reporta uma correção, o sistema guarda só `dispositivo_id`, estado, tipos de erro, ação e data, sem nenhum texto.
+**RN-703 — Reports.** When the user accepts or reports a correction, the system stores only `dispositivo_id`, state, error types, action and date, with no text at all.
 
-**RN-704 — Limites da demo.** Cada IP pode fazer até `LIMITE_REQUISICOES_POR_IP_DIA` requisições por dia, e cada entrada tem até `LIMITE_CARACTERES_ENTRADA` caracteres.
+**RN-704 — Demo limits.** Each IP can make up to `LIMITE_REQUISICOES_POR_IP_DIA` requests per day, and each input has up to `LIMITE_CARACTERES_ENTRADA` characters.
 
-**RN-705 — Sem login.** O histórico fica só no navegador, e o usuário pode apagá-lo.
+**RN-705 — No login.** The history stays only in the browser, and the user can delete it.
 
-**RN-706 — Teto de custo.** Ao atingir `TETO_CUSTO_MENSAL_USD`, o modo Perguntar é desligado com uma mensagem, e o modo Verificar texto continua apenas com extração por regras.
+**RN-706 — Cost ceiling.** When `TETO_CUSTO_MENSAL_USD` is reached, Ask mode is turned off with a message, and Verify text mode goes on with rule-based extraction only.
